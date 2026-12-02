@@ -40,6 +40,30 @@ class ShellColorSwatchPoolTests(unittest.TestCase):
         self.assertTrue(accents)
         self.assertTrue(all(r["brand_ok"] for r in brands))
 
+    def test_theme_swatch_notes_are_human_zh(self) -> None:
+        """悬停须「行业档名 + 主色/点缀」，禁止 theme:id:brand 机读腔。"""
+        shell_swatch_pool.cache_clear()
+        rows = list_shell_swatches()
+        self.assertTrue(rows)
+        for r in rows:
+            note = str(r.get("note") or "")
+            self.assertFalse(
+                note.startswith("theme:"),
+                msg=f"id={r.get('id')} note={note!r}",
+            )
+        # 仓储橄榄主色：人能看懂是哪档行业色
+        olive = next(
+            (r for r in rows if r.get("hex") == "#4d6b28"),
+            None,
+        )
+        self.assertIsNotNone(olive)
+        self.assertIn("仓储橄榄", str(olive.get("note") or ""))
+        self.assertIn("主色", str(olive.get("note") or ""))
+        # 通用稳色仍是中文备注
+        sky = next((r for r in rows if r.get("id") == "g-accent-sky"), None)
+        self.assertIsNotNone(sky)
+        self.assertIn("天蓝", str(sky.get("note") or ""))
+
     def test_normalize_and_gates(self) -> None:
         self.assertEqual(normalize_hex("#ABC"), "#aabbcc")
         self.assertTrue(brand_contrast_ok("#0b5f8a"))

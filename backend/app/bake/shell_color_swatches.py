@@ -158,6 +158,16 @@ def _merge_roles(existing: frozenset[str] | None, role: str) -> frozenset[str]:
     return frozenset(base)
 
 
+def _theme_role_note(theme_id: str, role: str) -> str:
+    """控制台悬停用人话：行业档名 + 主色/点缀；禁止 theme:id:brand 机读腔。"""
+    from app.bake.themes import THEMES
+
+    tid = (theme_id or "").strip()
+    label = (THEMES.get(tid) or "").strip() or tid or "行业配色"
+    role_zh = "主色" if role == "brand" else "点缀"
+    return f"「{label}」{role_zh}"
+
+
 @lru_cache(maxsize=1)
 def shell_swatch_pool() -> tuple[ShellSwatch, ...]:
     """静态池：主题灌入 + 通用稳色；按 id 稳定排序。"""
@@ -190,9 +200,9 @@ def shell_swatch_pool() -> tuple[ShellSwatch, ...]:
         brand = toks.get("brand")
         accent = toks.get("accent")
         if brand:
-            add(brand, "brand", note=f"theme:{tid}:brand")
+            add(brand, "brand", note=_theme_role_note(tid, "brand"))
         if accent:
-            add(accent, "accent", note=f"theme:{tid}:accent")
+            add(accent, "accent", note=_theme_role_note(tid, "accent"))
 
     for cid, hx, role, _tone, note in _CURATED:
         add(hx, role, note=note, forced_id=cid)
