@@ -62,6 +62,8 @@ DOMAINS: dict = {
             "order_table": "biz_order",
             "order_line_table": "order_line",
             "use_quota": True,
+            # 首页轮播与商品封面同属演示画面；关则只剩空「欢迎使用」
+            "portal_banners": True,
         },
     },
     "DOM-FOOD": {
@@ -117,6 +119,7 @@ DOMAINS: dict = {
             "order_table": "biz_order",
             "order_line_table": "order_line",
             "use_quota": True,
+            "portal_banners": True,
         },
     }
 }

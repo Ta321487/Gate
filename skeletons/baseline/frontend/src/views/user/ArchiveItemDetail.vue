@@ -173,11 +173,16 @@ const backListLabel = computed(() => {
   if (seatOn.value) return labels.seatShowsBackLabel || '返回场次'
   return '返回目录'
 })
-/** 演艺皮：购票须知（流程）与观演须知（现场）分 Tab */
-const buyNoticeText = computed(
+/** 演艺皮：购票须知（流程）与观演须知（现场）分 Tab；正文优先公告同标题 */
+const buyNoticeFallback = computed(
   () =>
-    '进入座位图点选空闲座位后确认购票；开场后该场次不再售票。选座确认后生成订单并占座，可在「我的订单」查看。',
+    labels.cinemaBuyNoticeBody
+    || '进入座位图点选空闲座位后确认购票；开场后该场次不再售票。选座确认后生成订单并占座，可在「我的订单」查看。',
 )
+const buyNoticeLive = ref('')
+const buyNoticeText = computed(() => buyNoticeLive.value || buyNoticeFallback.value)
+const noticeLive = ref('')
+const buyNoticeTitle = computed(() => labels.cinemaBuyNoticeTitle || '购票须知')
 const ticketApplyLabel = computed(() => {
   if (borrowSurfaceOn.value) {
     if (borrowSurface.value === 'bookshelf') {
@@ -242,7 +247,7 @@ const noticeTab = computed(() => {
   if (interactSurfaceOn.value) return '意向说明'
   return '办理说明'
 })
-const noticeText = computed(
+const noticeFallback = computed(
   () =>
     labels.archiveBuyNotice
     || (seatOn.value
@@ -272,6 +277,7 @@ const noticeText = computed(
                     ? '提交申请后可在「我的单据」查看进度与续办说明。'
                     : '请按页面说明了解办理要求。'),
 )
+const noticeText = computed(() => noticeLive.value || noticeFallback.value)
 
 const authorLooksLikePrice = computed(() => {
   const f = (archiveCopy().fields || []).find((x) => x?.key === 'author')
@@ -428,17 +434,51 @@ async function loadReviews(id) {
   }
 }
 
+async function fetchNoticeBody(title) {
+  const t = String(title || '').trim()
+  if (!t) return ''
+  try {
+    const res = await http.get('/api/notices/by-title', { params: { title: t } })
+    const body = res.data?.content ?? res.data?.data?.content
+    return String(body || '').trim()
+  } catch {
+    return ''
+  }
+}
+
+async function loadNoticeBodies() {
+  buyNoticeLive.value = ''
+  noticeLive.value = ''
+  if (!seatOn.value) return
+  const jobs = []
+  if (isPerformance.value) {
+    jobs.push(
+      fetchNoticeBody(buyNoticeTitle.value).then((t) => {
+        buyNoticeLive.value = t
+      }),
+    )
+  }
+  jobs.push(
+    fetchNoticeBody(noticeTab.value).then((t) => {
+      noticeLive.value = t
+    }),
+  )
+  await Promise.all(jobs)
+}
+
 async function load() {
   loading.value = true
   reviews.value = []
   goodRate.value = null
   qty.value = 1
   tab.value = 'intro'
+  buyNoticeLive.value = ''
+  noticeLive.value = ''
   try {
     const res = await http.get(`/api/archive/${route.params.id}`)
     row.value = res.data || null
     if (row.value?.id) {
-      await loadReviews(row.value.id)
+      await Promise.all([loadReviews(row.value.id), loadNoticeBodies()])
       if (hasCap('browse_history')) {
         try {
           await touchBrowseHistory(row.value.id)

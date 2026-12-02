@@ -56,6 +56,26 @@ public class NoticeController {
         return R.ok(null);
     }
 
+    /** 按标题取须知（购票须知 / 观演须知等）；无则 404，前端回落 labels。 */
+    @GetMapping("/by-title")
+    public R<Map<String, Object>> byTitle(
+            @RequestParam String title,
+            HttpSession session) {
+        boolean admin = "admin".equals(String.valueOf(session.getAttribute("role")));
+        Map<String, Object> m = NoticeStore.getByTitle(title, !admin);
+        if (m == null) throw new BizException(ErrorCode.NOT_FOUND, "公告不存在");
+        if (!admin && NoticeStore.hasAuditStatus()) {
+            String as = String.valueOf(m.getOrDefault("auditStatus", "")).trim();
+            if (!as.isEmpty() && !"approved".equals(as)) {
+                throw new BizException(ErrorCode.NOT_FOUND, "公告不存在");
+            }
+        }
+        if (!admin && !NoticeStore.isPortalVisible(m)) {
+            throw new BizException(ErrorCode.NOT_FOUND, "公告不存在");
+        }
+        return R.ok(m);
+    }
+
     @GetMapping("/{id}")
     public R<Map<String, Object>> detail(@PathVariable long id, HttpSession session) {
         Map<String, Object> m = NoticeStore.get(id);

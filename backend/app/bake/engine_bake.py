@@ -551,7 +551,7 @@ def _patch_thesis_yml(text: str, domain: str, spec: dict[str, Any]) -> str:
     """按本项目能力重写 thesis 段：只保留用到的键，去掉空开关。"""
     from app.bake.catalog import DOMAINS
     from app.bake.domains import DOMAIN_CAPABILITIES
-    from app.bake.guest_cta import GUEST_TEASER_LIMIT, portal_guest_browse_enabled
+    from app.bake.guest_cta import guest_teaser_limit_for, portal_guest_browse_enabled
 
     runtime = dict(spec.get("runtime") or {})
     if not runtime:
@@ -590,7 +590,7 @@ def _patch_thesis_yml(text: str, domain: str, spec: dict[str, Any]) -> str:
     lines.append("  # 门户未登录是否可浏览")
     lines.append(f"  portal-guest-browse: {'true' if guest_on else 'false'}")
     if guest_on:
-        lines.append(f"  guest-teaser-limit: {GUEST_TEASER_LIMIT}")
+        lines.append(f"  guest-teaser-limit: {guest_teaser_limit_for(domain)}")
 
     roles = ((spec.get("schema") or {}).get("roles") or {}) if isinstance(spec.get("schema"), dict) else {}
     from app.bake.staff_posts import allow_appoint_from_users as _allow_appoint

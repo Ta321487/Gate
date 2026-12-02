@@ -40,24 +40,21 @@
           <div class="perf-shelf-hd">
             <h2>{{ activeCatName }}</h2>
           </div>
-          <div v-if="filteredList.length" class="perf-rail-only">
-              <article
+          <div v-if="filteredList.length" class="perf-poster-grid">
+            <article
               v-for="(s, idx) in filteredList"
               :key="s.id"
-              class="perf-hcard"
+              class="perf-pcard"
               @click="goDetail(s.id)"
             >
               <div
-                class="thumb"
+                class="poster"
                 :class="['tone-' + (idx % 3), { 'has-cover': !!coverOf(s) }]"
                 :style="posterStyle(s, idx)"
               />
-              <div>
-                <p class="name">{{ s.title }}</p>
-                <p class="sub">{{ s.isbn || hallNoun }}</p>
-                <p class="sub">{{ formatShowTime(s.startAt) }}</p>
-                <p class="price">¥{{ Number(s.author || 0).toFixed(0) }}起</p>
-              </div>
+              <p class="name">{{ s.title }}</p>
+              <p class="sub">{{ s.isbn || hallNoun }} · {{ formatShowTime(s.startAt) }}</p>
+              <p class="price">¥{{ Number(s.author || 0).toFixed(0) }}起</p>
             </article>
           </div>
           <p v-else class="empty">该分类暂无开放场次</p>
@@ -73,7 +70,7 @@
           <div class="perf-shelf-hd">
             <h2>{{ shelf.name }}</h2>
             <button
-              v-if="shelf.catId"
+              v-if="shelf.catId && shelf.total > shelf.items.length"
               type="button"
               class="more"
               @click="activeCatId = shelf.catId"
@@ -81,36 +78,22 @@
               查看全部
             </button>
           </div>
-          <div class="perf-shelf-grid">
-            <div
-              class="perf-feat"
-              :class="['tone-' + (shelf.tone % 3), { 'has-cover': !!coverOf(shelf.feature) }]"
-              :style="posterStyle(shelf.feature, shelf.tone)"
-              @click="goDetail(shelf.feature.id)"
+          <div class="perf-poster-grid">
+            <article
+              v-for="(s, idx) in shelf.items"
+              :key="s.id"
+              class="perf-pcard"
+              @click="goDetail(s.id)"
             >
-              <div class="name">{{ shelf.feature.title }}</div>
-              <div class="price">¥{{ Number(shelf.feature.author || 0).toFixed(0) }}起</div>
-            </div>
-            <div class="perf-rail">
-              <article
-                v-for="(s, idx) in shelf.rail"
-                :key="s.id"
-                class="perf-hcard"
-                @click="goDetail(s.id)"
-              >
-                <div
-                  class="thumb"
-                  :class="['tone-' + ((idx + 1) % 3), { 'has-cover': !!coverOf(s) }]"
-                  :style="posterStyle(s, idx + 1)"
-                />
-                <div>
-                  <p class="name">{{ s.title }}</p>
-                  <p class="sub">{{ s.isbn || hallNoun }}</p>
-                  <p class="sub">{{ formatShowTime(s.startAt) }}</p>
-                  <p class="price">¥{{ Number(s.author || 0).toFixed(0) }}起</p>
-                </div>
-              </article>
-            </div>
+              <div
+                class="poster"
+                :class="['tone-' + ((shelf.tone + idx) % 3), { 'has-cover': !!coverOf(s) }]"
+                :style="posterStyle(s, shelf.tone + idx)"
+              />
+              <p class="name">{{ s.title }}</p>
+              <p class="sub">{{ s.isbn || hallNoun }} · {{ formatShowTime(s.startAt) }}</p>
+              <p class="price">¥{{ Number(s.author || 0).toFixed(0) }}起</p>
+            </article>
           </div>
         </section>
         <p v-if="!shelves.length" class="empty">
@@ -179,7 +162,11 @@
       <template v-else>
         <div class="show-list">
           <article v-for="(s, idx) in list" :key="s.id" class="show-card">
-            <div class="show-poster" :class="'tone-' + (idx % 3)">
+            <div
+              class="show-poster"
+              :class="['tone-' + (idx % 3), { 'has-cover': !!coverOf(s) }]"
+              :style="posterStyle(s, idx)"
+            >
               <span class="poster-title">{{ s.title }}</span>
               <span class="poster-sub">{{ posterSub(s) }}</span>
             </div>
@@ -280,7 +267,8 @@ const filteredList = computed(() => {
   return rankShows(rows.filter((s) => Number(s.categoryId) === Number(activeCatId.value)))
 })
 
-/** 按管理端分类分栏；无分类名的场次归「其它场次」 */
+/** 按管理端分类分栏；统一竖海报格，避免 feat+rail 空列 */
+const SHELF_POSTER_LIMIT = 8
 const shelves = computed(() => {
   const shows = list.value || []
   if (!shows.length) return []
@@ -294,8 +282,8 @@ const shelves = computed(() => {
       key: `c-${c.id}`,
       catId: c.id,
       name: c.name,
-      feature: rows[0],
-      rail: rows.slice(1, 4),
+      items: rows.slice(0, SHELF_POSTER_LIMIT),
+      total: rows.length,
       tone: tone++,
     })
   }
@@ -306,8 +294,8 @@ const shelves = computed(() => {
       key: 'all',
       catId: null,
       name: labels.value.seatShowsTitle || '演出场次',
-      feature: orphan[0],
-      rail: orphan.slice(1, 4),
+      items: orphan.slice(0, SHELF_POSTER_LIMIT),
+      total: orphan.length,
       tone: 0,
     })
   } else if (orphan.length) {
@@ -315,8 +303,8 @@ const shelves = computed(() => {
       key: 'other',
       catId: null,
       name: '其它场次',
-      feature: orphan[0],
-      rail: orphan.slice(1, 4),
+      items: orphan.slice(0, SHELF_POSTER_LIMIT),
+      total: orphan.length,
       tone: tone,
     })
   }
@@ -396,7 +384,7 @@ function posterStyle(s, tone = 0) {
   const url = coverOf(s)
   if (url) {
     return {
-      backgroundImage: `linear-gradient(90deg, rgba(15,23,42,0.55), rgba(15,23,42,0.15) 55%), url('${url}')`,
+      backgroundImage: `linear-gradient(180deg, transparent 42%, rgba(15,23,42,0.72) 100%), url('${url}')`,
       backgroundSize: 'cover',
       backgroundPosition: 'center',
     }
@@ -488,8 +476,8 @@ onMounted(load)
   --poster-b: linear-gradient(155deg, #334155 0%, #0c1222 75%);
   --poster-c: linear-gradient(155deg, #1e40af 0%, #0c0a09 75%);
 }
-.perf-feat.has-cover,
-.perf-hcard .thumb.has-cover {
+.perf-pcard .poster.has-cover,
+.show-poster.has-cover {
   background-color: #0f172a;
 }
 .seat-shows:not(.face-performance) {
@@ -591,78 +579,53 @@ onMounted(load)
   cursor: pointer;
 }
 .perf-shelf-hd .more:hover { color: var(--seat-cta); }
-.perf-shelf-grid {
+.perf-poster-grid {
   display: grid;
-  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
-  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 1rem 0.9rem;
+  justify-content: start;
 }
-.perf-feat {
-  min-height: 228px;
-  border-radius: 14px;
-  background: var(--poster-b);
-  color: #f8fafc;
-  padding: 1.1rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+.perf-pcard {
+  min-width: 0;
   cursor: pointer;
-  box-shadow: 0 10px 24px color-mix(in srgb, #0f172a 18%, transparent);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease;
 }
-.perf-feat:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 14px 28px color-mix(in srgb, #0f172a 22%, transparent);
-}
-.perf-feat.tone-1 { background: var(--poster-a); }
-.perf-feat.tone-2 { background: var(--poster-c); }
-.perf-feat .name { font-weight: 700; font-size: 1.02rem; line-height: 1.35; margin-bottom: 0.45rem; }
-.perf-feat .price { font-weight: 700; color: color-mix(in srgb, #fff 55%, var(--seat-cta)); }
-.perf-rail,
-.perf-rail-only {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.75rem;
-}
-.perf-rail-only { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.perf-hcard {
-  display: grid;
-  grid-template-columns: 68px minmax(0, 1fr);
-  gap: 0.65rem;
-  background: var(--seat-card);
-  border: 1px solid var(--seat-line);
+.perf-pcard:hover { transform: translateY(-3px); }
+.perf-pcard .poster {
+  aspect-ratio: 3 / 4;
+  width: 100%;
   border-radius: 12px;
-  padding: 0.65rem;
-  cursor: pointer;
-  min-height: 5.6rem;
-  box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  background: var(--poster-b);
+  box-shadow: 0 8px 20px color-mix(in srgb, #0f172a 16%, transparent);
+  background-size: cover;
+  background-position: center;
 }
-.perf-hcard:hover {
-  border-color: color-mix(in srgb, var(--seat-cta) 42%, var(--seat-line));
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--seat-cta) 10%, transparent);
-}
-.perf-hcard .thumb {
-  border-radius: 9px;
-  background: var(--poster-c);
-  min-height: 92px;
-}
-.perf-hcard .thumb.tone-1 { background: var(--poster-a); }
-.perf-hcard .thumb.tone-2 { background: var(--poster-b); }
-.perf-hcard .name {
-  margin: 0 0 0.28rem;
-  font-size: 0.84rem;
+.perf-pcard .poster.tone-1 { background-color: var(--poster-a); }
+.perf-pcard .poster.tone-2 { background-color: var(--poster-c); }
+.perf-pcard .name {
+  margin: 0.55rem 0 0.2rem;
+  font-size: 0.92rem;
   font-weight: 650;
   line-height: 1.35;
+  color: var(--seat-ink);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  color: var(--seat-ink);
 }
-.perf-hcard .sub { margin: 0; font-size: 0.72rem; color: var(--seat-muted); }
-.perf-hcard .price {
-  margin: 0.3rem 0 0;
-  font-size: 0.86rem;
+.perf-pcard .sub {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--seat-muted);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.perf-pcard .price {
+  margin: 0.35rem 0 0;
+  font-size: 0.92rem;
   font-weight: 700;
   color: var(--seat-cta);
 }
@@ -795,8 +758,7 @@ onMounted(load)
 .chip:hover { border-color: var(--seat-cta); }
 .day-empty { color: var(--seat-muted); font-size: 0.8rem; margin: 0; }
 @media (max-width: 900px) {
-  .perf-shelf-grid { grid-template-columns: 1fr; }
-  .perf-rail { grid-template-columns: 1fr; }
+  .perf-poster-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
   .week-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {

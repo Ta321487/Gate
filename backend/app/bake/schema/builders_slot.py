@@ -521,6 +521,12 @@ def _cinema_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
                 {"key": "seatRows", "label": "座位排数", "type": "number"},
                 {"key": "seatCols", "label": "每排座位数", "type": "number"},
                 {"key": "stock", "label": "余座", "type": "number"},
+                {
+                    "key": "sellerNote",
+                    "label": "项目简介" if performance else "场次简介",
+                    "type": "textarea",
+                },
+                {"key": "coverUrl", "label": "海报", "type": "string", "hidden": True},
             ],
             archive_menu_admin="场次管理",
             archive_menu_user="场次目录",
@@ -588,6 +594,13 @@ def _cinema_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
         )
     labels["seatStageLabel"] = "舞台" if performance else "银幕"
     labels.update(cinema_seat_noun_labels(face=face, marketplace=marketplace))
+    # 须知文案真源：公告管理同标题条目（前端 by-title 拉取）；labels 仅兜底
+    labels["cinemaBuyNoticeTitle"] = "购票须知"
+    labels.setdefault(
+        "cinemaBuyNoticeBody",
+        "进入座位图点选空闲座位后确认购票；开场后该场次不再售票。"
+        "选座确认后生成订单并占座，可在「我的订单」查看。",
+    )
     if performance:
         labels["seatShowsTitle"] = "演出选座"
         labels["seatShowsLead"] = (

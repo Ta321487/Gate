@@ -528,8 +528,13 @@ class CinemaFaceTests(unittest.TestCase):
         fields = ((schema.get("entities") or {}).get("archive") or {}).get("fields") or []
         title_f = next((f for f in fields if isinstance(f, dict) and f.get("key") == "title"), {})
         isbn_f = next((f for f in fields if isinstance(f, dict) and f.get("key") == "isbn"), {})
+        note_f = next((f for f in fields if isinstance(f, dict) and f.get("key") == "sellerNote"), {})
         self.assertIn("剧目", str(title_f.get("label") or ""))
         self.assertIn("场馆", str(isbn_f.get("label") or ""))
+        self.assertEqual(note_f.get("type"), "textarea")
+        self.assertIn("简介", str(note_f.get("label") or ""))
+        self.assertEqual(labels.get("cinemaBuyNoticeTitle"), "购票须知")
+        self.assertTrue(str(labels.get("cinemaBuyNoticeBody") or "").strip())
 
     def test_cinema_schema_default_face(self) -> None:
         schema = _cinema_schema("校园影院选座购票系统", "排片选座与特效厅")
@@ -575,6 +580,10 @@ class CinemaFaceTests(unittest.TestCase):
         self.assertIn("face-performance", shows)
         self.assertIn("/api/categories", shows)
         self.assertIn("perf-shelf", shows)
+        self.assertIn("perf-poster-grid", shows)
+        self.assertIn("perf-pcard", shows)
+        self.assertNotIn("perf-feat", shows)
+        self.assertNotIn("perf-hcard", shows)
         self.assertIn("space-evenly", shows)
         self.assertIn("演出分类", shows)
         self.assertNotIn("catIconSvg", shows)

@@ -10,6 +10,20 @@ GUEST_BROWSE_EXCLUDE = frozenset({"DOM-DORM", "DOM-PROPERTY", "DOM-IT", "DOM-EVE
 
 GUEST_TEASER_LIMIT = 3
 
+# 公开货架域：游客也要能看满分类列表（票务/商城），勿默认只露 3 条
+GUEST_TEASER_LIMIT_BY_DOMAIN: dict[str, int] = {
+    "DOM-CINEMA": 48,
+    "DOM-SHOP": 48,
+    "DOM-FOOD": 48,
+    "DOM-MEDIA": 48,
+    "DOM-MUSIC": 48,
+}
+
+
+def guest_teaser_limit_for(domain: str | None) -> int:
+    d = (domain or "").strip()
+    return int(GUEST_TEASER_LIMIT_BY_DOMAIN.get(d, GUEST_TEASER_LIMIT))
+
 # 每域 4～6 条，贴合业务；缺省走 DEFAULT
 CTA_BY_DOMAIN: dict[str, list[str]] = {
     "DOM-LIBRARY": [

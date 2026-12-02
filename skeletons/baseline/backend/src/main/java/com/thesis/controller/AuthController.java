@@ -42,14 +42,21 @@ public class AuthController {
     private static final char[] CAPTCHA_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ".toCharArray();
 
     @GetMapping("/captcha")
-    public R<Map<String, String>> captcha(HttpSession session) throws Exception {
+    public R<Map<String, String>> captcha(HttpServletRequest request) throws Exception {
         Random rnd = new Random();
         StringBuilder sb = new StringBuilder(4);
         for (int i = 0; i < 4; i++) {
             sb.append(CAPTCHA_CHARS[rnd.nextInt(CAPTCHA_CHARS.length)]);
         }
         String code = sb.toString();
-        session.setAttribute("captcha", code);
+        HttpSession session = request.getSession(true);
+        try {
+            session.setAttribute("captcha", code);
+        } catch (IllegalStateException invalidated) {
+            // 旧会话已作废：换新会话写验证码，禁止英文 Session invalidated 冒到前端
+            session = request.getSession(true);
+            session.setAttribute("captcha", code);
+        }
         BufferedImage img = new BufferedImage(100, 36, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         g.setColor(new Color(245, 247, 250));
@@ -423,23 +430,31 @@ public class AuthController {
     }
 
     private static void bumpCaptchaFails(HttpSession session) {
-        int n = 0;
-        Object raw = session.getAttribute("captchaFails");
-        if (raw instanceof Number num) n = num.intValue();
-        else if (raw != null) {
-            try {
-                n = Integer.parseInt(String.valueOf(raw));
-            } catch (NumberFormatException ignored) {
+        try {
+            int n = 0;
+            Object raw = session.getAttribute("captchaFails");
+            if (raw instanceof Number num) n = num.intValue();
+            else if (raw != null) {
+                try {
+                    n = Integer.parseInt(String.valueOf(raw));
+                } catch (NumberFormatException ignored) {
+                }
             }
+            session.setAttribute("captchaFails", n + 1);
+        } catch (IllegalStateException ignored) {
+            // 会话已作废：不再 setAttribute，避免英文堆栈进 R.fail
         }
-        session.setAttribute("captchaFails", n + 1);
     }
 
     private static String captchaFailMessage(HttpSession session) {
-        int n = 0;
-        Object raw = session.getAttribute("captchaFails");
-        if (raw instanceof Number num) n = num.intValue();
-        if (n >= 2) return "验证码多次错误，请看清后重试";
+        try {
+            int n = 0;
+            Object raw = session.getAttribute("captchaFails");
+            if (raw instanceof Number num) n = num.intValue();
+            if (n >= 2) return "验证码多次错误，请看清后重试";
+        } catch (IllegalStateException ignored) {
+            return "验证码错误";
+        }
         return "验证码错误";
     }
 

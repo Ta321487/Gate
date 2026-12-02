@@ -126,6 +126,14 @@ public class SeatStore {
         m.put("status", rs.getString("status"));
         m.put("coverUrl", rs.getString("cover_url"));
         try {
+            String note = rs.getString("seller_note");
+            if (note != null && !note.isBlank()) {
+                m.put("sellerNote", note.trim());
+            }
+        } catch (SQLException ignored) {
+            /* 旧库无介绍列 */
+        }
+        try {
             Object rows = rs.getObject("seat_rows");
             m.put("seatRows", rows == null ? DEFAULT_ROWS : toInt(rows, DEFAULT_ROWS));
         } catch (SQLException e) {

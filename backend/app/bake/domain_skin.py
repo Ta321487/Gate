@@ -226,6 +226,7 @@ _DOMAIN_AUTH_QUERY: dict[str, str] = {
     "DOM-HOTEL": "hotel lobby interior",
     "DOM-CARRENT": "car rental agency fleet showroom",
     "DOM-MEDIA": "cinema movie theater screen audience",
+    "DOM-CINEMA": "live theater stage concert drama performance audience",
     "DOM-MUSIC": "headphones music vinyl record studio",
     "DOM-FORUM": "online forum discussion community bulletin board",
     "DOM-BLOG": "writing desk laptop coffee blog journal",

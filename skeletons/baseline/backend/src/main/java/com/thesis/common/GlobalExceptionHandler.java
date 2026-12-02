@@ -29,6 +29,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public R<?> handleOther(Exception e) {
-        return R.fail(ErrorCode.INTERNAL, ErrorMessages.of(ErrorCode.INTERNAL, e.getMessage()));
+        String raw = e.getMessage() == null ? "" : e.getMessage();
+        // 会话作废时 Tomcat 抛英文 IllegalStateException，勿原文甩给学生可见面
+        if (e instanceof IllegalStateException && raw.toLowerCase().contains("session")
+                && raw.toLowerCase().contains("invalidat")) {
+            return R.fail(ErrorCode.UNAUTHORIZED, "登录已失效，请重新登录");
+        }
+        return R.fail(ErrorCode.INTERNAL, ErrorMessages.of(ErrorCode.INTERNAL, raw));
     }
 }

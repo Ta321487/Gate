@@ -192,7 +192,7 @@ def _write_factory_delivered(
         portal_banners = portal_banners_from_workspace(dest, schema)
     from app.bake.catalog import DOMAINS
     from app.bake.guest_cta import (
-        GUEST_TEASER_LIMIT,
+        guest_teaser_limit_for,
         pick_guest_login_cta,
         portal_guest_browse_enabled,
     )
@@ -285,7 +285,7 @@ def _write_factory_delivered(
         "authHero": auth_hero or "",
         "portalBanners": portal_banners or [],
         "portalGuestBrowse": guest_on,
-        "guestTeaserLimit": GUEST_TEASER_LIMIT,
+        "guestTeaserLimit": guest_teaser_limit_for(domain),
         "guestLoginCta": guest_cta if guest_on else "",
         "accept": accept or schema.get("accept") or "reject",
         "schema": schema,

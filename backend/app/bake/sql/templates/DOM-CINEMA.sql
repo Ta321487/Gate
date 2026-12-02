@@ -134,5 +134,11 @@ INSERT IGNORE INTO cinema_show (id, title, author, isbn, category_id, stock, sta
 (3, '学生特惠午场', '25', '2号厅', 3, 32, 'available', 4, 8, '2026-08-08 11:00:00');
 
 INSERT INTO sys_notice (title, content, publisher_username, publisher_name)
-SELECT '选座购票须知', '选座确认后即时占座并生成订单；过开场时间自动下架不可售。', 'admin', '影院主管'
+SELECT '购票须知', '进入座位图点选空闲座位后确认购票；开场后该场次不再售票。选座确认后生成订单并占座，可在「我的订单」查看。', 'admin', '影院主管'
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='购票须知');
+INSERT INTO sys_notice (title, content, publisher_username, publisher_name)
+SELECT '观影须知', '请提前入场；观影中请将手机调至静音；请勿录屏录像。', 'admin', '影院主管'
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='观影须知');
+INSERT INTO sys_notice (title, content, publisher_username, publisher_name)
+SELECT '选座购票须知', '进入座位图点选空闲座位后确认购票；开场后该场次不再售票。选座确认后生成订单并占座，可在「我的订单」查看。', 'admin', '影院主管'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='选座购票须知');

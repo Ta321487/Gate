@@ -349,6 +349,29 @@ public class NoticeStore {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /**
+     * 门户按标题取最新一条（须知 Tab / 选座勾选文案）。
+     * approvedOnly 时只返回已审且未过期。
+     */
+    public static Map<String, Object> getByTitle(String title, boolean approvedOnly) {
+        if (title == null || title.isBlank()) return null;
+        StringBuilder sql = new StringBuilder("SELECT * FROM sys_notice WHERE title=?");
+        List<Object> args = new ArrayList<>();
+        args.add(title.trim());
+        if (approvedOnly && hasAuditStatus()) {
+            sql.append(" AND (audit_status='approved' OR audit_status IS NULL OR audit_status='')");
+        }
+        if (approvedOnly && hasExpireAt()) {
+            sql.append(" AND (expire_at IS NULL OR expire_at > NOW())");
+        }
+        sql.append(" ORDER BY id DESC LIMIT 1");
+        List<Map<String, Object>> list = db().query(sql.toString(), (rs, i) -> row(rs), args.toArray());
+        if (list.isEmpty()) return null;
+        Map<String, Object> m = list.get(0);
+        if (approvedOnly && !isPortalVisible(m)) return null;
+        return m;
+    }
+
     public static Map<String, Object> update(long id, String title, String content) {
         return update(id, title, content, null, null, null, null);
     }

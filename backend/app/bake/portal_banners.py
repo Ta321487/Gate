@@ -201,6 +201,16 @@ _PORTAL_FALLBACK: dict[str, list[str]] = {
         "1517604931442-48118040a824",
         "1470229722913-7c0e2dfb8b1c",
     ],
+    "DOM-CINEMA": [
+        "1489597841871-5aae429cfe5e",
+        "1536440136628-849c17754e3d",
+        "1517604931442-48118040a824",
+        "1514525253161-7a46d19cd819",
+        "1470225620780-dbe8f1019dba",
+        "1489590313635-f39d5193a4ea",
+        "1493225457124-a3eb161ffa5f",
+        "1478720568477-1520c12bfcad",
+    ],
     "DOM-MUSIC": [
         "1511379938546-c1fef3a1a8f0",
         "1514320291860-5e1ff1ff9c9a",
@@ -703,6 +713,13 @@ def render_sys_banner_seed_sql(banners: list[dict[str, Any]] | None) -> str:
     lines: list[str] = [
         "-- 门户轮播种子：与 frontend/public/portal-banners 及管理端广告位同源",
     ]
+    has_image = any(str(r.get("src") or "").strip() for r in rows)
+    if has_image:
+        # 有真图帧时关掉空图「欢迎使用」，避免首页轮播只剩无图文案底
+        lines.append(
+            "UPDATE sys_banner SET enabled=0 "
+            "WHERE slot='home' AND (image_url IS NULL OR TRIM(image_url)='');"
+        )
     for i, row in enumerate(rows):
         title_q = _sql_quote(row["title"])
         lead_q = _sql_quote(row["lead"])

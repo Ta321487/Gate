@@ -156,7 +156,10 @@ const noticeOn = computed(() => !!thicken.value.cinemaNotice)
 const cinemaNoticeLabel = computed(
   () => labels.value.cinemaNoticeLabel || (isPerformance.value ? '观演须知' : '观影须知'),
 )
-const cinemaNoticeBody = computed(() => labels.value.cinemaNoticeBody || '')
+const cinemaNoticeLive = ref('')
+const cinemaNoticeBody = computed(
+  () => cinemaNoticeLive.value || labels.value.cinemaNoticeBody || '',
+)
 const cinemaNoticeRequiredHint = computed(
   () =>
     labels.value.cinemaNoticeRequiredHint
@@ -353,9 +356,26 @@ function applyMap(data, opts = {}) {
   }
 }
 
+async function loadCinemaNotice() {
+  cinemaNoticeLive.value = ''
+  if (!noticeOn.value) return
+  const title = String(cinemaNoticeLabel.value || '').trim()
+  if (!title) return
+  try {
+    const res = await http.get('/api/notices/by-title', { params: { title } })
+    const body = res.data?.content ?? res.data?.data?.content
+    cinemaNoticeLive.value = String(body || '').trim()
+  } catch {
+    cinemaNoticeLive.value = ''
+  }
+}
+
 async function load() {
   const id = route.params.id
-  const res = await http.get(`/api/seats/shows/${id}/map`)
+  const [res] = await Promise.all([
+    http.get(`/api/seats/shows/${id}/map`),
+    loadCinemaNotice(),
+  ])
   const data = res.data?.data || res.data || {}
   applyMap(data)
   // 进页时占座已过期：立刻走释放，勿等 watch（sec 一直为 0 可能不触发）

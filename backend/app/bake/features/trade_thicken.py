@@ -163,6 +163,11 @@ def ensure_cinema_thicken_sql(
     def repl(m: re.Match[str]) -> str:
         head, table, body, tail = m.group(1), m.group(2), m.group(3), m.group(4)
         tl = table.lower()
+        if tl == "cinema_show":
+            body = _inject_missing_columns(
+                body,
+                [("seller_note", "TEXT NULL")],
+            )
         if tl == "cinema_seat":
             body = _inject_missing_columns(
                 body,

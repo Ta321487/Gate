@@ -238,6 +238,7 @@ class MsgCrosscutFeatureTests(unittest.TestCase):
         self.assertEqual(out.lower().count("insert into sys_banner"), 2)
         self.assertIn("/portal-banners/1.jpg", out)
         self.assertIn("/portal-banners/2.jpg", out)
+        self.assertIn("SET enabled=0", out)
         # 空图欢迎条已被替换，不得残留无图欢迎种子
         self.assertNotIn(
             "SELECT 'home', '欢迎使用', '系统已就绪，可开始浏览业务入口。', ''",
@@ -248,6 +249,13 @@ class MsgCrosscutFeatureTests(unittest.TestCase):
         seed = render_sys_banner_seed_sql([])
         self.assertIn("欢迎使用", seed)
         self.assertIn("INSERT INTO sys_banner", seed)
+
+    def test_shop_and_food_want_portal_banners(self) -> None:
+        from app.bake.portal_banners import domain_wants_portal_banners
+
+        self.assertTrue(domain_wants_portal_banners("DOM-SHOP"))
+        self.assertTrue(domain_wants_portal_banners("DOM-FOOD"))
+        self.assertTrue(domain_wants_portal_banners("DOM-CINEMA"))
 
 
 if __name__ == "__main__":

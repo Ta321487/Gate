@@ -324,17 +324,31 @@ const showPriceLabel = computed(() => {
 })
 const buyLabel = computed(() => labels.buyNowLabel || '加入购物车')
 const seatCtaLabel = computed(() => labels.seatMapCta || labels.seatCtaLabel || '选座购票')
+const backListLabel = computed(() => {
+  if (seatOn.value) return labels.seatShowsBackLabel || '返回场次'
+  return '返回目录'
+})
+const buyNoticeFallback = computed(
+  () =>
+    labels.cinemaBuyNoticeBody
+    || '进入座位图点选空闲座位后确认购票；开场后该场次不再售票。选座确认后生成订单并占座，可在「我的订单」查看。',
+)
+const buyNoticeLive = ref('')
+const buyNoticeText = computed(() => buyNoticeLive.value || buyNoticeFallback.value)
+const noticeLive = ref('')
+const buyNoticeTitle = computed(() => labels.cinemaBuyNoticeTitle || '购票须知')
 const noticeTab = computed(() => {
   if (seatOn.value) return labels.cinemaNoticeLabel || '购票须知'
   return '购买须知'
 })
-const noticeText = computed(
+const noticeFallback = computed(
   () =>
     labels.archiveBuyNotice
     || (seatOn.value
       ? (labels.cinemaNoticeBody || '选座购票后可在「我的订单」查看取票进度。')
       : '下单后可在「我的订单」查看进度。'),
 )
+const noticeText = computed(() => noticeLive.value || noticeFallback.value)
 
 """
 
