@@ -7,7 +7,7 @@ import unittest
 from app.bake.archive_columns import archive_column_spec_for
 from app.bake.catalog import match_text
 from app.bake.engine_sql import domain_sql
-from app.bake.guest_cta import CTA_BY_DOMAIN, pick_guest_login_cta
+from app.bake.guest_cta import CTA_BY_DOMAIN, guest_teaser_limit_for, pick_guest_login_cta
 from app.bake.proposal_packs import PACKS
 from app.bake.sample_proposal import build_sample_proposal
 from app.bake.schema.er import collect_english_gaps, schema_model
@@ -65,6 +65,10 @@ class Cap4DeliveryTests(unittest.TestCase):
                 sp = build_sample_proposal(pack_id=pid, seed=1)
                 got = match_text(sp.text)
                 self.assertEqual(got.domain, domain, f"hits={got.hits[:12]}")
+
+    def test_cinema_guest_teaser_not_three(self) -> None:
+        self.assertGreaterEqual(guest_teaser_limit_for("DOM-CINEMA"), 48)
+        self.assertEqual(guest_teaser_limit_for("DOM-LIBRARY"), 3)
 
     def test_neighbors_and_paraphrase(self) -> None:
         cases = [

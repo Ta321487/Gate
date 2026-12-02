@@ -19,8 +19,10 @@ _CASES: list[tuple[str, str, bool]] = [
     ("校园跑腿代买系统", "食堂代买宿舍配送", False),
     ("积分兑换商城", "积分兑换文创生活权益", False),
     ("农产品电商系统", "助农生鲜果蔬粮油", False),
+    ("方木健身用品电商平台", "哑铃杠铃瑜伽垫护具配送", False),
     ("多商家入驻农产品电商", "多店入驻助农生鲜果蔬", True),
     ("多商家入驻百货商城", "多店入驻购物车下单", True),
+    ("多商家入驻健身用品商城", "多店哑铃杠铃瑜伽垫入驻", True),
 ]
 
 
@@ -66,6 +68,16 @@ class ShopWorkbenchSeedTests(unittest.TestCase):
                 self.assertIn("staff_post='shop_merchant'", sql)
                 self.assertIn("'subadmin'", sql)
                 self.assertIn("'merchant_b'", sql)
+
+    def test_fitness_skin_has_enough_catalog_rows(self) -> None:
+        sql = self._seed("方木健身用品电商平台", "哑铃杠铃瑜伽垫护具配送")
+        block = re.search(
+            r"INSERT IGNORE INTO product\b[\s\S]*?;", sql, re.I
+        )
+        self.assertIsNotNone(block)
+        # 健身皮 SKU 加厚后不少于 8 条，答辩目录不显空
+        n = len(re.findall(r"^\(\d+,", block.group(0), re.M))
+        self.assertGreaterEqual(n, 8, msg=f"fitness products={n}")
 
 
 if __name__ == "__main__":

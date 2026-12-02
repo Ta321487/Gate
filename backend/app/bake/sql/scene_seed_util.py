@@ -129,6 +129,85 @@ def _workbench_orders_sql(
 _shop_workbench_orders_sql = _workbench_orders_sql
 
 
+def _cinema_ticket_demo_sql(
+    specs: list[tuple[int, int, str, float | str, str, str, str]],
+    *,
+    contact: str = "周观众",
+    phone: str = "13800000002",
+    username: str = "user",
+) -> str:
+    """选座票务演示单：多态状态 + 取票码 + 已售座位，撑工作台与核销路径。
+
+    specs: (order_id, show_id, title, price, status, remark, seat_codes_csv)
+    seat_codes_csv 如 ``A1,A2``；空串则只下单不占座。
+    """
+    day_by_status = {
+        "pending": 0,
+        "confirmed": 1,
+        "completed": 3,
+        "cancelled": 2,
+    }
+    contact_s = contact.replace("'", "''")
+    user_s = username.replace("'", "''")
+    order_rows: list[str] = []
+    line_rows: list[str] = []
+    seat_rows: list[str] = []
+    for oid, show_id, title, price, status, remark, seats_csv in specs:
+        st = (status or "pending").strip()
+        day = day_by_status.get(st, 1)
+        title_s = str(title).replace("'", "''")
+        remark_s = str(remark).replace("'", "''")
+        created = f"DATE_SUB(NOW(), INTERVAL {day} DAY)"
+        done = (
+            f"DATE_SUB(NOW(), INTERVAL {max(day - 1, 0)} DAY)"
+            if st == "completed"
+            else "NULL"
+        )
+        pickup = f"T{oid:04d}"
+        seat_codes = [c.strip() for c in str(seats_csv or "").split(",") if c.strip()]
+        if seat_codes and "座位" not in remark_s:
+            remark_s = f"座位 {','.join(seat_codes)}" + (
+                f"；{remark_s}" if remark_s else ""
+            )
+        qty = max(len(seat_codes), 1)
+        unit = float(price)
+        total = round(unit * qty, 2)
+        order_rows.append(
+            f"({oid}, '{user_s}', '{st}', {total}, '{remark_s}', '{contact_s}', "
+            f"'{phone}', '现场取票', '现场取票', '{pickup}', {created}, {done})"
+        )
+        line_rows.append(
+            f"({oid}, {oid}, {show_id}, '{title_s}', {unit}, {qty})"
+        )
+        # pending/cancelled 不占座（待付未落座；取消已释放），避免无 hold_until 的僵持占座
+        if st not in ("confirmed", "completed") or not seat_codes:
+            continue
+        for code in seat_codes:
+            code_s = code.replace("'", "''")
+            seat_rows.append(
+                f"({show_id}, '{code_s}', 'sold', '{user_s}', {oid}, {created})"
+            )
+    parts = [
+        "INSERT IGNORE INTO biz_order (id, username, status, total_yuan, remark, "
+        "receiver_name, receiver_phone, address_line, delivery_type, pickup_code, "
+        "created_at, completed_at) VALUES\n"
+        + ",\n".join(order_rows)
+        + ";\n",
+        "INSERT IGNORE INTO order_line (id, order_id, item_id, title, price_yuan, qty) "
+        "VALUES\n"
+        + ",\n".join(line_rows)
+        + ";\n",
+    ]
+    if seat_rows:
+        parts.append(
+            "INSERT IGNORE INTO cinema_seat "
+            "(show_id, seat_code, status, username, order_id, sold_at) VALUES\n"
+            + ",\n".join(seat_rows)
+            + ";\n"
+        )
+    return "".join(parts)
+
+
 def _workbench_tickets_sql(
     rows: list[tuple[int, str, str, str, int, int, str, str, str, str]],
 ) -> str:

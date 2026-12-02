@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from app.bake.sql.scene_seed_util import (
+    _cinema_ticket_demo_sql,
     _shop_workbench_orders_sql,
     _workbench_orders_sql,
 )
@@ -190,7 +191,7 @@ def _shop_mp_retail_seed_for(catalog_kind: str) -> str:
             f"'{note_s}', '{owner}')"
         )
     prod_sql = ",\n".join(prod_rows)
-    # 演示订单：取各店一件 + pending + shipped
+    # 演示订单：四态齐 + SKU 多时再补两单，列表不显空
     skus = pack.skus
     o1 = skus[0]
     o2 = next((s for s in skus if s[3] != 1), skus[min(1, len(skus) - 1)])
@@ -223,6 +224,15 @@ def _shop_mp_retail_seed_for(catalog_kind: str) -> str:
             "已发出。",
         ),
     ]
+    if len(skus) >= 6:
+        o5 = skus[4]
+        o6 = skus[5]
+        demo_specs.extend(
+            [
+                (5, 5, o5[0], o5[1], "completed", "复购已签收。"),
+                (6, 6, o6[0], o6[1], "confirmed", "请核对规格。"),
+            ]
+        )
     orders_sql = _shop_workbench_orders_sql(demo_specs)
     promo_title = pack.mp_promo_title.replace("'", "''")
     promo_body = pack.mp_promo_body.replace("'", "''")
@@ -797,18 +807,178 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='寄养预约' 
 """
 
 
+def _cinema_show_start(day_offset: int, hour: int, minute: int = 0) -> str:
+    """相对今天的开场时间，避免写死日期过期下架。"""
+    return (
+        f"TIMESTAMP(CONCAT(DATE_ADD(CURDATE(), INTERVAL {day_offset} DAY), "
+        f"'{hour:02d}:{minute:02d}:00'))"
+    )
+
+
+# 演艺皮加厚场次：分类铺满 + 介绍 + 一场一图（author/isbn 出包前语义改名为价/厅）
+_PERF_SHOW_SPECS: list[tuple] = [
+    (1, "春江话剧夜", "88", "黑匣子剧场", 1, 26, 6, 8, "subadmin",
+     "当代都市情感话剧。开场前30分钟检票，谢绝6岁以下儿童入场。", 3, 19, 30),
+    (2, "弦乐室内乐", "128", "室内乐厅", 2, 62, 8, 12, "merchant_b",
+     "弦乐四重奏精选夜。请提前入座，演出中请将手机调至静音。", 4, 20, 0),
+    (3, "午夜脱口秀", "68", "地下剧场", 3, 16, 5, 10, "subadmin",
+     "开放麦喜剧专场。含一位嘉宾互动环节，建议18岁以上观众。", 5, 22, 30),
+    (4, "周末喜剧专场", "78", "小剧场", 4, 36, 6, 8, "merchant_b",
+     "周末连场喜剧。可凭订单二维码入场，场次开始后停止入场。", 6, 19, 0),
+    (5, "民乐合奏夜", "98", "室内乐厅", 2, 50, 8, 12, "merchant_b",
+     "民乐合奏与独唱。请勿携带外带食品入场，中场休息约15分钟。", 7, 19, 30),
+    (6, "青春话剧午场", "58", "黑匣子剧场", 1, 28, 6, 8, "subadmin",
+     "青春题材话剧午场。学生观众可凭有效证件在现场咨询优惠余票。", 2, 14, 0),
+    (7, "实验戏剧工作坊", "48", "黑匣子剧场", 1, 20, 5, 8, "subadmin",
+     "小规模实验戏剧。座位少，售完即止；开演前可退改至同系列场次。", 8, 15, 0),
+    (8, "爵士即兴之夜", "108", "地下剧场", 3, 40, 6, 10, "merchant_b",
+     "现场爵士即兴。酒吧式看台，酒水另计；请勿在演出中随意走动。", 9, 21, 0),
+    (9, "校园原创话剧", "45", "黑匣子剧场", 1, 32, 6, 8, "subadmin",
+     "校园原创剧目。演职人员互动见面会安排在谢幕后15分钟。", 10, 19, 0),
+    (10, "钢琴独奏会", "158", "室内乐厅", 2, 44, 8, 10, "merchant_b",
+     "古典钢琴独奏。请勿拍摄闪光灯照片，中场禁止喧哗。", 11, 19, 30),
+    (11, "合唱音乐会", "86", "室内乐厅", 2, 70, 8, 12, "merchant_b",
+     "混声合唱精选。请提前15分钟入场，迟到观众在曲目间隙引导入座。", 12, 15, 0),
+    (12, "相声大会", "66", "小剧场", 4, 42, 6, 10, "subadmin",
+     "传统相声专场。可现场选座，儿童需成人陪同。", 4, 14, 30),
+    (13, "单口喜剧赛", "75", "地下剧场", 3, 24, 5, 10, "merchant_b",
+     "单口喜剧打擂。含投票互动，建议年满16周岁。", 13, 20, 0),
+    (14, "即兴喜剧夜", "72", "小剧场", 4, 30, 6, 8, "subadmin",
+     "即兴喜剧。观众可提供关键词，现场生成短剧。", 5, 19, 0),
+    (15, "儿童剧·寻宝记", "55", "小剧场", 4, 48, 6, 10, "merchant_b",
+     "亲子儿童剧。建议3岁以上，开演前可领取纸质导赏单。", 6, 10, 30),
+    (16, "古装话剧·长河", "98", "黑匣子剧场", 1, 34, 6, 8, "subadmin",
+     "古装题材话剧。服装道具展示区在二楼廊厅，免费参观。", 14, 19, 30),
+    (17, "小提琴与钢琴", "138", "室内乐厅", 2, 38, 8, 10, "merchant_b",
+     "二重奏专场。曲目单以现场为准，谢幕后可签字留念。", 15, 20, 0),
+    (18, "脱口秀新人周", "49", "地下剧场", 3, 22, 5, 8, "subadmin",
+     "新人开放麦周。门票含一杯饮品兑换券（当日有效）。", 3, 21, 0),
+    (19, "爆笑二人转夜", "80", "小剧场", 4, 40, 6, 10, "merchant_b",
+     "东北风格喜剧专场。场次火爆，建议提前取票入场。", 16, 19, 0),
+    (20, "多媒体话剧·潮汐", "108", "黑匣子剧场", 1, 30, 6, 8, "subadmin",
+     "多媒体沉浸话剧。请勿在过道停留拍摄，以免遮挡投影。", 17, 19, 0),
+]
+
+
+def _perf_cinema_show_insert(*, with_owner: bool) -> str:
+    cols = (
+        "id, title, author, isbn, category_id, stock, status, seat_rows, seat_cols, "
+        "start_at, owner_username, seller_note, cover_url"
+        if with_owner
+        else "id, title, author, isbn, category_id, stock, status, seat_rows, seat_cols, "
+        "start_at, seller_note, cover_url"
+    )
+    lines: list[str] = []
+    for (
+        sid,
+        title,
+        price,
+        hall,
+        cat,
+        stock,
+        rows,
+        cols_n,
+        owner,
+        note,
+        day,
+        hour,
+        minute,
+    ) in _PERF_SHOW_SPECS:
+        cover = f"/uploads/demo/show-{int(sid):02d}.jpg"
+        start = _cinema_show_start(day, hour, minute)
+        note_s = note.replace("'", "''")
+        if with_owner:
+            lines.append(
+                f"({sid}, '{title}', '{price}', '{hall}', {cat}, {stock}, 'available', "
+                f"{rows}, {cols_n}, {start}, '{owner}', '{note_s}', '{cover}')"
+            )
+        else:
+            lines.append(
+                f"({sid}, '{title}', '{price}', '{hall}', {cat}, {stock}, 'available', "
+                f"{rows}, {cols_n}, {start}, '{note_s}', '{cover}')"
+            )
+    return (
+        f"INSERT IGNORE INTO cinema_show ({cols}) VALUES\n"
+        + ",\n".join(lines)
+        + ";\n"
+    )
+
+
+def _perf_ticket_orders_sql() -> str:
+    specs = [
+        (1, 1, "春江话剧夜", 88.00, "confirmed", "请提前取票", "A1,A2"),
+        (2, 2, "弦乐室内乐", 128.00, "completed", "已核销入场", "B4"),
+        (3, 3, "午夜脱口秀", 68.00, "pending", "待付款", ""),
+        (4, 4, "周末喜剧专场", 78.00, "cancelled", "行程冲突", ""),
+        (5, 6, "青春话剧午场", 58.00, "confirmed", "学生票两张", "C3,C4"),
+        (6, 5, "民乐合奏夜", 98.00, "completed", "已取票", "D2"),
+        (7, 8, "爵士即兴之夜", 108.00, "confirmed", "已出票", "B1,B2"),
+        (8, 10, "钢琴独奏会", 158.00, "completed", "已核销", "E1"),
+        (9, 12, "相声大会", 66.00, "confirmed", "已出票", "A3"),
+        (10, 14, "即兴喜剧夜", 72.00, "pending", "待支付", ""),
+        (11, 16, "古装话剧·长河", 98.00, "confirmed", "已出票", "C1,C2"),
+        (12, 18, "脱口秀新人周", 49.00, "completed", "已取票", "A5"),
+    ]
+    return _cinema_ticket_demo_sql(specs)
+
+
+def _cinema_policy_notices_sql(
+    *,
+    performance: bool,
+    marketplace: bool,
+    publisher_name: str,
+) -> str:
+    """购票/观演（观影）须知进公告，后台可改；标题与 labels 对齐。"""
+    buy_body = (
+        "进入座位图点选空闲座位后确认购票；开场后该场次不再售票。"
+        "选座确认后生成订单并占座，可在「我的订单」查看。"
+    )
+    if marketplace:
+        buy_body = "多主办方入驻；" + buy_body
+    view_title = "观演须知" if performance else "观影须知"
+    view_body = (
+        "请提前入场；观演中请将手机调至静音；未经许可请勿录音录像。"
+        if performance
+        else "请提前入场；观影中请将手机调至静音；请勿录屏录像。"
+    )
+    pub = publisher_name.replace("'", "''")
+    rows = [
+        ("购票须知", buy_body),
+        (view_title, view_body),
+        ("选座购票须知", buy_body),
+    ]
+    parts: list[str] = []
+    for title, body in rows:
+        t = title.replace("'", "''")
+        b = body.replace("'", "''")
+        if marketplace:
+            parts.append(
+                "INSERT INTO sys_notice (title, content, publisher_username, publisher_name, "
+                "audit_status, submitter_username)\n"
+                f"SELECT '{t}', '{b}', 'admin', '{pub}', 'approved', 'admin'\n"
+                f"FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='{t}');\n"
+            )
+        else:
+            parts.append(
+                "INSERT INTO sys_notice (title, content, publisher_username, publisher_name)\n"
+                f"SELECT '{t}', '{b}', 'admin', '{pub}'\n"
+                f"FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='{t}');\n"
+            )
+    return "".join(parts)
+
+
 # 影院多主办方（影院皮）：平台超管 + 两影城 + 观影者
-_CINEMA_MP = """\
+_CINEMA_MP = f"""\
 INSERT INTO sys_user (username, password, role, nickname, phone, profile_json, super_admin, profile_editable, enabled) VALUES
-('admin', 'admin123', 'admin', '平台管理员', '13800000000', '{}', 1, 0, 1),
+('admin', 'admin123', 'admin', '平台管理员', '13800000000', '{{}}', 1, 0, 1),
 ('subadmin', 'sub123', 'admin', '潮汐影城', '13800000001',
- '{"shopName":"潮汐影城","shopIntro":"校园排片与特效厅","shopPhone":"13800000001"}',
+ '{{"shopName":"潮汐影城","shopIntro":"校园排片与特效厅","shopPhone":"13800000001"}}',
  0, 1, 1),
 ('merchant_b', 'mer123', 'admin', '星海影城', '13800000012',
- '{"shopName":"星海影城","shopIntro":"巨幕周末场","shopPhone":"13800000012"}',
+ '{{"shopName":"星海影城","shopIntro":"巨幕周末场","shopPhone":"13800000012"}}',
  0, 1, 1),
 ('user', 'user123', 'user', '观影者甲', '13800000002',
- '{"realName":"周观影","email":"zhou@demo.com","gender":"男","memberNo":"M20230015","orgName":"艺术学院"}',
+ '{{"realName":"周观影","email":"zhou@demo.com","gender":"男","memberNo":"M20230015","orgName":"艺术学院"}}',
  0, 1, 1)
 ON DUPLICATE KEY UPDATE nickname=VALUES(nickname), phone=VALUES(phone), profile_json=VALUES(profile_json),
  enabled=VALUES(enabled);
@@ -818,48 +988,53 @@ WHERE username IN ('subadmin', 'merchant_b');
 
 INSERT IGNORE INTO category (id, name) VALUES (1, '普通厅'), (2, '巨幕厅'), (3, 'IMAX'), (4, '杜比');
 INSERT IGNORE INTO cinema_show (id, title, author, isbn, category_id, stock, status, seat_rows, seat_cols, start_at, owner_username) VALUES
-(1, '春日校园·晚场', '35', '1号厅', 1, 48, 'available', 6, 8, '2026-08-08 19:30:00', 'subadmin'),
-(2, '科幻巨幕·周末场', '45', '巨幕1厅', 2, 50, 'available', 5, 10, '2026-08-09 14:00:00', 'merchant_b'),
-(3, '学生特惠午场', '25', '2号厅', 3, 32, 'available', 4, 8, '2026-08-08 11:00:00', 'subadmin');
+(1, '春日校园·晚场', '35', '1号厅', 1, 46, 'available', 6, 8, {_cinema_show_start(2, 19, 30)}, 'subadmin'),
+(2, '科幻巨幕·周末场', '45', '巨幕1厅', 2, 48, 'available', 5, 10, {_cinema_show_start(3, 14, 0)}, 'merchant_b'),
+(3, '学生特惠午场', '25', '2号厅', 3, 30, 'available', 4, 8, {_cinema_show_start(1, 11, 0)}, 'subadmin'),
+(4, '家庭日·动画场', '32', '3号厅', 1, 40, 'available', 6, 8, {_cinema_show_start(4, 10, 30)}, 'subadmin'),
+(5, '杜比夜场精选', '55', '杜比厅', 4, 36, 'available', 6, 10, {_cinema_show_start(5, 20, 0)}, 'merchant_b'),
+(6, '午夜惊悚场', '38', '1号厅', 1, 42, 'available', 6, 8, {_cinema_show_start(6, 22, 30)}, 'merchant_b');
 
-INSERT INTO sys_notice (title, content, publisher_username, publisher_name, audit_status, submitter_username)
-SELECT '选座购票须知', '多主办方入驻；选座确认后即时占座并生成订单；过开场时间自动下架不可售。', 'admin', '平台管理员', 'approved', 'admin'
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='选座购票须知');
-"""
+{_cinema_policy_notices_sql(performance=False, marketplace=True, publisher_name="平台管理员")}
+{_cinema_ticket_demo_sql(
+    [
+        (1, 1, "春日校园·晚场", 35.00, "confirmed", "请提前取票", "A1,A2"),
+        (2, 2, "科幻巨幕·周末场", 45.00, "completed", "已核销入场", "B3"),
+        (3, 3, "学生特惠午场", 25.00, "pending", "待付款", ""),
+        (4, 5, "杜比夜场精选", 55.00, "cancelled", "改期取消", ""),
+        (5, 4, "家庭日·动画场", 32.00, "confirmed", "亲子两座", "C1,C2"),
+        (6, 6, "午夜惊悚场", 38.00, "completed", "已取票", "D5"),
+    ],
+    contact="周观影",
+)}"""
 
-# 演艺单场馆（演艺皮）
-_CINEMA_PERF = """\
+# 演艺单场馆（演艺皮）：20 场 + 介绍 + 一场一图 + 加厚订单
+_CINEMA_PERF = f"""\
 INSERT INTO sys_user (username, password, role, nickname, phone, profile_json, super_admin, profile_editable, enabled) VALUES
-('admin', 'admin123', 'admin', '场馆主管', '13800000000', '{}', 1, 0, 1),
-('subadmin', 'sub123', 'admin', '售票员', '13800000001', '{}', 0, 1, 1),
+('admin', 'admin123', 'admin', '场馆主管', '13800000000', '{{}}', 1, 0, 1),
+('subadmin', 'sub123', 'admin', '售票员', '13800000001', '{{}}', 0, 1, 1),
 ('user', 'user123', 'user', '观众甲', '13800000002',
- '{"realName":"周观众","email":"zhou@demo.com","gender":"男","memberNo":"M20230015","orgName":"艺术学院"}',
+ '{{"realName":"周观众","email":"zhou@demo.com","gender":"男","memberNo":"M20230015","orgName":"艺术学院"}}',
  0, 1, 1)
 ON DUPLICATE KEY UPDATE nickname=VALUES(nickname), phone=VALUES(phone), profile_json=VALUES(profile_json);
 
 INSERT IGNORE INTO category (id, name) VALUES (1, '话剧'), (2, '音乐会'), (3, '脱口秀'), (4, '喜剧');
-INSERT IGNORE INTO cinema_show (id, title, author, isbn, category_id, stock, status, seat_rows, seat_cols, start_at) VALUES
-(1, '春江话剧夜', '88', '黑匣子', 1, 28, 'available', 6, 8, '2026-12-01 19:30:00'),
-(2, '弦乐室内乐', '128', '室内乐厅', 2, 64, 'available', 8, 12, '2026-12-02 20:00:00'),
-(3, '午夜脱口秀', '68', '地下剧场', 3, 18, 'available', 5, 10, '2026-12-02 22:30:00');
+{_perf_cinema_show_insert(with_owner=False)}
+{_cinema_policy_notices_sql(performance=True, marketplace=False, publisher_name="场馆主管")}
+{_perf_ticket_orders_sql()}"""
 
-INSERT INTO sys_notice (title, content, publisher_username, publisher_name)
-SELECT '选座购票须知', '选座确认后即时占座并生成订单；过开场时间自动下架不可售。', 'admin', '场馆主管'
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='选座购票须知');
-"""
-
-# 演艺多主办方（演艺皮）
-_CINEMA_PERF_MP = """\
+# 演艺多主办方（演艺皮）：同上加厚，分属两主办方
+_CINEMA_PERF_MP = f"""\
 INSERT INTO sys_user (username, password, role, nickname, phone, profile_json, super_admin, profile_editable, enabled) VALUES
-('admin', 'admin123', 'admin', '平台管理员', '13800000000', '{}', 1, 0, 1),
+('admin', 'admin123', 'admin', '平台管理员', '13800000000', '{{}}', 1, 0, 1),
 ('subadmin', 'sub123', 'admin', '潮汐剧场', '13800000001',
- '{"shopName":"潮汐剧场","shopIntro":"话剧与音乐会主办","shopPhone":"13800000001"}',
+ '{{"shopName":"潮汐剧场","shopIntro":"话剧与音乐会主办","shopPhone":"13800000001"}}',
  0, 1, 1),
 ('merchant_b', 'mer123', 'admin', '星海演艺', '13800000012',
- '{"shopName":"星海演艺","shopIntro":"室内乐与脱口秀","shopPhone":"13800000012"}',
+ '{{"shopName":"星海演艺","shopIntro":"室内乐与脱口秀","shopPhone":"13800000012"}}',
  0, 1, 1),
 ('user', 'user123', 'user', '观众甲', '13800000002',
- '{"realName":"周观众","email":"zhou@demo.com","gender":"男","memberNo":"M20230015","orgName":"艺术学院"}',
+ '{{"realName":"周观众","email":"zhou@demo.com","gender":"男","memberNo":"M20230015","orgName":"艺术学院"}}',
  0, 1, 1)
 ON DUPLICATE KEY UPDATE nickname=VALUES(nickname), phone=VALUES(phone), profile_json=VALUES(profile_json),
  enabled=VALUES(enabled);
@@ -868,12 +1043,6 @@ UPDATE sys_user SET staff_post='shop_merchant', staff_kind='clerk', role='admin'
 WHERE username IN ('subadmin', 'merchant_b');
 
 INSERT IGNORE INTO category (id, name) VALUES (1, '话剧'), (2, '音乐会'), (3, '脱口秀'), (4, '喜剧');
-INSERT IGNORE INTO cinema_show (id, title, author, isbn, category_id, stock, status, seat_rows, seat_cols, start_at, owner_username) VALUES
-(1, '春江话剧夜', '88', '黑匣子', 1, 28, 'available', 6, 8, '2026-12-01 19:30:00', 'subadmin'),
-(2, '弦乐室内乐', '128', '室内乐厅', 2, 64, 'available', 8, 12, '2026-12-02 20:00:00', 'merchant_b'),
-(3, '午夜脱口秀', '68', '地下剧场', 3, 18, 'available', 5, 10, '2026-12-02 22:30:00', 'subadmin');
-
-INSERT INTO sys_notice (title, content, publisher_username, publisher_name, audit_status, submitter_username)
-SELECT '选座购票须知', '多主办方入驻；选座确认后即时占座并生成订单；过开场时间自动下架不可售。', 'admin', '平台管理员', 'approved', 'admin'
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='选座购票须知');
-"""
+{_perf_cinema_show_insert(with_owner=True)}
+{_cinema_policy_notices_sql(performance=True, marketplace=True, publisher_name="平台管理员")}
+{_perf_ticket_orders_sql()}"""
