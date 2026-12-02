@@ -303,6 +303,7 @@ class ModuleDiagramTests(unittest.TestCase):
             menus=[
                 {"key": "orders", "label": "订单管理"},
                 {"key": "archive", "label": "商品管理"},
+                {"key": "content", "label": "活动管理"},
             ],
             role_lab="管理员",
         )
@@ -311,6 +312,9 @@ class ModuleDiagramTests(unittest.TestCase):
         self.assertTrue(all("涉及" not in x and not x.endswith("等") for x in labs))
         self.assertIn("登录注册", labs)
         self.assertIn("订单管理", labs)
+        # 「促销活动审批等」应收成活动管理，不得原样进图
+        self.assertTrue(all("审批" not in x for x in labs), labs)
+        self.assertTrue(any("活动" in x for x in labs), labs)
 
     def test_layout_wraps_when_many_children(self) -> None:
         """子节点 >8：多行排布，总宽不超过单行 8 叶的量级。"""
@@ -343,6 +347,67 @@ class ModuleDiagramTests(unittest.TestCase):
             }
         )
         self.assertIn("mod-node", svg)
+
+    def test_biz_svg_root_groups_single_band_no_stack_illusion(self) -> None:
+        """按业务：根下业务组单行；组框 y 带须整段高于叶子，禁止第二排组落在第一排叶子下。"""
+        import re
+
+        from app.bake.schema.modules import _MAX_KIDS_PER_ROW
+
+        # 人为造 >8 个业务组，旧算法会折行串枝
+        n_groups = _MAX_KIDS_PER_ROW + 3
+        groups = []
+        for i in range(n_groups):
+            groups.append(
+                {
+                    "id": f"biz:g{i}",
+                    "label": f"业务{i}",
+                    "source": "biz",
+                    "children": [
+                        {
+                            "id": f"leaf:{i}a",
+                            "label": f"叶{i}甲",
+                            "source": "menu:user",
+                        },
+                        {
+                            "id": f"leaf:{i}b",
+                            "label": f"叶{i}乙",
+                            "source": "menu:admin",
+                        },
+                    ],
+                }
+            )
+        model = {
+            "title": "多业务系统",
+            "layout": "biz",
+            "root": {
+                "id": "root",
+                "label": "多业务系统",
+                "source": "system",
+                "children": groups,
+            },
+        }
+        svg = render_module_svg(model)
+        self.assertIn('data-gf-layout="biz"', svg)
+        pos = {}
+        for m in re.finditer(
+            r'data-id="([^"]+)"[\s\S]*?<rect x="([0-9.]+)" y="([0-9.]+)" '
+            r'width="([0-9.]+)" height="([0-9.]+)"',
+            svg,
+        ):
+            pos[m.group(1)] = {
+                "x": float(m.group(2)),
+                "y": float(m.group(3)),
+                "w": float(m.group(4)),
+                "h": float(m.group(5)),
+            }
+        group_ys = [pos[f"biz:g{i}"]["y"] for i in range(n_groups)]
+        leaf_ys = [
+            pos[f"leaf:{i}a"]["y"] for i in range(n_groups)
+        ] + [pos[f"leaf:{i}b"]["y"] for i in range(n_groups)]
+        self.assertTrue(group_ys, "缺业务组坐标")
+        self.assertAlmostEqual(max(group_ys), min(group_ys), delta=1.0)
+        self.assertGreater(min(leaf_ys), max(group_ys) + 20.0)
 
     def test_parse_nested_and_mixed_brackets(self) -> None:
         text = (

@@ -27,9 +27,11 @@ from app.bake.schema.diagram_style import FONT_CN
 from app.bake.schema.diagram_svg_util import read_json_dict, svg_esc
 from app.bake.schema.modules import (
     _SKIP_MENU_KEYS,
+    _align_material_modules_to_menus,
     _biz_id_for_item,
     _menu_label,
     _role_slot_label,
+    honest_shop_promo_material_text,
     looks_latin,
     parse_identity_modules,
 )
@@ -730,6 +732,8 @@ def _scrub_material_seed(seed: str) -> str:
     if not s:
         return ""
     s = s.split("（")[0].split("(")[0].strip()
+    # 促销审批/提报 → 活动内容/活动价窗口（无审批流）
+    s = honest_shop_promo_material_text(s)
     s = _MATERIAL_FILLER_RE.sub("", s)
     # 权限/属性腔 → 不是用例动作
     s = re.sub(r"拥有最高权限|最高权限|全局", "", s)
@@ -764,6 +768,10 @@ def _polish_usecase_label(lab: str) -> str:
     s = re.sub(r"\s+", "", str(lab or "").strip())
     if not s:
         return s
+    # 先收促销审批假宣称，再剥动词前缀洗宾语
+    s = honest_shop_promo_material_text(s)
+    if s in ("活动内容", "活动价窗口"):
+        s = f"管理{s}"
     s = re.sub(r"拥有最高权限|最高权限|全局", "", s)
     s = re.sub(r"增删改查|增删改|CRUD", "", s)
     s = s.replace("分别", "")
@@ -2108,22 +2116,30 @@ def usecase_model(
     level1: list[dict[str, Any]] | None = None
 
     # 材料优先：开题「身份功能模块划分为」→ 一级用例
+    # 与功能模块图同滤：开题 ∩ 交付 menus（未交付一级不进图；缺的用菜单补）
     prop = proposal_text or ""
     if prop.strip():
         try:
             sections = parse_identity_modules(prop, schema=schema)
             sec = _match_section_for_actor(sections, actor_id=aid, actor_lab=actor_lab)
             if sec and (sec.get("modules") or []):
+                aligned_mods = _align_material_modules_to_menus(
+                    list(sec.get("modules") or []),
+                    side=side_verb,
+                    menus=items,
+                    role_lab=actor_lab,
+                )
+                sec_aligned = {**sec, "modules": aligned_mods}
                 level1 = _level1_from_materials(
-                    sec,
+                    sec_aligned,
                     side=side_verb,
                     actor_id=aid,
                     menu_items=items,
                     style=st,
                 )
                 source_note = (
-                    f"一级对齐开题「{sec.get('label')}」功能模块枚举；"
-                    "二级来自开题细节/合并项，菜单 key 仅作溯源"
+                    f"一级对齐开题「{sec.get('label')}」∩ 交付菜单"
+                    "（与功能模块图同滤）；二级来自开题细节/菜单，key 作溯源"
                 )
         except ValueError:
             level1 = None

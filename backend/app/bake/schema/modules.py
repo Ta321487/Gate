@@ -1297,6 +1297,32 @@ def _prefer_short_leaf_label(
     return min(alts, key=lambda a: (len(a), a))
 
 
+# 商城开题常写「促销提报/审批」；交付只有活动公告 + 活动价窗口，无审批流。
+_PROMO_APPROVAL_RE = re.compile(r"促销.{0,10}审批|活动.{0,10}审批|促销审批")
+_PROMO_SUBMIT_RE = re.compile(
+    r"促销.{0,10}提报|活动.{0,10}提报|促销活动发布|发布促销|促销发布|添加促销"
+)
+
+
+def honest_shop_promo_material_text(text: str) -> str:
+    """把未交付的促销审批/提报腔收成已交付说法（模块图/用例图共用）。"""
+    s = str(text or "").strip()
+    if not s:
+        return s
+    if _PROMO_APPROVAL_RE.search(s):
+        if "模块" in s or s.endswith("等"):
+            return "活动管理模块"
+        return "活动内容"
+    if _PROMO_SUBMIT_RE.search(s) or ("促销" in s and "发布" in s):
+        if "模块" in s or s.endswith("等"):
+            return "活动管理模块"
+        # 商家维护价窗；管理员侧同收成活动内容，避免再冒「审批」
+        if any(t in s for t in ("提报", "发布", "添加")):
+            return "活动价窗口"
+        return "活动内容"
+    return s
+
+
 def _polish_identity_modules(
     mods: list[dict[str, Any]],
     *,
@@ -1309,10 +1335,15 @@ def _polish_identity_modules(
     for mod in mods:
         if not isinstance(mod, dict):
             continue
-        lab = str(mod.get("label") or "").strip()
+        lab = honest_shop_promo_material_text(str(mod.get("label") or "").strip())
         if not lab or _is_prose_module_label(lab) or _is_leaked_section_module_label(lab):
             continue
-        details = [str(d).strip() for d in (mod.get("details") or []) if str(d).strip()]
+        details = [
+            honest_shop_promo_material_text(str(d).strip())
+            for d in (mod.get("details") or [])
+            if str(d).strip()
+        ]
+        details = [d for d in details if d]
         keys = (
             _menu_keys_for_module_text(lab, menu_items)
             if menu_items
@@ -1321,6 +1352,7 @@ def _polish_identity_modules(
         short = _prefer_short_leaf_label(
             lab, role_lab=role_lab, menu_items=menu_items, keys=keys or None
         )
+        short = honest_shop_promo_material_text(short) if short else short
         if not short or _is_prose_module_label(short):
             continue
         if short in seen:
@@ -2234,6 +2266,8 @@ _GAP_Y = 52.0
 _PAD = 28.0
 # 身份枝下叶子超过该数则多行排布（语义不变，只控横向宽度）
 _MAX_KIDS_PER_ROW = 8
+# 按业务：根下业务组禁止折行——折行后第二排组框会落在第一排叶子正下方，连线像串枝
+_BIZ_ROOT_MAX_KIDS_PER_ROW = 32
 
 
 def _box_w(label: str, *, orient: str = "h") -> float:
@@ -2253,14 +2287,16 @@ def _node_orient(node: dict) -> str:
     return "v" if str(node.get("orient") or "") == "v" else "h"
 
 
-def _child_rows(kids: list[dict]) -> list[list[dict]]:
+def _child_rows(kids: list[dict], *, per: int | None = None) -> list[list[dict]]:
     if not kids:
         return []
-    per = _MAX_KIDS_PER_ROW
-    if len(kids) <= per:
+    limit = int(per) if per is not None else _MAX_KIDS_PER_ROW
+    if limit < 1:
+        limit = _MAX_KIDS_PER_ROW
+    if len(kids) <= limit:
         return [kids]
     # 多行均分，末行不落单（9 个 → 5+4，而不是 8+1 掉下一行）
-    rows = int(math.ceil(len(kids) / per))
+    rows = int(math.ceil(len(kids) / limit))
     base, extra = divmod(len(kids), rows)
     out: list[list[dict]] = []
     idx = 0
@@ -2271,20 +2307,28 @@ def _child_rows(kids: list[dict]) -> list[list[dict]]:
     return out
 
 
-def _subtree_width(node: dict) -> float:
+def _row_per_for_node(node: dict, *, layout: str) -> int:
+    nid = str(node.get("id") or "")
+    if layout == "biz" and nid == "root":
+        return _BIZ_ROOT_MAX_KIDS_PER_ROW
+    return _MAX_KIDS_PER_ROW
+
+
+def _subtree_width(node: dict, *, layout: str = "") -> float:
     kids = [c for c in (node.get("children") or []) if isinstance(c, dict)]
     self_w = _box_w(str(node.get("label") or ""), orient=_node_orient(node))
     if not kids:
         return self_w
     row_ws: list[float] = []
-    for row in _child_rows(kids):
+    for row in _child_rows(kids, per=_row_per_for_node(node, layout=layout)):
         row_ws.append(
-            sum(_subtree_width(c) for c in row) + _GAP_X * max(0, len(row) - 1)
+            sum(_subtree_width(c, layout=layout) for c in row)
+            + _GAP_X * max(0, len(row) - 1)
         )
     return max(self_w, max(row_ws) if row_ws else self_w)
 
 
-def _subtree_height(node: dict) -> float:
+def _subtree_height(node: dict, *, layout: str = "") -> float:
     """含多行子节点的子树高度（用于折行后的下一行起点）。"""
     label = str(node.get("label") or "")
     orient = _node_orient(node)
@@ -2293,13 +2337,20 @@ def _subtree_height(node: dict) -> float:
     if not kids:
         return h
     total = h
-    rows = _child_rows(kids)
+    rows = _child_rows(kids, per=_row_per_for_node(node, layout=layout))
     for i, row in enumerate(rows):
-        total += _GAP_Y + max(_subtree_height(c) for c in row)
+        total += _GAP_Y + max(_subtree_height(c, layout=layout) for c in row)
     return total
 
 
-def _layout(node: dict, cx: float, top: float, positions: dict[str, dict]) -> None:
+def _layout(
+    node: dict,
+    cx: float,
+    top: float,
+    positions: dict[str, dict],
+    *,
+    layout: str = "",
+) -> None:
     label = str(node.get("label") or "")
     nid = str(node.get("id") or "")
     orient = _node_orient(node)
@@ -2321,15 +2372,15 @@ def _layout(node: dict, cx: float, top: float, positions: dict[str, dict]) -> No
     if not kids:
         return
     child_top = top + h + _GAP_Y
-    for row in _child_rows(kids):
-        widths = [_subtree_width(c) for c in row]
+    for row in _child_rows(kids, per=_row_per_for_node(node, layout=layout)):
+        widths = [_subtree_width(c, layout=layout) for c in row]
         total = sum(widths) + _GAP_X * max(0, len(row) - 1)
         x = cx - total / 2
         row_h = 0.0
         for c, cw in zip(row, widths):
             child_cx = x + cw / 2
-            _layout(c, child_cx, child_top, positions)
-            row_h = max(row_h, _subtree_height(c))
+            _layout(c, child_cx, child_top, positions, layout=layout)
+            row_h = max(row_h, _subtree_height(c, layout=layout))
             x += cw + _GAP_X
         child_top += row_h + _GAP_Y
 
@@ -2364,13 +2415,26 @@ def _vtext(label: str, cx: float, y0: float, h: float) -> str:
     return "".join(parts)
 
 
-def _presentation_tree(node: dict, depth: int = 0) -> dict[str, Any]:
-    """出图姿态：只有根节点横排，二/三级一律竖排窄框（对齐样例模块图）。"""
+def _presentation_tree(
+    node: dict, depth: int = 0, *, layout: str = ""
+) -> dict[str, Any]:
+    """出图姿态。
+
+    - 按身份：根横、身份枝/叶子竖（样例模块图）
+    - 按业务：业务组横条、叶子竖；根下业务组单行排布（见 ``_BIZ_ROOT_MAX_KIDS_PER_ROW``）
+    """
     out = dict(node)
-    if depth >= 1:
+    if layout == "biz":
+        if depth >= 2:
+            out["orient"] = "v"
+        elif depth == 1:
+            out["orient"] = "h"
+    elif depth >= 1:
         out["orient"] = "v"
     kids = [c for c in (node.get("children") or []) if isinstance(c, dict)]
-    out["children"] = [_presentation_tree(c, depth + 1) for c in kids]
+    out["children"] = [
+        _presentation_tree(c, depth + 1, layout=layout) for c in kids
+    ]
     return out
 
 
@@ -2384,10 +2448,10 @@ def render_module_svg(model: dict[str, Any] | None) -> str:
             layout=layout_tag,
         )
 
-    root = _presentation_tree(model["root"])
+    root = _presentation_tree(model["root"], layout=layout_tag)
     positions: dict[str, dict] = {}
-    tree_w = _subtree_width(root)
-    _layout(root, tree_w / 2 + _PAD, _PAD, positions)
+    tree_w = _subtree_width(root, layout=layout_tag)
+    _layout(root, tree_w / 2 + _PAD, _PAD, positions, layout=layout_tag)
 
     max_r = 0.0
     max_b = 0.0

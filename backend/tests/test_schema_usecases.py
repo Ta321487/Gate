@@ -224,6 +224,38 @@ class UsecaseContractTests(unittest.TestCase):
         self.assertNotIn("可视化", _polish_usecase_label("查看可视化选座购票详情"))
         self.assertNotIn("汇总", _polish_usecase_label("查看个人中心汇总功能"))
 
+    def test_shop_promo_approval_not_on_usecase(self) -> None:
+        """商城开题写促销提报/审批时，用例图不得冒未交付审批流（收成活动价/活动内容）。"""
+        from app.bake.schema.modules import honest_shop_promo_material_text
+        from app.bake.schema.usecases import _polish_usecase_label, _scrub_material_seed
+
+        self.assertEqual(honest_shop_promo_material_text("促销活动审批等"), "活动管理模块")
+        self.assertEqual(_scrub_material_seed("促销活动提报"), "活动价窗口")
+        self.assertEqual(_scrub_material_seed("促销活动审批"), "活动内容")
+        self.assertNotIn("审批", _polish_usecase_label("管理促销活动审批"))
+        self.assertNotIn("提报", _polish_usecase_label("管理促销活动提报"))
+
+        opening = """
+用户功能模块划分为：登录注册模块、商品模块、活动模块、购物车模块、订单模块。
+商家功能模块划分为：登录注册模块、商品管理模块、订单管理模块、活动管理模块【促销活动提报、促销活动发布】。
+管理员功能模块划分为：登录模块、用户管理模块、商品管理模块、活动管理模块【促销活动审批】、订单管理模块。
+"""
+        schema = build_domain_schema(
+            "方木健身用品电商平台", "DOM-SHOP", proposal_text=opening
+        )
+        actors = list_usecase_actors(schema)
+        merchant = next((a for a in actors if a["id"].startswith("staff:")), None)
+        self.assertIsNotNone(merchant)
+        for actor in ("admin", merchant["id"]):
+            model = usecase_model(
+                schema, actor=actor, proposal_text=opening, title_fallback="方木"
+            )
+            blob = json.dumps(model, ensure_ascii=False)
+            for bad in ("促销活动提报", "促销活动审批", "管理促销活动审批", "管理促销活动提报"):
+                self.assertNotIn(bad, blob, f"{actor}: {bad}")
+            self.assertNotRegex(blob, r"促销.{0,6}审批")
+            self.assertNotRegex(blob, r"促销.{0,6}提报")
+
     def test_cinema_user_l2_no_hollow_fluff(self) -> None:
         """演艺开题「可视化/汇总功能/互动评价」不得原样上用户用例二级。"""
         opening = (
@@ -244,10 +276,23 @@ class UsecaseContractTests(unittest.TestCase):
         blob = json.dumps(model, ensure_ascii=False)
         for bad in ("汇总功能", "汇总详情", "可视化", "互动评价详情", "个人中心汇总"):
             self.assertNotIn(bad, blob, bad)
-        self.assertIn("发表评价", blob)
         self.assertIn("编辑个人资料", blob)
-        self.assertIn("选座购票", blob)
-        # 评价桶：禁止两条近义「…评价详情」
+        # 一级已按交付 menus 过滤；评价/选座仅在菜单有对应 key 时进图
+        user_keys = {
+            str(m.get("key") or "")
+            for m in (schema.get("menus") or {}).get("user") or []
+            if isinstance(m, dict)
+        }
+        if "order_reviews" in user_keys:
+            self.assertTrue(any("评价" in uc["label"] for uc in model["level1"]), blob[:400])
+        if "seat_shows" in user_keys or "cart" in user_keys:
+            self.assertTrue(
+                any(
+                    any(t in uc["label"] for t in ("选座", "购票", "购物车"))
+                    for uc in model["level1"]
+                ),
+                blob[:400],
+            )
         review_detail = [
             str(k.get("label") or "")
             for uc in model["level1"]
@@ -304,6 +349,37 @@ class UsecaseContractTests(unittest.TestCase):
             any(t in mnote for t in ("主办", "商家")),
             msg=mnote,
         )
+
+    def test_materials_l1_aligns_to_menus_like_modules(self) -> None:
+        """开题有、菜单无的一级不得进用例图（与功能模块图同滤）。"""
+        opening = (
+            "用户功能模块划分为：登录注册模块、首页展示模块、用户模块、演出项目模块、"
+            "购物车模块、支付与电子票模块、订单与售后退票模块、可视化选座购票模块、"
+            "互动评价模块、个人中心汇总功能；"
+            "主办方商家后台功能模块划分为：演出场次管理模块、场馆座位管理模块、"
+            "订单核销管理模块、店铺订单统计模块、售后退票处理模块；"
+            "平台管理员后台功能模块划分为：轮播图管理模块、用户管理模块、"
+            "主办方商家管理模块、演出审核管理模块、全局订单管理模块、"
+            "评价内容管理模块、公告管理模块。"
+        )
+        schema = build_domain_schema(
+            "潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text=opening
+        )
+        user = usecase_model(
+            schema, actor="user", proposal_text=opening, title_fallback="潮汐演艺"
+        )
+        labs = [uc["label"] for uc in user["level1"]]
+        blob = " ".join(labs)
+        self.assertNotIn("首页展示", blob, labs)
+        self.assertNotIn("演出项目", blob, labs)
+        self.assertTrue(
+            any("购物车" in x for x in labs) or any("选座" in x or "购票" in x for x in labs),
+            labs,
+        )
+        self.assertIn("∩ 交付菜单", user.get("source_note") or "")
+        from app.bake.schema.diagram_rubric import audit_usecase_rubric
+
+        self.assertEqual(audit_usecase_rubric(user), [])
 
     def test_materials_dedupe_pay_into_cart_and_user_module_as_profile(self) -> None:
         """潮汐型开题：购物车+支付不得画两个「管理购物车」；裸「用户模块」不得成「查看用户」。"""
