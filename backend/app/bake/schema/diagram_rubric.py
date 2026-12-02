@@ -715,10 +715,29 @@ def audit_usecase_rubric(model: dict[str, Any] | None) -> list[dict[str, str]]:
                     where=f"usecase.{u.get('id')}",
                 )
             )
+        kids = [k for k in (u.get("includes") or []) if isinstance(k, dict)]
+        # 非登录壳：一级须能溯源到交付菜单（与功能模块图「开题∩menus」同口径）
+        auth_like = any(t in lab for t in ("登录", "注册"))
+        l1_keys = [str(x) for x in (u.get("menu_keys") or []) if x]
+        kid_keys = [
+            str(mk)
+            for k in kids
+            for mk in (k.get("menu_keys") or [])
+            if mk
+        ]
+        if lab and not auth_like and not l1_keys and not kid_keys:
+            findings.append(
+                _finding(
+                    "error",
+                    f"用例「{lab}」无交付菜单溯源，与功能模块图叶子可能对不上",
+                    where=f"usecase.{u.get('id')}",
+                    fix=_uc_fix,
+                    goto=_uc_goto,
+                )
+            )
         if _biz_id_for_item is None:
             continue
         parent_keys: list[str] = []
-        kids = [k for k in (u.get("includes") or []) if isinstance(k, dict)]
         for k in kids:
             for mk in k.get("menu_keys") or []:
                 if mk:

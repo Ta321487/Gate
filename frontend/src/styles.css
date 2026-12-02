@@ -1335,7 +1335,8 @@ button.filter-pill.on {
   font-family: inherit !important;
   font-size: inherit !important;
 }
-/* 预览：校模板三线+轻网格（复制 Word 仍走后端内联粗/细线） */
+/* 论文材料预览：三线表（顶 / 栏头下 / 底粗横线；无竖线、无行间细线） */
+table.thesis-three-line,
 .thesis-db-paper table {
   width: 100%;
   border-collapse: collapse;
@@ -1348,14 +1349,17 @@ button.filter-pill.on {
   font-family: inherit !important;
   font-size: inherit !important;
 }
-.thesis-db-frame.is-dark .thesis-db-paper table {
+.thesis-db-frame.is-dark .thesis-db-paper table,
+.is-dark table.thesis-three-line {
   background: transparent !important;
   border-top-color: #e8eef2 !important;
   border-bottom-color: #e8eef2 !important;
 }
+table.thesis-three-line th,
+table.thesis-three-line td,
 .thesis-db-paper th,
 .thesis-db-paper td {
-  border: 1px solid var(--ink, #0f172a) !important;
+  border: none !important;
   padding: 6px 8px;
   text-align: center;
   vertical-align: middle;
@@ -1364,15 +1368,20 @@ button.filter-pill.on {
   font-family: inherit !important;
   font-weight: normal !important;
 }
+table.thesis-three-line thead th,
+table.thesis-three-line tr:first-child th,
+table.thesis-three-line tr:first-child td,
 .thesis-db-paper th {
-  border-top-width: 2px !important;
-  border-bottom-width: 2px !important;
+  border-bottom: 2px solid var(--ink, #0f172a) !important;
   font-weight: 600 !important;
   text-align: center;
   white-space: nowrap;
 }
-.thesis-db-paper tr:last-child td {
-  border-bottom-width: 2px !important;
+.is-dark table.thesis-three-line thead th,
+.is-dark table.thesis-three-line tr:first-child th,
+.is-dark table.thesis-three-line tr:first-child td,
+.thesis-db-frame.is-dark .thesis-db-paper th {
+  border-bottom-color: #e8eef2 !important;
 }
 /* 逻辑设计：主键横线、外键波浪线（MD 内嵌 HTML，不用组合字符） */
 .thesis-db-paper u.thesis-pk,
@@ -1394,7 +1403,6 @@ button.filter-pill.on {
 }
 .thesis-db-frame.is-dark .thesis-db-paper th,
 .thesis-db-frame.is-dark .thesis-db-paper td {
-  border-color: #94a3b8 !important;
   background: transparent !important;
 }
 .thesis-db-fallback {

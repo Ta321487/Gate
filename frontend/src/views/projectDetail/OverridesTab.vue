@@ -329,9 +329,20 @@
       <section v-else-if="section === 'usecase_desc'" class="ov-main panel">
         <div class="panel-hd">
           <h3>用例描述表</h3>
-          <n-button text size="small" :disabled="!p?.workspace_path" :loading="ucLoading" @click="loadUsecaseDesc">
-            重新拉取
-          </n-button>
+          <div style="display:flex;gap:8px;align-items:center">
+            <n-button
+              v-if="ucPickCount"
+              text
+              size="small"
+              :disabled="!p?.workspace_path"
+              @click="clearUcPick"
+            >
+              清空勾选
+            </n-button>
+            <n-button text size="small" :disabled="!p?.workspace_path" :loading="ucLoading" @click="loadUsecaseDesc">
+              重新拉取
+            </n-button>
+          </div>
         </div>
         <div class="panel-bd">
           <p class="small muted tip-line">{{ handEditTip }}最多勾选 4 条主路径；下方改名称 / 说明 / 步骤。</p>
@@ -432,7 +443,7 @@ const payload = ref({
   module_hide: [],
   sequence: { selected_ids: [], labels: {} },
   activity: { selected_ids: [], labels: {} },
-  usecase_desc: { selected_ids: [], cell_overrides: {} },
+  usecase_desc: { selected_ids: [], cell_overrides: {}, hand_picked: false },
   _stale: [],
 })
 const moduleNodes = ref([])
@@ -1235,7 +1246,7 @@ function syncLocalFromPayload(pl, nodes) {
     module_hide: [],
     sequence: { selected_ids: [], labels: {} },
     activity: { selected_ids: [], labels: {} },
-    usecase_desc: { selected_ids: [], cell_overrides: {} },
+    usecase_desc: { selected_ids: [], cell_overrides: {}, hand_picked: false },
     _stale: [],
   }
   moduleNodes.value = nodes || []
@@ -1255,8 +1266,10 @@ function syncLocalFromPayload(pl, nodes) {
     labelEdits.value = { ...actL }
   }
   const pick = {}
-  for (const id of payload.value.usecase_desc?.selected_ids || []) {
-    if (id) pick[id] = true
+  if (payload.value.usecase_desc?.hand_picked) {
+    for (const id of payload.value.usecase_desc?.selected_ids || []) {
+      if (id) pick[id] = true
+    }
   }
   ucPick.value = { ...pick }
   ucPickBaseline.value = { ...pick }
@@ -1329,7 +1342,11 @@ function buildPayloadFromEdits() {
     if (t) cell_overrides[k] = t
     else delete cell_overrides[k]
   }
-  next.usecase_desc = { selected_ids, cell_overrides }
+  next.usecase_desc = {
+    selected_ids,
+    cell_overrides,
+    hand_picked: selected_ids.length > 0,
+  }
 
   const archLabels = { ...(next.architecture_labels || {}) }
   for (const [k, v] of Object.entries(archEdits.value || {})) {
@@ -1535,14 +1552,9 @@ async function loadUsecaseDesc() {
     const body = await api.getUsecaseDescriptions(p.value.id, {})
     ucCandidates.value = body.candidates || []
     ucCases.value = body.cases || []
-    if (Array.isArray(body.selected_ids) && body.selected_ids.length) {
-      const pick = {}
-      for (const id of body.selected_ids) pick[id] = true
-      if (!Object.keys(ucPick.value).length) {
-        ucPick.value = { ...pick }
-        ucPickBaseline.value = { ...pick }
-      }
-    }
+    // 勿把接口里的「当前席」（含机器默认）写进 ucPick：
+    // 否则一点「保存」就把当时默认钉进 Overrides，重启/改算法也甩不掉。
+    // 勾选只跟 payload.usecase_desc.selected_ids（hydrate 已写入）走。
   } catch {
     message.error('无法加载用例描述')
   } finally {
@@ -1555,6 +1567,10 @@ function toggleUcPick(id, v) {
   if (v) next[id] = true
   else delete next[id]
   ucPick.value = next
+}
+
+function clearUcPick() {
+  ucPick.value = {}
 }
 
 async function loadArchitectureRows() {

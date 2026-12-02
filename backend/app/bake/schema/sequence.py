@@ -72,6 +72,13 @@ _SEQUENCE_CORE_BOOST: dict[str, int] = {
     "dm": 10,
     "category": 8,
 }
+# kind 常为 open 的业务主入口：按菜单 key 加分（选座/浏览），避免纯登录/资料占席
+_SEQUENCE_CORE_MENU_BOOST: dict[str, int] = {
+    "seat_shows": 40,
+    "seat_map": 36,
+    "archive": 22,
+    "browse": 20,
+}
 _PARTICIPANTS = ("actor", "page", "controller", "db")
 _PARTICIPANT_LABELS = {
     "page": "页面",
@@ -249,6 +256,7 @@ def default_sequence_selection(candidates: list[dict[str, Any]]) -> list[str]:
         if kind in _SEQUENCE_SKIP_KINDS:
             continue
         score = int(c.get("score") or 0) + int(_SEQUENCE_CORE_BOOST.get(kind, 0))
+        score += int(_SEQUENCE_CORE_MENU_BOOST.get(menu_key, 0))
         if c.get("primary"):
             score += 100
         demote = False

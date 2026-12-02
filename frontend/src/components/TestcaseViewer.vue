@@ -20,7 +20,7 @@
     <div class="tc-frame">
       <ContentLoading v-if="loading && !rows.length" :rows="4" compact />
       <template v-else>
-      <table class="tc-table">
+      <table class="tc-table thesis-three-line">
         <thead>
           <tr>
             <th v-for="c in columns" :key="c.key">{{ c.title }}</th>
@@ -105,7 +105,7 @@ function tableTsv() {
   return `${head}\n${body}`
 }
 
-/** Word 粘贴：校模板三线+轻网格（顶/表头下/底粗线） */
+/** Word 粘贴：三线表（顶 / 栏头下 / 底粗横线） */
 function tableHtmlForWord() {
   const cols = props.columns || []
   const head = cols.map((c) => escapeHtml(c.title))
@@ -168,34 +168,9 @@ function downloadMd() {
   border: 1px solid var(--line);
   background: var(--surface-2, #fafafa);
 }
-/* 预览：校模板三线+轻网格（复制 Word 走 tableHtmlForWord） */
 .tc-table {
-  width: 100%;
-  border-collapse: collapse;
-  border: none;
-  border-top: 2px solid var(--ink, #0f172a);
-  border-bottom: 2px solid var(--ink, #0f172a);
   font-size: 13px;
-  background: var(--surface, #fff);
-  color: var(--ink, #0f172a);
-}
-.tc-table th,
-.tc-table td {
-  border: 1px solid var(--ink, #0f172a);
-  padding: 6px 8px;
-  vertical-align: top;
-  text-align: center;
-  color: inherit;
-  background: transparent;
-}
-.tc-table thead th {
-  border-top-width: 2px;
-  border-bottom-width: 2px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.tc-table tbody tr:last-child td {
-  border-bottom-width: 2px;
+  margin: 0;
 }
 .tc-table td {
   min-width: 72px;
@@ -203,14 +178,5 @@ function downloadMd() {
 .tc-viewer.is-dark .tc-frame {
   background: #0f161e;
   border-color: #334155;
-}
-.tc-viewer.is-dark .tc-table {
-  background: transparent;
-  border-top-color: #e8eef2;
-  border-bottom-color: #e8eef2;
-}
-.tc-viewer.is-dark .tc-table th,
-.tc-viewer.is-dark .tc-table td {
-  border-color: #94a3b8;
 }
 </style>

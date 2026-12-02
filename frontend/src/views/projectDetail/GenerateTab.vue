@@ -211,7 +211,7 @@
                     class="shell-swatch"
                     :class="{ active: form.shellBrandSwatch === s.id }"
                     :style="{ background: s.hex }"
-                    :title="(s.note || s.id) + ' ' + s.hex"
+                    :title="shellSwatchTitle(s)"
                     :disabled="softSaving"
                     @click="pickShellSwatch('brand', s.id)"
                   />
@@ -227,7 +227,7 @@
                     class="shell-swatch"
                     :class="{ active: form.shellAccentSwatch === s.id }"
                     :style="{ background: s.hex }"
-                    :title="(s.note || s.id) + ' ' + s.hex"
+                    :title="shellSwatchTitle(s)"
                     :disabled="softSaving"
                     @click="pickShellSwatch('accent', s.id)"
                   />
@@ -522,6 +522,15 @@ const {
   themeOptions, toggleApi, toggleTable, toggleUnlock, typeParenMode, typefaceOptions, undoDelivery, undoDeliveryLabel,
   unlocked, viewActive, viewEpoch, warningText, zipFileName, zipLockHint,
 } = bindPd()
+
+/** 壳色悬停：池 note 已是中文；不经 bindPd，避免注入丢函数 */
+function shellSwatchTitle(s) {
+  if (!s) return ''
+  const note = String(s.note || '').trim()
+  const hex = String(s.hex || '').trim()
+  if (note) return hex ? `${note} ${hex}` : note
+  return hex || String(s.id || '')
+}
 
 /** 构建验证进行中：顶栏展示编译子进度文案（轮询 steps.meta） */
 const buildLiveHint = computed(() => {

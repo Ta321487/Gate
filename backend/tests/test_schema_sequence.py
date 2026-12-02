@@ -127,6 +127,68 @@ class SequenceDiagramTests(unittest.TestCase):
         )
         self.assertNotIn("users", kinds)
 
+    def test_cinema_default_selection_is_business_not_shell(self) -> None:
+        """影院/演艺：默认三席须是选座/订单等业务图，不得落登录/资料/用户管理。"""
+        cands = list_sequence_candidates(self._schema("DOM-CINEMA"))
+        ids = default_sequence_selection(cands)
+        by = {c["id"]: c for c in cands}
+        kinds = [str(by[i].get("kind") or "") for i in ids]
+        menus = [str(by[i].get("menu_key") or "") for i in ids]
+        self.assertNotIn("auth_login", kinds)
+        self.assertNotIn("profile", kinds)
+        self.assertNotIn("users", kinds)
+        business = {"seat_shows", "seat_map", "cart", "my_orders", "orders", "archive"}
+        self.assertTrue(
+            business.intersection(menus) or business.intersection(kinds),
+            msg=f"kinds={kinds} menus={menus}",
+        )
+        # 至少两席落在票务主链路
+        hit = sum(1 for m in menus if m in business) + sum(
+            1 for k in kinds if k in {"cart", "my_orders", "orders"}
+        )
+        self.assertGreaterEqual(hit, 2, msg=f"kinds={kinds} menus={menus}")
+
+    def test_tide_performance_schema_defaults_to_seat_business(self) -> None:
+        """潮汐型演艺 schema：家路径选座时默认图含场次选座，仍禁登录壳。"""
+        from app.bake.domain_schema import attach_accept, ensure_spec_schema
+        from app.bake.schema.builders_slot import _cinema_schema
+
+        opening = (
+            "主办方商家后台：演出场次、场馆座位、订单核销；"
+            "平台管理员：主办方商家管理、演出审核、全局订单；"
+            "用户可视化选座购票、购物车、订单与退票。"
+        )
+        base = _cinema_schema("潮汐演艺票务销售网站", opening)
+        spec = attach_accept(
+            ensure_spec_schema(
+                {
+                    "title": "潮汐演艺票务销售网站的设计与实现",
+                    "domain": "DOM-CINEMA",
+                    "proposal_text": opening,
+                    "capabilities": list(base.get("capabilities") or []),
+                    "schema": base,
+                }
+            ),
+            opening,
+        )
+        schema = dict(spec.get("schema") or {})
+        schema["labels"] = {
+            **(schema.get("labels") or {}),
+            "userHomePath": "/seats/shows",
+            "appName": "潮汐演艺票务",
+        }
+        cands = list_sequence_candidates(schema)
+        ids = default_sequence_selection(cands)
+        by = {c["id"]: c for c in cands}
+        menus = [str(by[i].get("menu_key") or "") for i in ids]
+        kinds = [str(by[i].get("kind") or "") for i in ids]
+        self.assertNotIn("auth_login", kinds)
+        self.assertIn("seat_shows", menus, msg=menus)
+        self.assertTrue(
+            {"my_orders", "orders", "cart"} & set(kinds)
+            or {"my_orders", "orders", "cart"} & set(menus),
+            msg=f"kinds={kinds} menus={menus}",
+        )
     def test_primary_home_menu_and_selection_generic(self) -> None:
         """家路径 → primary；默认选题抬主入口、辅购物车让位（不绑题名/单域）。"""
         from app.bake.schema.sequence import primary_user_menu_keys

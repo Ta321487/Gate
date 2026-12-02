@@ -1,9 +1,11 @@
-"""论文材料表 HTML：校模板常见「三线 + 轻网格」。
+"""论文材料表 HTML：校模板三线表。
 
-口径（与多数学校 Word 模板粘出的表一致）：
-- 表顶、表头下、表底：粗横线
-- 数据行间、竖向分隔：细线
-- 白底黑字、宋体；禁止 ``border="1"`` 全框线（Word 会压成杂表）
+口径（GB/T 7713 常见三线表）：
+- 第一条线：表顶粗横线
+- 第二条线：栏头下（或左右字段表的首行下）粗横线
+- 最后一条线：表底粗横线
+- 无竖线、无行间细线
+- 白底黑字、宋体；禁止 ``border="1"`` 全框线
 
 仅服务论文材料导出 / 粘贴 Word，不进学生包业务 UI。
 """
@@ -14,7 +16,7 @@ import re
 from typing import Literal
 
 THICK = "1.5pt solid #000"
-THIN = "0.5pt solid #000"
+NONE = "none"
 
 WORD_P = (
     "margin:0 0 8pt;color:#000;background:#fff;"
@@ -24,7 +26,7 @@ WORD_P = (
 WORD_TABLE = (
     "border-collapse:collapse;border:none;width:100%;"
     "font-size:10.5pt;font-family:宋体,SimSun,serif;color:#000;background:#fff;"
-    "margin:0 0 12pt;"
+    "margin:0 0 12pt;page-break-inside:avoid;"
 )
 
 Align = Literal["left", "center", "right"]
@@ -41,16 +43,11 @@ def html_esc(s: str) -> str:
 
 
 def _cell_border_css(*, is_header_row: bool, is_first_row: bool, is_last_row: bool) -> str:
-    top = THICK if (is_header_row or is_first_row) else THIN
-    if is_header_row:
-        bottom = THICK
-    elif is_last_row:
-        bottom = THICK
-    else:
-        bottom = THIN
+    top = THICK if (is_header_row or is_first_row) else NONE
+    bottom = THICK if (is_header_row or is_last_row) else NONE
     return (
         f"border-top:{top};border-bottom:{bottom};"
-        f"border-left:{THIN};border-right:{THIN};"
+        "border-left:none;border-right:none;"
     )
 
 
@@ -142,7 +139,7 @@ def kv_rows_to_html_table(
     font_size: str = "12pt",
     value_align: Align = "left",
 ) -> str:
-    """左右「字段名 | 内容」表（用例描述表）。无独立表头行：仅顶/底粗线 + 轻网格。"""
+    """左右「字段名 | 内容」表（用例描述表）。首行当下栏头：顶/首行下/底三条粗横线。"""
     if not pairs:
         return ""
     trs: list[str] = []
@@ -151,7 +148,7 @@ def kv_rows_to_html_table(
         first = i == 0
         last = i == n - 1
         th_css = th_style(
-            is_header_row=False,
+            is_header_row=first,
             is_first_row=first,
             is_last_row=last,
             align="center",
@@ -159,6 +156,7 @@ def kv_rows_to_html_table(
             font_size=font_size,
         )
         td_css = td_style(
+            is_header_row=first,
             is_first_row=first,
             is_last_row=last,
             align=value_align,

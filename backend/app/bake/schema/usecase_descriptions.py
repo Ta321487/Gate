@@ -34,9 +34,10 @@ DEFAULT_DESC_COUNT = 4
 DEFAULT_TABLE_START = "3.1"
 
 # 菜单 kind → 优先级（越大越优先入选）；仅用于排序，不发明功能
+# 登录/注册：候选仍保留（手选/Overrides 可勾），默认四席不占——老师常要「有代表性」的业务用例
 _KIND_PRIORITY: dict[str, int] = {
-    "auth_login": 100,
-    "auth_register": 92,
+    "auth_login": 28,
+    "auth_register": 26,
     # 选座购票：演艺/影院主路径，须压过通用购物车（禁再落成 open 冒烟）
     "seat_shows": 95,
     "my_tickets": 88,
@@ -563,7 +564,10 @@ def select_usecase_descriptions(
     *,
     count: int = DEFAULT_DESC_COUNT,
 ) -> list[dict[str, Any]]:
-    """登录固定优先占一席；其余按评分填充。禁止重复 name / 同菜单重复。"""
+    """按评分填充默认席；禁止重复 name / 同菜单重复。
+
+    默认不预占登录：四席留给业务主路径；登录仍在候选里，手选/Overrides 可勾。
+    """
     n = normalize_desc_count(count)
     ranked = sorted(
         candidates,
@@ -588,11 +592,6 @@ def select_usecase_descriptions(
         picked.append(c)
         return True
 
-    # 登录几乎总是论文必备；有则先占一席
-    for c in ranked:
-        if c.get("kind") == "auth_login":
-            _try_add(c)
-            break
     for c in ranked:
         if len(picked) >= n:
             break

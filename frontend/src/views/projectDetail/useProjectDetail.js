@@ -2379,6 +2379,7 @@ async function persistDiagramSelection(section, ids) {
     if (section === 'usecase_desc') {
       payload[section].cell_overrides =
         prev.cell_overrides && typeof prev.cell_overrides === 'object' ? prev.cell_overrides : {}
+      payload[section].hand_picked = ids.length > 0
     }
     await api.putOverrides(p.value.id, {
       payload,

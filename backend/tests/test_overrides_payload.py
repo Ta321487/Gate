@@ -349,6 +349,41 @@ class TestModuleNodesForOverridesUi(unittest.TestCase):
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
+    def test_usecase_desc_legacy_ids_ignored_until_hand_picked(self) -> None:
+        from app.bake.overrides import resolve_override_selection
+
+        root = Path(tempfile.mkdtemp(prefix="gf_ov_ucd_"))
+        try:
+            legacy = empty_payload()
+            legacy["usecase_desc"] = {
+                "selected_ids": [
+                    "user::auth::auth_login",
+                    "user::seat_shows::seat_shows",
+                    "admin::orders::orders",
+                    "admin::archive::archive_admin",
+                ],
+                "cell_overrides": {},
+            }
+            write_overrides_mirror(root, legacy)
+            self.assertIsNone(resolve_override_selection(root, "usecase_desc"))
+            cleaned = sanitize_overrides_payload(legacy)
+            self.assertEqual(cleaned["usecase_desc"]["selected_ids"], [])
+            self.assertFalse(cleaned["usecase_desc"]["hand_picked"])
+
+            hand = empty_payload()
+            hand["usecase_desc"] = {
+                "selected_ids": ["user::seat_shows::seat_shows"],
+                "cell_overrides": {},
+                "hand_picked": True,
+            }
+            write_overrides_mirror(root, hand)
+            self.assertEqual(
+                resolve_override_selection(root, "usecase_desc"),
+                ["user::seat_shows::seat_shows"],
+            )
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
 
 class TestP2Overrides(unittest.TestCase):
     def test_architecture_and_usecase_and_menu(self) -> None:

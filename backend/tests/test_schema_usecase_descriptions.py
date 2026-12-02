@@ -33,14 +33,38 @@ class UsecaseDescriptionTests(unittest.TestCase):
         self.assertEqual(normalize_desc_count("3"), 3)
         self.assertEqual(normalize_desc_count(99), DEFAULT_DESC_COUNT)
 
+    def test_default_four_skips_login_keeps_candidate(self) -> None:
+        """有业务菜单时默认不选登录；候选里仍有登录可供 Overrides 手选。"""
+        schema = {
+            "roles": {"user": {"label": "买家"}, "admin": {"label": "店员"}},
+            "menus": {
+                "user": [
+                    {"key": "archive", "label": "商品"},
+                    {"key": "cart", "label": "购物车"},
+                    {"key": "my_orders", "label": "我的订单"},
+                ],
+                "admin": [{"key": "orders", "label": "订单管理"}],
+            },
+            "capabilities": ["org_users", "order_lines"],
+            "entities": {"archive": {"label": "商品"}},
+        }
+        cands = build_usecase_description_candidates(schema)
+        self.assertTrue(any(c.get("kind") == "auth_login" for c in cands))
+        picked = select_usecase_descriptions(cands, count=4)
+        self.assertEqual(len(picked), 4)
+        self.assertFalse(any(c.get("kind") == "auth_login" for c in picked))
+        self.assertTrue(
+            any(c.get("menu_key") in ("cart", "my_orders", "archive", "orders") for c in picked)
+        )
+
     def test_hospital_four_cases_from_menus(self) -> None:
         model = usecase_description_model(self._schema("DOM-HOSPITAL"), count=4)
         self.assertEqual(model["count"], 4)
         self.assertIn("仅针对", model["intro"])
         names = [c["name"] for c in model["cases"]]
-        blob = " ".join(names)
-        self.assertIn("登录", blob)
-        # 必须来自交付菜单语义
+        kinds = [c["kind"] for c in model["cases"]]
+        # 默认四席不预占登录；业务主路径须进席
+        self.assertNotIn("auth_login", kinds)
         self.assertTrue(any("医生" in n or "挂号" in n for n in names))
         # 禁止发明开题外/未交付能力
         md = model["markdown"]
@@ -63,8 +87,10 @@ class UsecaseDescriptionTests(unittest.TestCase):
             "本系统支持患者选医生并完成挂号。"
         )
         model = usecase_description_model(schema, proposal_text=proposal, count=4)
+        kinds = [c["kind"] for c in model["cases"]]
         names = " ".join(c["name"] for c in model["cases"])
-        self.assertIn("登录", names)
+        # 开题点到的业务进席；登录不因「默认席」抢占
+        self.assertNotIn("auth_login", kinds)
         self.assertTrue("挂号" in names or "医生" in names)
         self.assertTrue(
             any(c.get("source", "").startswith("proposal") for c in model["cases"])
@@ -243,7 +269,8 @@ class UsecaseDescriptionTests(unittest.TestCase):
         model = usecase_description_model(base, proposal_text=prop, count=4)
         kinds = [c["kind"] for c in model["cases"]]
         self.assertIn("seat_shows", kinds)
-        self.assertIn("auth_login", kinds)
+        # 默认四席不预占登录（老师常要代表性业务用例；登录仍在候选可手选）
+        self.assertNotIn("auth_login", kinds)
         blob = model["markdown"]
         self.assertIn("选座购票", blob)
         self.assertIn("演出场次", blob)

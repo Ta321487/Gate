@@ -64,7 +64,11 @@ def empty_payload() -> dict[str, Any]:
         "sequence": {"selected_ids": [], "labels": {}},
         "activity": {"selected_ids": [], "labels": {}},
         "usecase": {"labels": {}, "hide": []},
-        "usecase_desc": {"selected_ids": [], "cell_overrides": {}},
+        "usecase_desc": {
+            "selected_ids": [],
+            "cell_overrides": {},
+            "hand_picked": False,
+        },
         "testcases": {"hide": [], "cell_overrides": {}},
         "menu_labels": {},
         "schema_labels": {},
@@ -129,6 +133,7 @@ def _clean_nested_block(raw: Any, *, field: str, shape: str) -> dict[str, Any]:
             "labels",
             "hide",
             "cell_overrides",
+            "hand_picked",
         ):
             raise OverridesValidationError(f"{field} 未知键: {k}")
         _reject_forbidden_key(str(k))
@@ -143,12 +148,17 @@ def _clean_nested_block(raw: Any, *, field: str, shape: str) -> dict[str, Any]:
             "hide": _clean_id_list(raw.get("hide"), field=f"{field}.hide"),
         }
     if shape == "cells":
-        return {
-            "selected_ids": _clean_id_list(
-                raw.get("selected_ids"), field=f"{field}.selected_ids"
-            )
+        ids = (
+            _clean_id_list(raw.get("selected_ids"), field=f"{field}.selected_ids")
             if "selected_ids" in raw or field == "usecase_desc"
-            else [],
+            else []
+        )
+        hand_picked = bool(raw.get("hand_picked")) if field == "usecase_desc" else False
+        # 旧包保存时把机器默认四席（常含登录）写进 selected_ids，无 hand_picked 不当手选
+        if field == "usecase_desc" and not hand_picked:
+            ids = []
+        out: dict[str, Any] = {
+            "selected_ids": ids,
             "hide": _clean_id_list(raw.get("hide"), field=f"{field}.hide")
             if field == "testcases"
             else [],
@@ -156,6 +166,9 @@ def _clean_nested_block(raw: Any, *, field: str, shape: str) -> dict[str, Any]:
                 raw.get("cell_overrides"), field=f"{field}.cell_overrides"
             ),
         }
+        if field == "usecase_desc":
+            out["hand_picked"] = hand_picked
+        return out
     raise OverridesValidationError(f"内部 shape 未知: {shape}")
 
 
@@ -206,6 +219,7 @@ def sanitize_overrides_payload(data: dict | None) -> dict[str, Any]:
     base["usecase_desc"] = {
         "selected_ids": ud.get("selected_ids") or [],
         "cell_overrides": ud.get("cell_overrides") or {},
+        "hand_picked": bool(ud.get("hand_picked")),
     }
     tc = _clean_nested_block(data.get("testcases"), field="testcases", shape="cells")
     base["testcases"] = {
@@ -536,12 +550,17 @@ def apply_class_label_overrides(
 def resolve_override_selection(
     workspace: Path, section: str
 ) -> list[str] | None:
-    """读镜像里 sequence/activity/usecase_desc 的 selected_ids；无则 None。"""
+    """读镜像里 sequence/activity/usecase_desc 的 selected_ids；无则 None。
+
+    用例描述：须 ``hand_picked`` 才认席（旧镜像里的机器快照一律当未手选）。
+    """
     mirror = load_overrides_mirror(workspace)
     if not mirror:
         return None
     block = mirror.get(section)
     if not isinstance(block, dict):
+        return None
+    if section == "usecase_desc" and not block.get("hand_picked"):
         return None
     ids = block.get("selected_ids")
     if not isinstance(ids, list):
