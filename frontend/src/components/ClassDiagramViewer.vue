@@ -29,7 +29,7 @@
       </div>
       <DiagramRubricBanner :gate="rubricGate" />
       <p class="small muted cls-hint mb-8">
-        论文口径：三栏类框（+ 公有 / # 保护 / - 私有）· 六种关系线 · 同图零交叉（拖中只动相连线，松手回拉精炼）· 「论文示例 / 代码全量」· 几何翻车可下 Draw.io 手调（与包同源）
+        论文口径：三栏类框（+ 公有 / # 保护 / - 私有）· 六种关系线 · 拖框位钉死保存（松手只重算折线、不拽回栅格）· 「论文示例 / 代码全量」· 几何翻车可下 Draw.io 手调（与包同源）
       </p>
       <p v-if="sourceNote" class="small muted cls-hint mb-8">{{ sourceNote }}</p>
       <p v-if="evidenceNote" class="small muted cls-hint mb-8">{{ evidenceNote }}</p>

@@ -1012,21 +1012,20 @@ public class CategoryController {
             "app.bake.schema.class_layout.layout_graph",
             side_effect=AssertionError("manual path must not call ELK"),
         ):
-            _apply_manual_zero_cross(model)
-        # 拖动=换序：坐标吸附到槽位，但左右/上下顺序必须保持不变（不重置回自动排布）
-        order_before = sorted(
-            before, key=lambda t: (before[t]["y"] + before[t]["h"] / 2, before[t]["x"])
-        )
-        order_after = sorted(
-            model["layout"],
-            key=lambda t: (
-                model["layout"][t]["y"] + model["layout"][t]["h"] / 2,
-                model["layout"][t]["x"],
-            ),
-        )
-        self.assertEqual(order_before, order_after)
-        self.assertTrue(model.get("zero_crossing"), model.get("layout_zero_cross_left"))
+            with mock.patch(
+                "app.bake.schema.class_layout.snap_layout_to_slots",
+                side_effect=AssertionError("manual path must not snap to slots"),
+            ):
+                _apply_manual_zero_cross(model)
+        # 钉框：每个类的 x/y/w/h 必须与手拖一致（允许 round 一位小数）
+        for tid, prev in before.items():
+            cur = model["layout"][tid]
+            self.assertAlmostEqual(cur["x"], prev["x"], delta=0.1)
+            self.assertAlmostEqual(cur["y"], prev["y"], delta=0.1)
+            self.assertAlmostEqual(cur["w"], prev["w"], delta=0.1)
+            self.assertAlmostEqual(cur["h"], prev["h"], delta=0.1)
         self.assertTrue(model.get("layout_manual"))
+        self.assertIn("layout_zero_cross_left", model)
         self.assertEqual(model.get("layout_algo"), "manual")
         self.assertEqual(len(model["associations"]), 3)
 

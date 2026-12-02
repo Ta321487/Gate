@@ -1078,7 +1078,11 @@ def _edge_fans(assocs: list[dict[str, Any]]) -> list[tuple[float, float]]:
 
 
 def _apply_manual_zero_cross(model: dict[str, Any], *, max_rounds: int = 0) -> None:
-    """人工坐标：框位不动，只重算折线；禁止重跑 ELK / 挪其它框。"""
+    """人工坐标：框位钉死，只重算折线；禁止槽位吸附 / ELK / 挪框。
+
+    松手落盘的 x/y 必须原样保留（用户为避交叉手摆的布局）。
+    ``snap_layout_to_slots`` 只服务自动换序实验，不得进本路径——否则像「存不上」。
+    """
     del max_rounds
     layout = model.get("layout") or {}
     pos = {
@@ -1105,10 +1109,10 @@ def _apply_manual_zero_cross(model: dict[str, Any], *, max_rounds: int = 0) -> N
         model["_assoc_paths"] = []
         return
     model["associations_all"] = all_a
-    use_pos = dict(pos)  # 钉死：不 pad 平移，避免拖完整体挪位
-    all_a, merged = _merge_parallel_assocs(all_a)
-    # 手拖 → 槽位吸附 → 零交叉：拖动只表达"换行/换列"，坐标由生成器算
-    use_pos, paths, drawn, left = snap_layout_to_slots(use_pos, all_a, max_rounds=40)
+    use_pos = dict(pos)  # 钉死：不 pad、不吸附、不 ELK
+    all_a, _merged = _merge_parallel_assocs(all_a)
+    paths, drawn = _route_all(all_a, use_pos)
+    left = _paths_conflicts(paths)
     model["associations_all"] = all_a
     model["associations"] = drawn
     model["associations_omitted"] = []

@@ -1186,8 +1186,7 @@ async def put_classes_layout(
     saved = save_class_layout_patch(
         ws, body.layout, display_mode=body.display_mode, manual=True
     )
-    # 拖动只表达「换行/换列/换序」：立刻按槽位吸附+重布线，落盘规整坐标，
-    # 保证刷新前后一致、且线线交叉为 0（吸附是幂等的，不会越刷越飘）。
+    # 钉死手拖坐标：只重算折线写回同套 x/y，禁止槽位吸附把布局拽回栅格。
     zero_left = None
     try:
         from app.bake.schema.class_model import load_class_model
@@ -1202,21 +1201,20 @@ async def put_classes_layout(
                 manual=True,
             )
     except Exception as e:  # noqa: BLE001
-        # 吸附失败时仍保留用户拖拽落盘，刷新时再走 GET 吸附；勿静默当成功零交叉
-        logger.warning("class layout snap-after-save failed project=%s: %s", project_id, e)
+        # 布线失败时仍保留用户拖拽落盘；勿静默当成功零交叉
+        logger.warning("class layout route-after-save failed project=%s: %s", project_id, e)
         zero_left = None
     invalidate_diagram_cache(ws, "classes")
     return {
         "ok": True,
         "reset": False,
         "count": len(saved.get("layout") or {}),
-        # 槽位吸附 + 重布线已在本接口内完成（幂等）；失败时 layout_zero_cross_left=null
         "layout_nudged": False,
         "layout_zero_cross_left": zero_left,
         "message": (
-            "类图布局已按槽位吸附并重布线；重拉 SVG 即与保存结果一致"
+            "类图布局已保存（框位钉死，折线已重算）；重拉 SVG 即与拖拽一致"
             if zero_left is not None
-            else "类图布局已保存；吸附重布线未完成，请重拉模型与 SVG"
+            else "类图布局已保存；折线重算未完成，请重拉模型与 SVG"
         ),
     }
 

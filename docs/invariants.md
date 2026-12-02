@@ -34,7 +34,7 @@
   - **序列图**（`schema/sequence.py`）：序号 `1.正文`；不画自消息（页面确认改 actor→page）；火柴人在角色框**正上方**。
   - **架构图**（`schema/architecture.py`）：箭头黑色实心；层名「页面 / Spring Boot / 发送请求」；业务角色加粗、技术层名常规；四层不等宽（`_LAYER_W_SCALE`）。
   - **E-R**（`schema/er_svg.py`）：`_grid_layout` 蛇形栅格（列宽 `2*实体宽+210`、行高 `2*ENTITY_HH+140`）+ `_route_ortho` 七型正交路由（A 直连 / B 竖空档 / C 横空档 / D 五段绕行 / E 竖出竖入 / F·F2 外侧横母线 / G 外侧竖母线）；菱形沿空档落位并与实体框留 10px 净距（`_diamond_free(..., boxes)`，撞已放菱形按软惩罚处理）；候选打分 `hits*20 + cross*60 + 段长*0.02 + 菱形贴挤*70`；布完线做两级收敛（逐条重选折线 → 交叉两端实体互换坐标，均只接受交叉数下降）+ 6 档留白缩放择优；`1/n` 基数标签走 `_place_card` 不与框/菱形/标签相压；`er_check` 要求 `diamond_overlap=0`，`er_xcheck` 统计真线线交叉（潮汐 0 条）。
-  - **类图**（`schema/class_layout.py`）：等宽栅格 + 通道正交路由 + 端点 fan 错位 + 同 from/to/kind 关系只画一根；人工拖拽走 B 方案——`snap_layout_to_slots` 让拖出的坐标只决定行/列顺序，坐标由生成器按槽位重算、间距大于聚类阈值保证吸附幂等，48 次模拟拖动合计 0 交叉；`islands/class_layout.json` 记 `source: manual|auto`，`manual` 永不因 `_CLASS_LAYOUT_VER` 变更作废、`auto` 版本不符才重排；`>=20` 边且栅格有交叉才退回 ELK。
+  - **类图**（`schema/class_layout.py`）：等宽栅格 + 通道正交路由 + 端点 fan 错位 + 同 from/to/kind 关系只画一根；**人工拖拽钉框**：松手落盘 x/y，只重算折线，**禁止** `snap_layout_to_slots` / ELK 挪框（槽位吸附仅保留给自动换序实验函数，不进保存路径）；`islands/class_layout.json` 记 `source: manual|auto`，`manual` 永不因 `_CLASS_LAYOUT_VER` 变更作废、`auto` 版本不符才重排；初局自动排版 `>=20` 边且栅格有交叉才退回 ELK。
   - **模块图**（`schema/modules.py`）：二/三级恒竖排窄框（`_presentation_tree` 强制 `orient="v"`），子节点多行均分（每行 ≤8）。
   - **用例图**（`schema/usecases.py`）：同名一级用例合并 include（`_dedupe_level1`）；一级 ≥4 且行数 >9 时双列（Actor 居中在底、二级朝外侧），`assert_usecase_invariants` 的竖线对齐按列数放宽为 1/2 条。
 - **待定口径**：E-R 菱形兜底词「关联」尚未改成具体动词（样例为具体动词）；`er_labels.py` 的 `_rel_zh_from_via` 兜底仍返回「关联」，若要改须走材料 `verbs` / 新映射并同步 golden。
