@@ -36,6 +36,52 @@
 **本批提交主题**（2026-11-16 拆推）：文案口径 → 资产台册 → 词表+Stripe+主题色 → 论文图材料 → 等待态 I2 → 手调/对账 UX → 本交接。轨迹以 `git log` 为准。  
 **勿提交**：根目录学生 `.docx`、`er-*.drawio` 草稿、`backend/` 下短随机名临时文件。
 
+### 本会话（2026-12-01）· 票务详情可维护（简介/须知）✅
+
+- **站队**：**修工厂**（答辩追问：红框 Tab 不可改 → 收可维护）。
+- **场次**：`sellerNote`（项目简介）进 cinema `archive_fields`；封面原可传。
+- **须知**：`购票须知`/`观演须知`/`观影须知` 种子进 `sys_notice`；`GET /api/notices/by-title`；详情与选座页拉取，labels 兜底；出包 prune glue 已对齐。
+- **测**：`CinemaFaceTests` · 演艺种子含须知标题 · `test_archive_item_detail_pruned_by_face` 绿。
+- **答辩口径**：简介→场次管理；须知→公告管理；评价→观众评/商家回。
+- **已提交**（2026-12-02 拆主题推送）。
+
+### 本会话（2026-12-01）· 收工厂：演艺加厚 + 一场一图进 bake ✅
+
+- **站队**：**修工厂**（潮汐当面急救 → ZIP 同源）。
+- **种子**：`_CINEMA_PERF`/`_CINEMA_PERF_MP` → 20 场 + `seller_note` + `/uploads/demo/show-NN.jpg` + 12 单；`ensure_cinema_thicken_sql` 注入 `seller_note` 列。
+- **封面**：空封面改 `item-NN`（按 id）；`collect`/`materialize` 落 `item-/show-` 1–32；亲缘闸防农产/办公串票务；游客 teaser 票务域 48。
+- **骨架**：`SeatStore.mapShow` 透出 `sellerNote`（baseline + jpa）。
+- **测**：`test_demo_covers` 12 · `test_cinema_performance_marketplace_has_shows_orders_seats` 绿（show≥16）。
+- **下 ZIP**：重 bake；当面 workspace 补丁不进包。
+- **已提交**（2026-12-02 拆主题推送）。
+
+### 本会话（2026-12-01）· 演艺场次页统一海报格 + 封面实图 ✅
+
+- **站队**：**修工厂**（潮汐 `/seats/shows` 探针）。
+- **布局**：`SeatShows` 演艺皮去掉 feat+rail 空列；统一 `perf-poster-grid` / `perf-pcard`；分类内已展完则不显示「查看全部」。
+- **封面**：`demo_covers` 优先本机图库/Unsplash，失败再氛围图；`force_covers` 可重刷；`DOM-CINEMA` 进 auth/portal 图池。
+- **本机预览**：已同步基线到 `gf-20261117-000909` 并重刷 `uploads/demo/cover-NN.jpg`（实拍 JPEG）。
+- **测**：`test_demo_covers` · `CinemaFaceTests.test_baseline_seat_pages_wire_face` · `test_layout_contract` 绿。
+- **已提交**（2026-12-02 拆主题推送）。
+
+### 本会话（2026-11-30）· 三包演示种子加厚 + 业务图默认 ✅
+
+- **站队**：**修工厂**（方木/超新/潮汐仅探针）。
+- **种子**：`_cinema_ticket_demo_sql`（场次 6 + 多态订单/取票码/已售座）；健身皮 SKU 5→10、多店演示单加厚；开场时间改相对 `CURDATE`。
+- **业务图**：序列默认按菜单抬 `seat_shows`/`archive` 等主入口，禁登录壳占席；潮汐型 canary 钉含选座。
+- **图片**：商品/场次封面本有 `cover-NN`；缺的是首页轮播——`DOM-SHOP`/`FOOD` 开 `portal_banners`；有真图帧时关空图欢迎条；三包库已灌 5 帧 `/portal-banners/*.jpg`。
+- **壳色悬停**：主题灌池 note 改「仓储橄榄」主色 等人话，禁 `theme:id:brand`；`test_shell_color_swatches` 钉绿。硬刷新控制台即可。
+- **测**：工作台种子 · 序列业务图 · 轮播 · 壳色池相关绿。
+- **本机库已灌**：fitgear 10 品/6 单；agri 10/8；tide 6 场/6 单/6 座 + 三包轮播。ZIP 仍须 **重 bake**。
+- **已提交**（2026-12-02 拆主题推送）。
+
+### 本会话（2026-12-02）· 商城用例去促销审批假宣称 ✅
+
+- **站队**：**修工厂**（方木商家用例图冒「促销提报/审批」）。
+- **修**：`honest_shop_promo_material_text` 收成活动价窗口/活动内容；开题模板与模块图共用；钉 `test_shop_promo_approval_not_on_usecase`。
+- **类图**：人工坐标路径禁 `snap_layout_to_slots`，松手坐标钉死只重算折线。
+- **已提交**（本批拆主题推送）。
+
 ### 本会话（2026-11-27）· 工厂性能账本 P1–P7 一次勾销 ✅
 
 - **站队**：**修工厂**。单机卡 = 请求路径重活，不加机器。
