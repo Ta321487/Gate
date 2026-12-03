@@ -660,6 +660,142 @@ def _resolved_drafts(row: Any, proposal: dict[str, Any]) -> dict[str, list[str]]
     )
 
 
+# 与 agents_thesis_absorb._WARN["llm_budget"] 同文；读时刷新用，禁止另写平行「已用尽」长句。
+BUDGET_WARN_NOW = "本月 Token 预算已用尽"
+BUDGET_WARN_STALE = "上次抽取时月度 Token 预算已用尽；当前月额度可用，可重抽"
+SKIP_LLM_BUDGET = "llm_budget"
+SKIP_LLM_BUDGET_STALE = "llm_budget_stale"
+
+
+def _is_budget_warn_text(s: str) -> bool:
+    t = str(s or "").strip()
+    if not t:
+        return False
+    if t == BUDGET_WARN_NOW or t == BUDGET_WARN_STALE:
+        return True
+    return "Token 预算已用尽" in t or "Token预算已用尽" in t.replace(" ", "")
+
+
+def apply_live_budget_face(
+    item: dict[str, Any],
+    *,
+    budget_exhausted: bool,
+) -> dict[str, Any]:
+    """读时刷新预算脸：上月熔断快照不得说成「本月已用尽」。不写库。
+
+    - 仍超预算：保持/恢复「本月…已用尽」与 skip=llm_budget
+    - 当前月额度可用：改 stale 文案与 skip=llm_budget_stale（仍标明上次跳过模型）
+    """
+    if not isinstance(item, dict):
+        return item
+    skip = str(item.get("absorb_llm_skip") or "").strip()
+    warns_in = item.get("warnings")
+    warns = [str(w) for w in warns_in] if isinstance(warns_in, list) else []
+    had_budget = skip in {SKIP_LLM_BUDGET, SKIP_LLM_BUDGET_STALE} or any(
+        _is_budget_warn_text(w) for w in warns
+    )
+    if not had_budget:
+        _attach_absorb_llm_face(item)
+        return item
+
+    new_warns: list[str] = []
+    for w in warns:
+        if _is_budget_warn_text(w):
+            new_warns.append(BUDGET_WARN_NOW if budget_exhausted else BUDGET_WARN_STALE)
+        else:
+            new_warns.append(w)
+    # 库里只有 skip、警告被人手删掉时，仍补一条当前脸
+    if not any(_is_budget_warn_text(w) for w in new_warns):
+        new_warns.append(BUDGET_WARN_NOW if budget_exhausted else BUDGET_WARN_STALE)
+
+    new_skip = SKIP_LLM_BUDGET if budget_exhausted else SKIP_LLM_BUDGET_STALE
+    item["warnings"] = new_warns
+    item["absorb_llm_skip"] = new_skip
+    prop = item.get("proposal")
+    if isinstance(prop, dict):
+        prop = dict(prop)
+        prop["absorb_llm_skip"] = new_skip
+        item["proposal"] = prop
+    # 预算类告警仍算 cross_check 黄条信号
+    if item.get("extract_warning") is None and new_warns and not item.get("thin_features"):
+        item["extract_warning"] = "cross_check"
+    _attach_absorb_llm_face(item)
+    return item
+
+
+def _attach_absorb_llm_face(item: dict[str, Any]) -> None:
+    """列表/详情共用的模型脸（短标 + hint）；禁止前端再写第二套预算中文。"""
+    if not isinstance(item, dict):
+        return
+    if bool(item.get("absorb_used_llm")):
+        item["absorb_llm_face"] = {
+            "short": "已用模型",
+            "hint": "已用模型抽三栏",
+            "tone": "ok",
+        }
+        return
+    skip = str(item.get("absorb_llm_skip") or "").strip()
+    warns = item.get("warnings") if isinstance(item.get("warnings"), list) else []
+    budget_warn = next((str(w) for w in warns if _is_budget_warn_text(str(w))), "")
+    if skip == SKIP_LLM_BUDGET or (budget_warn and "当前月额度可用" not in budget_warn):
+        why = budget_warn or BUDGET_WARN_NOW
+        item["absorb_llm_face"] = {
+            "short": "预算用尽",
+            "hint": f"未用模型（{why}）· 角色按端名、实体按表题注",
+            "tone": "bad",
+        }
+        return
+    if skip == SKIP_LLM_BUDGET_STALE or "当前月额度可用" in budget_warn:
+        why = budget_warn or BUDGET_WARN_STALE
+        item["absorb_llm_face"] = {
+            "short": "可重抽",
+            "hint": f"未用模型（{why}）· 角色按端名、实体按表题注",
+            "tone": "warn",
+        }
+        return
+    if skip == "llm_no_key":
+        why = "未配置 Key"
+    elif skip == "llm_stage_off":
+        why = "阶段已关闭"
+    elif skip == "llm_call_fail":
+        why = "模型调用失败"
+    elif skip:
+        why = skip
+    else:
+        warn = next(
+            (
+                str(w)
+                for w in warns
+                if isinstance(w, str)
+                and any(k in w for k in ("未配置", "已关闭", "预算", "大模型", "Key"))
+            ),
+            "",
+        )
+        if not warn:
+            item["absorb_llm_face"] = {
+                "short": "未用模型",
+                "hint": "三栏以模型为主；未用模型时角色按端名、实体按表题注",
+                "tone": "neutral",
+            }
+            return
+        why = warn
+    item["absorb_llm_face"] = {
+        "short": "未用模型",
+        "hint": f"未用模型（{why}）· 角色按端名、实体按表题注",
+        "tone": "warn",
+    }
+
+
+async def live_monthly_budget_exhausted(db: AsyncSession) -> bool:
+    """当前自然月额度是否已用尽（与 thesis_absorb_drafts 闸同一套数）。"""
+    from app.llm.client import monthly_tokens_used
+    from app.llm.runtime import load_llm_runtime
+
+    used = await monthly_tokens_used(db)
+    rt = await load_llm_runtime(db)
+    return int(used) >= int(rt.monthly_token_budget)
+
+
 def _row_to_dict(
     row: Any,
     *,
@@ -703,7 +839,7 @@ def _row_to_dict(
         "has_figure_text": bool(row.has_figure_text),
         "char_count": row.char_count,
         "feature_line_count": feat_n,
-        "warnings": warnings,
+        "warnings": list(warnings),
         "thin_features": thin,
         "ok_to_feed": not thin,
         "extract_warning": "thin_features" if thin else (
@@ -720,6 +856,7 @@ def _row_to_dict(
         ),
         "absorb_used_llm": bool(proposal.get("absorb_used_llm")),
         "absorb_llm_skip": str(proposal.get("absorb_llm_skip") or ""),
+        "absorb_llm_face": None,
         "trial_project_id": row.trial_project_id,
         "created_at": row.created_at.isoformat() if row.created_at else None,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
@@ -808,6 +945,7 @@ async def list_records(
         for r in rows:
             await db.refresh(r)
     fig_ready, fig_hint = figure_libs_ready()
+    budget_exhausted = await live_monthly_budget_exhausted(db)
     items = []
     for r in rows:
         it = _row_to_dict(r, fig_ready=fig_ready, fig_hint=fig_hint)
@@ -815,6 +953,8 @@ async def list_records(
             it["thin_features"] = False
             it["ok_to_feed"] = False
             it["extract_warning"] = None
+        else:
+            apply_live_budget_face(it, budget_exhausted=budget_exhausted)
         items.append(it)
     if coverage:
         items = [i for i in items if i["coverage"] == coverage]
@@ -863,6 +1003,11 @@ async def get_record(
             item["thin_features"] = False
             item["ok_to_feed"] = False
             item["extract_warning"] = None
+        else:
+            apply_live_budget_face(
+                item,
+                budget_exhausted=await live_monthly_budget_exhausted(db),
+            )
         item["overlaps"] = []
         item["feed_markdown"] = ""
         item["opening_draft"] = ""
@@ -929,6 +1074,10 @@ async def get_record(
         list(prop.get("tech_stack_lines") or []) if isinstance(prop, dict) else []
     )
     item["coverage_stack_blockers"] = absorb_stack_coverage_blockers(tech_lines)
+    apply_live_budget_face(
+        item,
+        budget_exhausted=await live_monthly_budget_exhausted(db),
+    )
     return item
 
 

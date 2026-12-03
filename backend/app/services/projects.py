@@ -167,9 +167,11 @@ async def stats(db: AsyncSession) -> dict:
         if normalize_delivery_mark(getattr(p, "delivery_mark", None)) == "delivered"
     )
     from app.llm.client import monthly_tokens_breakdown
+    from app.llm.runtime import load_llm_runtime
 
     tokens_bd = await monthly_tokens_breakdown(db)
-    s = get_settings()
+    # 分母与 LLM 页 / 吸收闸同一真源（库内 runtime），禁止只读 env 默认导致跨页漂移
+    rt = await load_llm_runtime(db)
     return {
         "total": total,
         "generating": generating,
@@ -180,6 +182,6 @@ async def stats(db: AsyncSession) -> dict:
         "monthly_tokens": int(tokens_bd["total"]),
         "monthly_tokens_pipeline": int(tokens_bd["pipeline"]),
         "monthly_tokens_support": int(tokens_bd["support"]),
-        "monthly_budget": s.monthly_token_budget,
+        "monthly_budget": int(rt.monthly_token_budget),
     }
 

@@ -1014,22 +1014,10 @@ const schemaMetaLine = computed(() => {
 })
 
 const draftsLlmHint = computed(() => {
-  const d = detail.value || {}
-  if (d.absorb_used_llm) return '已用模型抽三栏'
-  const skip = String(d.absorb_llm_skip || '').trim()
-  const warn = detailWarnings.value.find(
-    (w) => typeof w === 'string' && /未配置|已关闭|预算|大模型|Key/i.test(w),
-  )
-  if (skip || warn) {
-    const why = warn || (
-      skip === 'llm_no_key' ? '未配置 Key'
-        : skip === 'llm_stage_off' ? '阶段已关闭'
-          : skip === 'llm_budget' ? 'Token 预算用尽'
-            : skip === 'llm_call_fail' ? '模型调用失败'
-              : skip
-    )
-    return `未用模型（${why}）· 角色按端名、实体按表题注`
-  }
+  const face = detail.value?.absorb_llm_face
+  if (face && typeof face === 'object' && face.hint) return String(face.hint)
+  // 兜底：旧后端无 face 时仍可读
+  if (detail.value?.absorb_used_llm) return '已用模型抽三栏'
   return '三栏以模型为主；未用模型时角色按端名、实体按表题注'
 })
 const detailFeatureLines = computed(() => {
@@ -1141,6 +1129,22 @@ const listColumns = computed(() => [
       ]
       if (row.thin_features && row.status !== 'extracting') {
         titleKids.push(h('span', { class: 'pill pill-amber', style: 'margin-left:6px' }, '要点偏少'))
+      }
+      const face = row.absorb_llm_face
+      if (face && typeof face === 'object' && face.short && row.status !== 'extracting') {
+        const tone = String(face.tone || 'neutral')
+        const pill = tone === 'ok'
+          ? 'pill-teal'
+          : tone === 'bad'
+            ? 'pill-red'
+            : tone === 'warn'
+              ? 'pill-amber'
+              : 'pill-neutral'
+        titleKids.push(h(
+          'span',
+          { class: ['pill', pill], style: 'margin-left:6px', title: face.hint || '' },
+          face.short,
+        ))
       }
       return h('div', { style: 'min-width:200px' }, [
         h('div', {

@@ -16,6 +16,7 @@ from app.llm.client import (
 from app.llm.runtime import LlmRuntime
 from app.llm.temperature import temperature_for
 from app.services.thesis_absorb import (
+    BUDGET_WARN_NOW,
     absorb_stack_coverage_blockers,
     coverage_domain_hints,
     coverage_hints_brief,
@@ -91,7 +92,7 @@ _SYSTEM = (
 _WARN = {
     "llm_no_key": "未配置可用大模型 Key（运行环境 → LLM）",
     "llm_stage_off": "阶段「终稿吸收三栏」已关闭",
-    "llm_budget": "本月 Token 预算已用尽",
+    "llm_budget": BUDGET_WARN_NOW,
     "llm_call_fail": "大模型调用失败或返回无法校验",
     "llm_thin_evidence": "证据包偏薄（缺 P1 或 P2 重点章）",
 }

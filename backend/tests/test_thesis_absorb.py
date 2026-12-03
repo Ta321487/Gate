@@ -581,6 +581,55 @@ room information management, check-in management, renewal management.
         self.assertEqual(_ver_int("8"), 8)
         self.assertTrue(_ver_int("8") < _ver_int("9"))
 
+    def test_apply_live_budget_face_stale_vs_now(self) -> None:
+        """跨月后不得仍显示「本月 Token 预算已用尽」。"""
+        from app.llm.agents_thesis_absorb import _WARN
+        from app.services.thesis_absorb import (
+            BUDGET_WARN_NOW,
+            BUDGET_WARN_STALE,
+            SKIP_LLM_BUDGET,
+            SKIP_LLM_BUDGET_STALE,
+            apply_live_budget_face,
+        )
+
+        self.assertEqual(_WARN["llm_budget"], BUDGET_WARN_NOW)
+
+        stale_item = {
+            "absorb_llm_skip": SKIP_LLM_BUDGET,
+            "warnings": [BUDGET_WARN_NOW, "缺实现/结构图交叉"],
+            "proposal": {"absorb_llm_skip": SKIP_LLM_BUDGET, "title": "样例"},
+            "thin_features": True,
+            "extract_warning": "thin_features",
+        }
+        out = apply_live_budget_face(stale_item, budget_exhausted=False)
+        self.assertEqual(out["absorb_llm_skip"], SKIP_LLM_BUDGET_STALE)
+        self.assertEqual(out["proposal"]["absorb_llm_skip"], SKIP_LLM_BUDGET_STALE)
+        self.assertIn(BUDGET_WARN_STALE, out["warnings"])
+        self.assertNotIn(BUDGET_WARN_NOW, out["warnings"])
+        self.assertIn("缺实现/结构图交叉", out["warnings"])
+        self.assertEqual(out["absorb_llm_face"]["short"], "可重抽")
+        self.assertIn("当前月额度可用", out["absorb_llm_face"]["hint"])
+
+        still = apply_live_budget_face(
+            {
+                "absorb_llm_skip": SKIP_LLM_BUDGET_STALE,
+                "warnings": [BUDGET_WARN_STALE],
+                "proposal": {"absorb_llm_skip": SKIP_LLM_BUDGET_STALE},
+            },
+            budget_exhausted=True,
+        )
+        self.assertEqual(still["absorb_llm_skip"], SKIP_LLM_BUDGET)
+        self.assertEqual(still["warnings"], [BUDGET_WARN_NOW])
+
+        untouched = apply_live_budget_face(
+            {
+                "absorb_llm_skip": "llm_no_key",
+                "warnings": ["未配置可用大模型 Key（运行环境 → LLM）"],
+            },
+            budget_exhausted=False,
+        )
+        self.assertEqual(untouched["absorb_llm_skip"], "llm_no_key")
+
     def test_resolved_drafts_drops_feature_stem_entities(self) -> None:
         """库内假实体草稿（功能掐词干）不得继续展示；重启后打开也要洗掉。"""
         from types import SimpleNamespace
@@ -1107,6 +1156,8 @@ class ThesisAbsorbUiContract(unittest.TestCase):
         self.assertIn("absorbBatchSession", vue)
         self.assertIn("absorbBatchTotal", vue)
         self.assertIn("批量抽取完成", vue)
+        self.assertIn("absorb_llm_face", vue)
+        self.assertIn("face.short", vue)
         panel = (root / "frontend/src/components/UploadJobPanel.vue").read_text(encoding="utf-8")
         self.assertIn("batchTotal", panel)
         self.assertIn("settledCount", panel)
