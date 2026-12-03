@@ -630,14 +630,24 @@ async function act(row, action) {
       if (value === null) return
       body = food ? { pickupCode: String(value || '').trim() } : { trackingNo: String(value || '').trim() }
       if (partialShipOn.value && !food) {
+        // 勿用默认「确定=部分发货」：店员常点确定，单店整单也会被标成部分发货
         try {
           await ElMessageBox.confirm(
-            partialShipHint.value || '本单先发出部分商品。',
-            partialShipLabel.value,
+            '同一家店也可以先发一部分；点「整单发完」表示这单货已全部发出。',
+            '怎么发这单货？',
+            {
+              confirmButtonText: '整单发完',
+              cancelButtonText: '先发一部分',
+              distinguishCancelAndClose: true,
+            },
           )
-          body.partialShip = true
-        } catch {
           body.partialShip = false
+        } catch (action) {
+          if (action === 'cancel') {
+            body.partialShip = true
+          } else {
+            return
+          }
         }
       }
     }
