@@ -87,6 +87,10 @@ public class GuestbookController {
             } catch (Exception ignored) {
             }
         }
+        // 商品问答固定买家通道，勿把商家↔平台留言写进商品详情
+        if (itemId != null && itemId > 0) {
+            channel = "user";
+        }
         Map<String, Object> row = GuestbookStore.add(p.username, p.nickname, text, channel, itemId);
         if (row == null) throw new BizException(ErrorCode.BAD_REQUEST, "留言失败");
         return R.ok(row);

@@ -7,7 +7,7 @@
       </el-radio-group>
     </div>
     <p v-if="marketplace && !isSuper" class="lead">向平台管理员留言，反馈店铺问题。</p>
-    <section v-if="marketplace && !isSuper" class="composer">
+    <section v-if="marketplace && !isSuper" ref="composerEl" class="composer">
       <el-input
         v-model="draft"
         type="textarea"
@@ -28,11 +28,19 @@
         <template #default="{ row }">{{ row.reply || '—' }}</template>
       </el-table-column>
       <el-table-column prop="createdAt" label="时间" width="170" />
-      <el-table-column v-if="canModerate" label="操作" width="160" fixed="right">
+      <el-table-column v-if="canModerate || canFollowUp" label="操作" width="160" fixed="right">
         <template #default="{ row }">
           <div class="table-ops">
-          <el-button link type="primary" @click="openReply(row)">回复</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+            <template v-if="canModerate">
+              <el-button link type="primary" @click="openReply(row)">回复</el-button>
+              <el-button link type="danger" @click="remove(row)">删除</el-button>
+            </template>
+            <el-button
+              v-else-if="canFollowUp"
+              link
+              type="primary"
+              @click="followUp(row)"
+            >继续留言</el-button>
           </div>
         </template>
       </el-table-column>
@@ -52,13 +60,14 @@
     </div>
     <el-dialog v-model="visible" title="回复留言" width="520px">
       <p class="quote">{{ current.body }}</p>
+      <p v-if="current.reply" class="quote prior">平台已回复：{{ current.reply }}</p>
       <el-input
         v-model="replyText"
         type="textarea"
         :rows="4"
         maxlength="500"
         show-word-limit
-        placeholder="简短回复"
+        :placeholder="current.reply ? '重新写一句回复' : '写一句回复'"
       />
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
@@ -69,19 +78,24 @@
 </template>
 
 <script setup>
-/** 留言管理：超管回复用户/商家留言；商家可向平台投稿 */
-import { computed, onMounted, reactive, ref } from 'vue'
+/** 留言管理：超管回复用户/商家留言；商家只能新开留言，不可改平台 reply */
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../../api/http'
 import { getSchema } from '../../utils/domainSchema.js'
 
 const marketplace = computed(() => !!getSchema()?.shopMarketplace)
 const isSuper = computed(() => localStorage.getItem('superAdmin') === 'true')
-/** 多店：仅平台总管回复；单店/非多店：办理岗有菜单即可回复 */
-const canModerate = computed(() => isSuper.value || !marketplace.value)
+/** 多店：仅平台总管可改平台回复；单店：后台办理岗可回复 */
+const canModerate = computed(() => {
+  if (marketplace.value) return isSuper.value
+  return localStorage.getItem('role') === 'admin'
+})
+/** 多店商家：只能继续发新留言，禁止打开「回复」去改平台文案 */
+const canFollowUp = computed(() => marketplace.value && !isSuper.value)
 const channel = ref('user')
 const nameCol = computed(() =>
-  marketplace.value && channel.value === 'merchant' ? '商家' : '留言人',
+  marketplace.value && isSuper.value && channel.value === 'merchant' ? '商家' : '留言人',
 )
 
 const list = ref([])
@@ -90,9 +104,10 @@ const size = ref(20)
 const total = ref(0)
 const visible = ref(false)
 const replyText = ref('')
-const current = reactive({ id: null, body: '' })
+const current = reactive({ id: null, body: '', reply: '' })
 const draft = ref('')
 const posting = ref(false)
+const composerEl = ref(null)
 
 function onChannel() {
   page.value = 1
@@ -126,9 +141,25 @@ async function submit() {
 }
 
 function openReply(row) {
-  Object.assign(current, { id: row.id, body: row.body || '' })
-  replyText.value = row.reply || ''
+  Object.assign(current, {
+    id: row.id,
+    body: row.body || '',
+    reply: row.reply || '',
+  })
+  // 不把平台旧回复填进编辑框，避免商家/误操作「回显」成自己在改平台话
+  replyText.value = ''
   visible.value = true
+}
+
+/** 商家跟帖：新开一条留言，绝不把平台 reply 写入草稿 */
+async function followUp(row) {
+  draft.value = ''
+  await nextTick()
+  composerEl.value?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  const tip = row?.reply
+    ? '请在上方重新留言给平台（不会改动平台已回复的内容）'
+    : '请在上方留言给平台'
+  ElMessage.info(tip)
 }
 
 async function saveReply() {
@@ -165,5 +196,9 @@ onMounted(load)
   border-radius: var(--portal-radius-sm, 4px);
   white-space: pre-wrap;
   line-height: 1.55;
+}
+.quote.prior {
+  color: var(--portal-muted, #606266);
+  font-size: 13px;
 }
 </style>

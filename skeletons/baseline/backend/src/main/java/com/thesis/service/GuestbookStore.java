@@ -205,7 +205,7 @@ public class GuestbookStore {
         return get(key == null ? 0L : key.longValue());
     }
 
-    /** 商品详情问答（挂 item_id）。 */
+    /** 商品详情问答（挂 item_id）；多店时只出买家通道，避免与商家↔平台留言串台。 */
     public static Map<String, Object> pageByItem(long itemId, int page, int size) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("list", List.of());
@@ -215,12 +215,21 @@ public class GuestbookStore {
         if (!ready() || !hasItemId() || itemId <= 0) return out;
         if (page < 1) page = 1;
         if (size < 1) size = 10;
+        String where = " WHERE item_id=?";
+        List<Object> args = new ArrayList<>();
+        args.add(itemId);
+        if (hasChannel()) {
+            where += " AND IFNULL(NULLIF(channel,''),'user')='user'";
+        }
         Integer total = db().queryForObject(
-                "SELECT COUNT(*) FROM sys_guestbook WHERE item_id=?", Integer.class, itemId);
+                "SELECT COUNT(*) FROM sys_guestbook" + where, Integer.class, args.toArray());
+        List<Object> listArgs = new ArrayList<>(args);
+        listArgs.add(size);
+        listArgs.add((page - 1) * size);
         List<Map<String, Object>> list = db().query(
-                "SELECT * FROM sys_guestbook WHERE item_id=? ORDER BY id DESC LIMIT ? OFFSET ?",
+                "SELECT * FROM sys_guestbook" + where + " ORDER BY id DESC LIMIT ? OFFSET ?",
                 (rs, i) -> row(rs),
-                itemId, size, (page - 1) * size);
+                listArgs.toArray());
         attachAvatars(list);
         out.put("list", list == null ? List.of() : list);
         out.put("total", total == null ? 0 : total);
