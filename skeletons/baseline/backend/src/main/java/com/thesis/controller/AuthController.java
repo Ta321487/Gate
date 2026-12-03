@@ -1,5 +1,6 @@
 package com.thesis.controller;
 
+import com.thesis.capability.AddressStore;
 import com.thesis.capability.AuditLogStore;
 import com.thesis.capability.LoyaltyStore;
 import com.thesis.common.AdminAuth;
@@ -363,6 +364,9 @@ public class AuthController {
                 }
                 profile = UserStore.get(profile.username);
             }
+            if (!asMerchant) {
+                seedAddressBookFromExtras(profile.username, nickname, phone, extras);
+            }
             session.removeAttribute("captcha");
             session.removeAttribute("captchaFails");
             Map<String, Object> m = new HashMap<>(profile.toMap());
@@ -377,6 +381,29 @@ public class AuthController {
             throw new BizException(ErrorCode.BAD_REQUEST, e.getMessage());
         } catch (IllegalStateException e) {
             throw new BizException(ErrorCode.BAD_REQUEST, e.getMessage());
+        }
+    }
+
+    /** 注册填的收货人/地址写入地址簿，结算与地址页可带回。失败不挡注册。 */
+    private static void seedAddressBookFromExtras(
+            String username, String nickname, String phone, Map<String, String> extras) {
+        if (!AddressStore.available() || extras == null || extras.isEmpty()) return;
+        String line = extras.getOrDefault("receiveAddress", "");
+        if (line == null || line.isBlank()) line = extras.getOrDefault("deliveryAddress", "");
+        if (line == null || line.isBlank()) return;
+        String name = extras.getOrDefault("receiverName", "");
+        if (name == null || name.isBlank()) name = nickname == null ? "" : nickname.trim();
+        if (name.isBlank()) name = username;
+        String ph = phone == null ? "" : phone.trim();
+        if (ph.isBlank()) {
+            String fromExtras = extras.getOrDefault("phone", "");
+            ph = fromExtras == null ? "" : fromExtras.trim();
+        }
+        if (ph.isBlank()) return;
+        try {
+            AddressStore.create(username, name, ph, line.trim(), "家", true);
+        } catch (Exception ignored) {
+            // 重复地址或表未就绪：资料 extras 仍在，勿阻断注册
         }
     }
 

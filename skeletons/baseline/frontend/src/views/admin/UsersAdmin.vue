@@ -495,13 +495,14 @@ function openEdit(row) {
 }
 
 async function save() {
-  await http.put(`/api/admin/users/${form.username}`, {
+  const payload = {
     nickname: form.nickname,
     phone: form.phone,
     adminTags: form.adminTags,
-    orgId: form.orgId || null,
     extras: form.extras,
-  })
+  }
+  if (orgFeatureOn.value) payload.orgId = form.orgId || null
+  await http.put(`/api/admin/users/${form.username}`, payload)
   ElMessage.success('已保存')
   visible.value = false
   load()

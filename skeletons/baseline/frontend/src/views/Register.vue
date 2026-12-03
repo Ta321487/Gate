@@ -99,9 +99,9 @@
               {{ labels.agreeTermsLabel || '我已阅读并同意用户协议与隐私政策' }}
             </el-checkbox>
             <span class="agree-links">
-              <router-link to="/agreement" target="_blank">用户协议</router-link>
+              <a :href="docHref('/agreement')" target="_blank" rel="noopener noreferrer">用户协议</a>
               ·
-              <router-link to="/privacy" target="_blank">隐私政策</router-link>
+              <a :href="docHref('/privacy')" target="_blank" rel="noopener noreferrer">隐私政策</a>
             </span>
           </label>
         </div>
@@ -230,6 +230,73 @@ const form = reactive({
   extras: emptyProfileExtras(profileFieldsOnRegister()),
 })
 
+/** 同页跳协议会卸掉本组件；草稿兜底，新标签打开也更稳 */
+const REGISTER_DRAFT_KEY = 'thesis.register.draft'
+
+function docHref(path) {
+  return router.resolve(path).href
+}
+
+function saveRegisterDraft() {
+  try {
+    sessionStorage.setItem(
+      REGISTER_DRAFT_KEY,
+      JSON.stringify({
+        step: step.value,
+        form: {
+          accountType: form.accountType,
+          username: form.username,
+          nickname: form.nickname,
+          phone: form.phone,
+          password: form.password,
+          confirmPassword: form.confirmPassword,
+          securityQuestion: form.securityQuestion,
+          securityAnswer: form.securityAnswer,
+          captcha: form.captcha,
+          inviteCode: form.inviteCode,
+          inviter: form.inviter,
+          agreeTerms: form.agreeTerms,
+          extras: { ...form.extras },
+        },
+      }),
+    )
+  } catch { /* ignore quota */ }
+}
+
+function restoreRegisterDraft() {
+  try {
+    const raw = sessionStorage.getItem(REGISTER_DRAFT_KEY)
+    if (!raw) return
+    const data = JSON.parse(raw)
+    if (!data || typeof data !== 'object') return
+    if (data.step === 1 || data.step === 2) step.value = data.step
+    const f = data.form
+    if (!f || typeof f !== 'object') return
+    form.accountType = f.accountType === 'merchant' ? 'merchant' : 'buyer'
+    form.username = f.username || ''
+    form.nickname = f.nickname || ''
+    form.phone = f.phone || ''
+    form.password = f.password || ''
+    form.confirmPassword = f.confirmPassword || ''
+    form.securityQuestion = f.securityQuestion || ''
+    form.securityAnswer = f.securityAnswer || ''
+    form.captcha = f.captcha || ''
+    form.inviteCode = f.inviteCode || ''
+    form.inviter = f.inviter || ''
+    form.agreeTerms = !!f.agreeTerms
+    form.extras = {
+      ...emptyProfileExtras(profileFieldsOnRegister(registerAudience.value)),
+      ...(f.extras && typeof f.extras === 'object' ? f.extras : {}),
+    }
+  } catch { /* ignore bad draft */ }
+}
+
+function clearRegisterDraft() {
+  try {
+    sessionStorage.removeItem(REGISTER_DRAFT_KEY)
+  } catch { /* ignore */ }
+}
+
 watch(
   () => form.accountType,
   () => {
@@ -237,6 +304,8 @@ watch(
     if (step.value === 2 && !hasProfileStep.value) step.value = 1
   },
 )
+
+watch([step, form], () => saveRegisterDraft(), { deep: true })
 
 const watermark = computed(() => {
   const brow = (labels.authEyebrow || '').trim()
@@ -351,6 +420,7 @@ async function onPrimary() {
     }
     const res = await http.post('/api/auth/register', payload)
     captchaFailHintOn.value = false
+    clearRegisterDraft()
     if (shopMarketplace.value && form.accountType === 'merchant') {
       ElMessage.success('已提交，待平台审核开通')
     } else if (res.data?.mustActivateEmail || res.data?.activationCode) {
@@ -396,6 +466,7 @@ onMounted(async () => {
     shopMarketplace.value = !!meta.data?.shopMarketplace
   } catch { /* ignore */ }
   Object.assign(form.extras, emptyProfileExtras(profileFieldsOnRegister(registerAudience.value)))
+  restoreRegisterDraft()
   loadCaptcha()
 })
 </script>

@@ -743,7 +743,8 @@ public class UserStore {
         Profile p = get(username);
         if (p == null) throw new IllegalArgumentException("用户不存在");
         if (!columnExists("org_id")) {
-            throw new IllegalStateException("系统未配置组织字段");
+            // 未挂组织横切时前端仍可能带 orgId:null；忽略而非硬失败
+            return p;
         }
         db().update("UPDATE sys_user SET org_id=? WHERE username=?", orgId, username);
         return get(username);

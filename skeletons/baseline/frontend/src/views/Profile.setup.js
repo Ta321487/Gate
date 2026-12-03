@@ -423,8 +423,8 @@ async function save() {
       phone: form.phone,
       extras: form.extras,
       realNameAcked: !!form.realNameAcked,
-      orgId: form.orgId || null,
     }
+    if (orgFeatureOn.value) body.orgId = form.orgId || null
     if (changingPwd) {
       body.oldPassword = form.oldPassword
       body.newPassword = form.newPassword
