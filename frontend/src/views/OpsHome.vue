@@ -22,7 +22,7 @@
           复审中 <b>{{ reviewActive.length }}</b>
         </button>
         <button type="button" class="surface-chip" @click="go('/projects?focus=fail')">
-          门禁失败 <b>{{ gateFail.length }}</b>
+          门禁未过 <b>{{ gateFail.length }}</b>
         </button>
         <button type="button" class="surface-chip" @click="go('/projects?focus=undelivered')">
           可下未发 <b>{{ readyUndelivered.length }}</b>
@@ -127,11 +127,15 @@
           <span v-if="!healthOk" class="muted"> · 后端未通 · launcher.bat（菜单 N 查环境）</span>
         </span>
         <span class="sep">·</span>
-        <span>布局 <span :class="layoutGateOk === true ? 'ok' : layoutGateOk === false ? 'bad' : ''">{{ layoutGateLabel }}</span></span>
+        <span
+          title="布局闸详情见运行环境"
+        >布局 <span :class="layoutGateOk === true ? 'ok' : layoutGateOk === false ? 'bad' : ''">{{ layoutGateLabel }}</span></span>
         <span class="sep">·</span>
-        <span>控件 <span :class="controlsGateOk === true ? 'ok' : controlsGateOk === false ? 'bad' : ''">{{ controlsGateLabel }}</span></span>
+        <span
+          title="控件闸详情见运行环境"
+        >控件 <span :class="controlsGateOk === true ? 'ok' : controlsGateOk === false ? 'bad' : ''">{{ controlsGateLabel }}</span></span>
         <span class="sep">·</span>
-        <span>Token {{ formatK(stats.monthly_tokens) }}/{{ formatK(stats.monthly_budget) }}</span>
+        <span>{{ tokenQuotaLabel }}</span>
         <span class="sep">·</span>
         <span :class="previewQuotaFull ? 'bad' : ''">预览 {{ previewRunning }}/{{ previewMax }}</span>
         <span class="sep">·</span>
@@ -151,6 +155,13 @@ import { useRouter } from 'vue-router'
 import { NButton } from 'naive-ui'
 import { api, message, toastApiError } from '../api'
 import PageSkeleton from '../components/PageSkeleton.vue'
+import {
+  STATUS_FACE,
+  formatTokenQuota,
+  gateFaceLabel,
+  projectIsDownloadable,
+  projectStatusShort,
+} from '../opsShared'
 
 const router = useRouter()
 const booted = ref(false)
@@ -174,7 +185,7 @@ const needsConfirm = computed(() =>
 const reviewActive = computed(() =>
   projects.value.filter((p) => p.review_status === 'active'),
 )
-/** 门禁失败：已出包但不可下载（与 projectIsDownloadable 同口径） */
+/** 门禁未过：已出包但不可下载（与 projectIsDownloadable 同口径） */
 const gateFail = computed(() =>
   projects.value.filter((p) => {
     const st = String(p.status || '')
@@ -227,29 +238,11 @@ const previewMax = computed(() => Number(system.value?.preview_max_running) || 3
 const previewRunning = computed(() => Number(system.value?.preview_running) || 0)
 const previewQuotaFull = computed(() => previewRunning.value >= previewMax.value)
 
-const layoutGateLabel = computed(() => {
-  if (layoutGateOk.value === true) return '通过'
-  if (layoutGateOk.value === false) {
-    const s = String(layoutGateSummary.value || '').trim()
-    return s ? (s.length > 36 ? `${s.slice(0, 36)}…` : s) : '未通过'
-  }
-  return '未加载'
-})
-
-const controlsGateLabel = computed(() => {
-  if (controlsGateOk.value === true) return '通过'
-  if (controlsGateOk.value === false) {
-    const s = String(controlsGateSummary.value || '').trim()
-    return s ? (s.length > 36 ? `${s.slice(0, 36)}…` : s) : '未通过'
-  }
-  return '未加载'
-})
-
-function formatK(n) {
-  const x = Number(n) || 0
-  if (x >= 1000) return `${(x / 1000).toFixed(x >= 10000 ? 0 : 1)}k`
-  return String(x)
-}
+const layoutGateLabel = computed(() => gateFaceLabel(layoutGateOk.value))
+const controlsGateLabel = computed(() => gateFaceLabel(controlsGateOk.value))
+const tokenQuotaLabel = computed(() =>
+  formatTokenQuota(stats.value?.monthly_tokens, stats.value?.monthly_budget),
+)
 
 function shortErr(msg) {
   const t = String(msg || '').trim()
@@ -262,25 +255,23 @@ function go(to) {
 }
 
 function todoTag(p) {
-  if (p.status === 'needs_confirm' || p.match_confirmed === false) return '待匹配'
-  if (p.review_status === 'active') return '复审中'
-  if (p.status === 'failed') return '生成失败'
-  const st = String(p.status || '')
-  if (['generated', 'running'].includes(st)) {
-    const blocked = 'download_blocked_reason' in p ? !!p.download_blocked_reason : !p.zip_ready
-    if (blocked) return '门禁失败'
-    if (String(p.delivery_mark || 'none') !== 'delivered') return '可下未发'
-  }
-  return '待办'
+  const st = (p.status === 'needs_confirm' || p.match_confirmed === false)
+    ? 'needs_confirm'
+    : String(p.status || '')
+  return projectStatusShort(st, {
+    zipReady: projectIsDownloadable(p),
+    deliveryMark: p.delivery_mark,
+    blockedReason: p.download_blocked_reason || '',
+    reviewStatus: p.review_status || '',
+  })
 }
 
 function todoTagClass(p) {
-  if (p.status === 'needs_confirm' || p.match_confirmed === false) return 'is-warn'
-  if (p.review_status === 'active') return 'is-teal'
-  if (p.status === 'failed') return 'is-bad'
   const tag = todoTag(p)
-  if (tag === '门禁失败') return 'is-bad'
-  if (tag === '可下未发') return 'is-teal'
+  if (tag === STATUS_FACE.needs_confirm.short) return 'is-warn'
+  if (tag === STATUS_FACE.review_active.short) return 'is-teal'
+  if (tag === STATUS_FACE.failed.short || tag === STATUS_FACE.gate_blocked.short) return 'is-bad'
+  if (tag === STATUS_FACE.undelivered.short || tag === '已审待发') return 'is-teal'
   return ''
 }
 

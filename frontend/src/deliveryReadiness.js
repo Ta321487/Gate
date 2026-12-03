@@ -2,7 +2,10 @@
  * 交付就绪指示（产品化 P1 / A5 / A6）——纯投影，不另起下载判定。
  * canDownload 口径与 opsShared.projectIsDownloadable 一致。
  * 就绪提示：recoveryHint 短述下一步（self / code），不改门禁语义。
+ * title 文案跟 STATUS_FACE / projectStatusFace 同源，禁止本文件另造「待匹配确认」等平行脸。
  */
+
+import { DELIVERY_MARK_LABEL, STATUS_FACE } from './statusFace.js'
 
 /** @param {object|null|undefined} row */
 export function readinessIsDownloadable(row) {
@@ -92,8 +95,8 @@ export function buildDeliveryReadiness(p) {
   ) {
     return pack({
       phase: 'match',
-      title: '待匹配确认',
-      blockers: blockers.length ? blockers : [{ text: '待匹配确认' }],
+      title: STATUS_FACE.needs_confirm.full,
+      blockers: blockers.length ? blockers : [{ text: STATUS_FACE.needs_confirm.full }],
       primary: { key: 'match', label: '去匹配确认', tone: 'info' },
       recoveryHint: '核对业务类型与用法后确认。',
     })
@@ -102,7 +105,7 @@ export function buildDeliveryReadiness(p) {
   if (status === 'generating') {
     return pack({
       phase: 'generating',
-      title: '生成中',
+      title: STATUS_FACE.generating.full,
       blockers: blockers.length ? blockers : [{ text: reason || '打包中' }],
       primary: { key: 'generate', label: '查看生成进度', tone: 'info' },
     })
@@ -111,7 +114,7 @@ export function buildDeliveryReadiness(p) {
   if (status === 'failed') {
     return pack({
       phase: 'failed',
-      title: '生成失败',
+      title: STATUS_FACE.failed.full,
       blockers: blockers.length ? blockers : [{ text: reason || '生成未完成 · 暂不可下载' }],
       primary: { key: 'retry', label: '从失败步骤重试', tone: 'fail' },
       recoveryKind: 'self',
@@ -135,7 +138,7 @@ export function buildDeliveryReadiness(p) {
     if (mark === 'ready') {
       return pack({
         phase: 'download',
-        title: '可下载 · 已审待发',
+        title: `可下载 · ${DELIVERY_MARK_LABEL.ready}`,
         canDownload: true,
         primary: { key: 'downloadDeliver', label: '下载并发出', tone: 'ok' },
         downloadImpact,
@@ -143,7 +146,7 @@ export function buildDeliveryReadiness(p) {
     }
     return pack({
       phase: 'download',
-      title: '可下载',
+      title: STATUS_FACE.zip_ok.short,
       canDownload: true,
       primary: { key: 'download', label: '下载 ZIP', tone: 'ok' },
       downloadImpact,
@@ -154,7 +157,7 @@ export function buildDeliveryReadiness(p) {
   if (zipStale || /合卷|重打包/.test(reason)) {
     return pack({
       phase: 'repack',
-      title: '待重打包',
+      title: STATUS_FACE.repack.short,
       blockers: blockers.length ? blockers : [{ text: reason || '工程已变更 · 请验收后重打包' }],
       primary: { key: 'review', label: '去质检交付重打包', tone: 'warn' },
       downloadImpact,
@@ -166,7 +169,7 @@ export function buildDeliveryReadiness(p) {
   if (reviewStatus === 'active' || /复审|结案|回退/.test(reason)) {
     return pack({
       phase: 'review',
-      title: '复审中',
+      title: STATUS_FACE.review_active.short,
       blockers: blockers.length ? blockers : [{ text: reason || '交付复审进行中' }],
       primary: { key: 'review', label: '打开交付复审', tone: 'warn' },
       downloadImpact,
@@ -194,7 +197,9 @@ export function buildDeliveryReadiness(p) {
     // 壳顶标题与第 6 步诊断卡对齐：门禁红用「门禁未过」，禁「暂不可下载」当总判
     return pack({
       phase: 'gates',
-      title: gateFail ? '门禁未过' : (zipStale ? '待重打包' : '交付未就绪'),
+      title: gateFail
+        ? STATUS_FACE.gate_blocked.short
+        : (zipStale ? STATUS_FACE.repack.short : '交付未就绪'),
       blockers: blockers.length ? blockers : [{ text: reason || '质量检查未通过' }],
       primary: { key: 'gates', label: '去质检交付', tone: 'fail' },
       downloadImpact,

@@ -14,7 +14,7 @@ const LEGACY_START = `preview stopped ${MARK_DOT} 生成前已停旧进程`
 const OUTCOME_ZH = {
   SUCCESS: '成功',
   FAIL: '失败',
-  GATE_FAIL: '门禁失败',
+  GATE_FAIL: '门禁未过',
   CANCELLED: '已取消',
   RUNNING: '进行中',
   UNKNOWN: '未完结',

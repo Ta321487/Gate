@@ -77,7 +77,7 @@
           </p>
           <template v-if="layoutGate">
             <div class="small mb-8">
-              <span :class="layoutGate.ok ? 'ok' : 'bad'">{{ layoutGate.ok ? '通过' : '未通过' }}</span>
+              <span :class="layoutGate.ok ? 'ok' : 'bad'">{{ gateFaceLabel(layoutGate.ok) }}</span>
               <span class="muted"> · </span>
               <span>{{ layoutGate.summary }}</span>
             </div>
@@ -125,7 +125,7 @@
           </p>
           <template v-if="controlsGate">
             <div class="small mb-8">
-              <span :class="controlsGate.ok ? 'ok' : 'bad'">{{ controlsGate.ok ? '通过' : '未通过' }}</span>
+              <span :class="controlsGate.ok ? 'ok' : 'bad'">{{ gateFaceLabel(controlsGate.ok) }}</span>
               <span class="muted"> · </span>
               <span>{{ controlsGate.summary }}</span>
             </div>
@@ -205,6 +205,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api, confirm, message, toastApiError } from '../api'
+import { gateFaceLabel } from '../opsShared'
 import PageSkeleton from '../components/PageSkeleton.vue'
 import ErrorPage from './ErrorPage.vue'
 import CopyIconButton from '../components/CopyIconButton.vue'

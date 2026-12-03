@@ -425,7 +425,7 @@
           <div class="panel-bd">
             <div class="row-between">
               <div>
-                <div style="font-weight:600;margin-bottom:4px">{{ p.match_confirmed ? '匹配已确认 · 可以生成' : '待匹配确认' }}</div>
+                <div style="font-weight:600;margin-bottom:4px">{{ p.match_confirmed ? '匹配已确认 · 可以生成' : '待确认匹配' }}</div>
                 <div class="small muted">以基线工程生成为主，AI 仅补业务配置；质量检查未通过前不可下载交付包</div>
                 <n-button
                   text
@@ -439,7 +439,7 @@
               </div>
               <span
                 class="btn-tip-wrap"
-                :title="p.match_confirmed ? '按匹配结果落地工程；AI 只填业务配置' : '待匹配确认'"
+                :title="p.match_confirmed ? '按匹配结果落地工程；AI 只填业务配置' : '待确认匹配'"
               >
                 <n-button type="primary" size="large" :disabled="!p.match_confirmed" :loading="softApplying" @click="startGenerate">一键生成</n-button>
               </span>

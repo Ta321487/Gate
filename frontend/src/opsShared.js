@@ -2,6 +2,9 @@
 
 import { h, ref } from 'vue'
 import { api } from './api'
+import { DELIVERY_MARK_LABEL, STATUS_FACE } from './statusFace.js'
+
+export { DELIVERY_MARK_LABEL, STATUS_FACE } from './statusFace.js'
 
 /** 详情页面包屑标题（App.vue 读取） */
 export const detailCrumb = ref('')
@@ -11,14 +14,14 @@ export const detailCrumb = ref('')
  * `tag` 仅作 Naive 兼容映射，新代码请用 pill。
  */
 export const PROJECT_STATUS = {
-  needs_confirm: { label: '待确认匹配', pill: 'pill-amber', tag: 'warning' },
-  ready: { label: '待生成', pill: 'pill-teal', tag: 'info' },
-  generating: { label: '生成中', pill: 'pill-teal', tag: 'info' },
-  generated: { label: '已生成', pill: 'pill-teal', tag: 'info' },
-  failed: { label: '生成失败 · 质检未过', pill: 'pill-red', tag: 'error' },
+  needs_confirm: { label: STATUS_FACE.needs_confirm.full, pill: 'pill-amber', tag: 'warning' },
+  ready: { label: STATUS_FACE.ready.full, pill: 'pill-teal', tag: 'info' },
+  generating: { label: STATUS_FACE.generating.full, pill: 'pill-teal', tag: 'info' },
+  generated: { label: STATUS_FACE.generated.full, pill: 'pill-teal', tag: 'info' },
+  failed: { label: STATUS_FACE.failed.full, pill: 'pill-red', tag: 'error' },
   // running = 预览已拉起；文案与 generated 同族，「运行中」只出现在「运行」列
-  running: { label: '已生成', pill: 'pill-teal', tag: 'info' },
-  archived: { label: '已归档', pill: 'pill-neutral', tag: 'default' },
+  running: { label: STATUS_FACE.running.full, pill: 'pill-teal', tag: 'info' },
+  archived: { label: STATUS_FACE.archived.full, pill: 'pill-neutral', tag: 'default' },
 }
 
 /** 表格 render 用：`h('span', { class: ['pill', …] }, label)` */
@@ -37,13 +40,8 @@ export function filterChipOn(current, id, allId = 'all') {
 /**
  * 人工履约标记文案（内部值 ready / delivered 不变）。
  * ready = 已审待发；delivered = 已发出。勿与机器「可下载」混称。
+ * 词表真源：statusFace.js
  */
-export const DELIVERY_MARK_LABEL = {
-  none: '未标记',
-  ready: '已审待发',
-  delivered: '已发出',
-}
-
 export function deliveryMarkLabel(mark) {
   const m = String(mark || 'none')
   return DELIVERY_MARK_LABEL[m] || DELIVERY_MARK_LABEL.none
@@ -64,25 +62,82 @@ export function projectIsDownloadable(row) {
 /**
  * 机器质检（zipReady）与人工履约（deliveryMark）分层；
  * blockedReason / reviewStatus 用于复审工位细分（列表仅有 reason，详情可带 review）。
+ * short=true → 开工台 / 筛选项短标；默认长标给列表与详情页头。
  */
 export function projectStatusLabel(status, opts = {}) {
+  return projectStatusFace(status, opts, { short: false })
+}
+
+/** 开工台待办标、筛选项：与 projectStatusLabel 同分支，只换短脸。 */
+export function projectStatusShort(status, opts = {}) {
+  return projectStatusFace(status, opts, { short: true })
+}
+
+export function projectStatusFace(status, opts = {}, { short = false } = {}) {
   const zipReady = opts.zipReady
   const mark = String(opts.deliveryMark || 'none')
   const reason = String(opts.blockedReason || '')
   const reviewStatus = String(opts.reviewStatus || '')
+  const pick = (key) => {
+    const face = STATUS_FACE[key]
+    if (!face) return short ? key : key
+    return short ? face.short : face.full
+  }
   if (status === 'generated' || status === 'running') {
     if (mark === 'delivered' || mark === 'ready') return deliveryMarkLabel(mark)
     if (zipReady === false) {
-      if (reason.includes('合卷') || reason.includes('重打包')) return '已生成 · 待重打包'
-      if (reason.includes('复审偏差') || reason.includes('待结案')) return '已生成 · 待结案'
-      if (reason.includes('回退')) return '已生成 · 复审回退'
-      if (reason.includes('质量检查') || reason.includes('质检')) return '已生成 · 质检未过'
-      return '已生成 · 暂不可下'
+      if (reason.includes('合卷') || reason.includes('重打包')) return pick('repack')
+      if (reason.includes('复审偏差') || reason.includes('待结案')) return pick('review_settle')
+      if (reason.includes('回退')) return pick('review_revert')
+      if (
+        reason.includes('质量检查')
+        || reason.includes('质检')
+        || reason.includes('门禁')
+      ) {
+        return pick('gate_blocked')
+      }
+      return pick('zip_blocked')
     }
-    if (reviewStatus === 'active') return '已生成 · 复审中'
-    if (zipReady === true) return '已生成 · 质检通过'
+    if (reviewStatus === 'active') return pick('review_active')
+    if (zipReady === true) {
+      // 可下且未发出：短脸给开工台「可下未发」；长脸仍「已生成 · 质检通过」
+      if (short && mark === 'none') return pick('undelivered')
+      return pick('zip_ok')
+    }
   }
-  return PROJECT_STATUS[status]?.label || status || '—'
+  if (status === 'needs_confirm') return pick('needs_confirm')
+  if (status === 'failed') return pick('failed')
+  const base = PROJECT_STATUS[status]?.label
+  if (base) return short ? (STATUS_FACE[status]?.short || base) : base
+  return status || '—'
+}
+
+/** 交付复审 pane / 开工台：同一套复审态文案。 */
+export function reviewStatusLabel(status, { short = false } = {}) {
+  const s = String(status || '').trim()
+  if (s === 'active') return short ? STATUS_FACE.review_active.short : STATUS_FACE.review_active.short
+  if (s === 'closed') return STATUS_FACE.review_closed.full
+  return STATUS_FACE.review_none.full
+}
+
+/**
+ * 布局闸 / 控件闸徽章脸：System 与 OpsHome 同规则（通过 / 未通过 / 未加载）。
+ * 失败细节放 title/旁注，禁止一页用 summary 截断当徽章、另一页写「未通过」。
+ */
+export function gateFaceLabel(ok) {
+  if (ok === true) return '通过'
+  if (ok === false) return '未通过'
+  return '未加载'
+}
+
+/** Token 已用/预算同脸（开工台与项目统计）。 */
+export function formatTokenQuota(used, budget) {
+  const formatK = (n) => {
+    const x = Number(n) || 0
+    if (x >= 1000) return `${(x / 1000).toFixed(x >= 10000 ? 0 : 1)}k`
+    return String(x)
+  }
+  return `Token ${formatK(used)}/${formatK(budget)}`
 }
 
 export function projectStatusPill(status, opts = {}) {

@@ -233,7 +233,7 @@
         >
           <div class="label">全部项目</div>
           <div class="value">{{ stats.total }}</div>
-          <div class="hint">生成中 {{ stats.generating }} · Token {{ formatK(stats.monthly_tokens) }}</div>
+          <div class="hint">生成中 {{ stats.generating }} · {{ formatTokenQuota(stats.monthly_tokens, stats.monthly_budget) }}</div>
         </div>
         <div
           class="stat clickable"
@@ -365,10 +365,12 @@ import UploadJobPanel from '../components/UploadJobPanel.vue'
 import ContentLoading from '../components/ContentLoading.vue'
 import CopyIconButton from '../components/CopyIconButton.vue'
 import {
+  STATUS_FACE,
   debounce,
   domainCascaderOptions,
   filterChipOn,
   formatArchDomParts,
+  formatTokenQuota,
   getCatalog,
   projectStatusLabel,
   projectStatusPill,
@@ -399,16 +401,16 @@ function applyFocusQuery() {
 /** 与状态/运行列语义对齐；undelivered = 可下载未发出（开工台队列） */
 const filters = [
   { id: 'all', label: '全部', pill: 'pill-neutral' },
-  { id: 'needs_confirm', label: '待匹配', pill: 'pill-amber' },
-  { id: 'review', label: '复审中', pill: 'pill-teal' },
+  { id: 'needs_confirm', label: STATUS_FACE.needs_confirm.short, pill: 'pill-amber' },
+  { id: 'review', label: STATUS_FACE.review_active.short, pill: 'pill-teal' },
   { id: 'active', label: '运行中', pill: 'pill-green' },
-  { id: 'generating', label: '生成中', pill: 'pill-teal' },
+  { id: 'generating', label: STATUS_FACE.generating.short, pill: 'pill-teal' },
   { id: 'pending', label: '待审', pill: 'pill-amber' },
-  { id: 'done', label: '可下载', pill: 'pill-teal' },
-  { id: 'undelivered', label: '可下未发', pill: 'pill-teal' },
+  { id: 'done', label: STATUS_FACE.zip_ok.short, pill: 'pill-teal' },
+  { id: 'undelivered', label: STATUS_FACE.undelivered.short, pill: 'pill-teal' },
   { id: 'ready', label: '已审待发', pill: 'pill-green' },
   { id: 'delivered', label: '已发出', pill: 'pill-neutral' },
-  { id: 'fail', label: '门禁失败', pill: 'pill-red' },
+  { id: 'fail', label: STATUS_FACE.gate_blocked.short, pill: 'pill-red' },
 ]
 const q = ref('')
 const dragover = ref(false)

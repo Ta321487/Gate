@@ -30,7 +30,7 @@ const staleOnly = buildDeliveryDiagnosis({
   canRepack: true,
 })
 if (staleOnly.nextAction !== "repack") throw new Error("stale+canRepack → repack")
-if (!/工程又动过|不同步/.test(staleOnly.verdict)) throw new Error("stale verdict")
+if (!/工程已变更|不同步|又动过/.test(staleOnly.verdict)) throw new Error("stale verdict")
 
 const none = buildDeliveryDiagnosis({ zipStale: false, blockingGates: [] })
 if (none !== null) throw new Error("expect null when clean")

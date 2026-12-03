@@ -3094,7 +3094,7 @@ async function runGenerateJob(opts = {}) {
     const ok = await confirm(
       '复审中不可重生成 · 同步 ZIP 到质检交付重打包；改工程需结束复审后生成',
       {
-        title: '复审进行中',
+        title: '复审中',
         type: 'warning',
         positiveText: '结束复审并继续生成',
         negativeText: '取消',
@@ -3138,7 +3138,7 @@ async function runGenerateJob(opts = {}) {
   } catch (e) {
     const detail = apiErrorMessage(e, '启动生成失败')
     if (typeof detail === 'string' && detail.includes('交付复审进行中')) {
-      message.error('复审进行中 · 结束复审后再生成')
+      message.error('复审中 · 结束复审后再生成')
     } else {
       toastApiError(e, '启动生成失败')
     }

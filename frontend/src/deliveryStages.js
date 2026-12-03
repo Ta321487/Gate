@@ -4,6 +4,7 @@
  */
 
 import { readinessIsDownloadable } from './deliveryReadiness.js'
+import { STATUS_FACE } from './statusFace.js'
 
 /** 主路径阶段（预览/日志见详情旁链） */
 export const DELIVERY_STAGE_DEFS = [
@@ -68,7 +69,7 @@ export function canEnterDetailTab(p, tabName) {
   }
   if (name === 'generate') {
     if (p?.match_confirmed) return { ok: true, reason: '' }
-    return { ok: false, reason: '待匹配确认' }
+    return { ok: false, reason: STATUS_FACE.needs_confirm.full }
   }
   if (name === 'artifacts' || name === 'runtime' || name === 'thesis' || name === 'ppt') {
     if (hasBakedWorkspace(p)) return { ok: true, reason: '' }
@@ -142,7 +143,7 @@ export function buildDeliveryStages(p, activeTab = '') {
   if (!matched) {
     states.match = 'current'
     states.generate = 'locked'
-    locks.generate = '待匹配确认'
+    locks.generate = STATUS_FACE.needs_confirm.full
     lockPostBake('待匹配并生成')
   } else if (generating) {
     states.match = 'done'

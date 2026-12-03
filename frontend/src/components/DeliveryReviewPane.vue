@@ -413,6 +413,7 @@ import { api, message, confirm, toastApiError } from '../api'
 import LongOpWait from './LongOpWait.vue'
 import { clearLongOp, markLongOp, peekLongOp } from '../utils/longOpSession'
 import { buildDeliveryDiagnosis, failAnalysisHref } from '../deliveryDiagnosis'
+import { reviewStatusLabel } from '../opsShared'
 
 const props = defineProps({
   projectId: { type: String, required: true },
@@ -765,12 +766,7 @@ function qaLevelPill(level) {
   return 'pill-neutral'
 }
 
-const statusLabel = computed(() => {
-  const s = review.value.status || 'idle'
-  if (s === 'active') return '复审进行中'
-  if (s === 'closed') return '复审已结束'
-  return '未进入复审'
-})
+const statusLabel = computed(() => reviewStatusLabel(review.value.status || 'idle'))
 
 const statusPill = computed(() => {
   const s = review.value.status || 'idle'
