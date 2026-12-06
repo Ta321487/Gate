@@ -247,7 +247,7 @@ def test_run_audit_llm_findings_filtered(tmp_path: Path):
     ), patch(
         "app.llm.agents_thesis_diagrams.record_call",
         new_callable=AsyncMock,
-    ):
+    ) as rec:
         report = asyncio.run(
             run_thesis_diagram_audit(db, rt, project_id="p1", workspace=ws)
         )
@@ -262,3 +262,9 @@ def test_run_audit_llm_findings_filtered(tmp_path: Path):
     assert not any("重叠" in f["msg"] for f in report["findings"])
     assert report.get("llm_dropped", 0) >= 1
     assert all(f.get("badge") == "LLM·待核" for f in report["verify"])
+    # 调用账本只记结果头，不塞半截 LLM 摘要
+    assert rec.await_count >= 1
+    detail = str(rec.await_args.kwargs.get("detail") or "")
+    assert "须改" in detail and "待核" in detail
+    assert "发现假宣称" not in detail
+    assert "发现假宣称" in (report.get("summary") or "")

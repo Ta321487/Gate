@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.models import Project
 from app.services.defense_ppt.check import run_check
 from app.services.defense_ppt.cover import require_cover_complete
@@ -156,8 +156,10 @@ async def cancel(project_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{project_id}/defense-ppt/events", summary="PPT 进度 SSE")
-async def stream_events(project_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-    await _project(db, project_id)
+async def stream_events(project_id: str, request: Request):
+    """校验完即关库：SSE 不得 Depends(get_db) 钉池（P8）。"""
+    async with SessionLocal() as db:
+        await _project(db, project_id)
 
     async def events():
         async for event in fill_event_hub.subscribe(project_id, channel="defense_ppt"):

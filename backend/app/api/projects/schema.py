@@ -19,6 +19,7 @@ from app.core.database import get_db
 from app.models import Job, Project, ProjectStatus
 from app.schemas import (
     ApiOk,
+    ApiSmokeIn,
     ClassLayoutUpdate,
     DeliveryMarkUpdate,
     DeliveryQaOut,
@@ -241,8 +242,15 @@ async def get_apis(project_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/{project_id}/apis/smoke", summary="学生端 API 全量冒烟")
-async def smoke_apis(project_id: str, db: AsyncSession = Depends(get_db)):
-    """探测已启动预览上的全部 inventory 路径 + 主流程业务链；不启停进程。"""
+async def smoke_apis(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+    body: ApiSmokeIn | None = None,
+):
+    """探测已启动预览上的全部 inventory 路径 + 主流程业务链；不启停进程。
+
+    可选 body 覆盖门户用户名/密码/身份；验证码仍由预览 captcha-plain 自动拉取。
+    """
     from app.services.student_api_smoke import FactorySmokeError, run_student_api_smoke
 
     p = await db.get(Project, project_id)
@@ -267,6 +275,7 @@ async def smoke_apis(project_id: str, db: AsyncSession = Depends(get_db)):
                 "frontend_status": fe_st,
             },
         )
+    creds = body or ApiSmokeIn()
     try:
         if p.db_name:
             from app.services.student_db import repair_student_demo_data
@@ -281,6 +290,9 @@ async def smoke_apis(project_id: str, db: AsyncSession = Depends(get_db)):
             frontend_url=fe_url,
             backend_status=be_st,
             frontend_status=fe_st,
+            username=creds.username,
+            password=creds.password,
+            login_as=creds.login_as,
         )
     except FactorySmokeError as e:
         detail = {"message": e.detail, "error_source": "factory", **(e.payload or {})}

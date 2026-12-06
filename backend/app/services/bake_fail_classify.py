@@ -69,7 +69,7 @@ LABELS: dict[str, str] = {
     "BAKE_USECASE": "用例图构建",
     "BAKE_PERSISTENCE": "持久化叠层残留",
     "BAKE_ADDON_SECURITY": "Security 叠层",
-    "BAKE_PACK_LEAN": "学生包瘦身",
+    "BAKE_PACK_LEAN": "交付包洁净",
     "BAKE_FILE_LOCK": "工作区文件被占用",
     "BAKE_LAYOUT": "布局一眼病 / 出包布局闸",
     "BAKE_FORM_CONTROLS": "可交互控件 / 出包控件闸",

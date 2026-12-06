@@ -43,10 +43,31 @@ def resolve_model(model: str, *, provider: str = "deepseek") -> str:
     return resolve_deepseek_model(m or DEEPSEEK_DEFAULT_MODEL)
 
 
+def usage_ledger_note(*parts: str, max_chars: int = 96) -> str:
+    """调用账本短注：只记结果头，禁止把 QA/对账报告正文塞进明细。
+
+    长摘要进报告 JSON / 交付页；最近调用表只看短行 + Token。
+    """
+    bits = [str(p).strip() for p in parts if str(p or "").strip()]
+    text = " · ".join(bits)
+    if not text:
+        return ""
+    if len(text) <= max_chars:
+        return text
+    cut = text[: max_chars - 1]
+    for sep in (" · ", "；", "。", "，"):
+        i = cut.rfind(sep)
+        if i >= max_chars // 3:
+            # 含分隔符收束（保留句号），避免「未发」半词
+            return cut[: i + len(sep)].rstrip() + "…"
+    return cut.rstrip() + "…"
+
+
 def format_usage_detail(res: ChatResult, note: str = "") -> str:
+    """拼调用账本明细：短注 + Token/厂商。``note`` 须已是短结果头，勿传长摘要。"""
     if res.error:
         return res.error
-    parts = [note or "ok"]
+    parts = [usage_ledger_note(note) or "ok"]
     parts.append(f"输入={res.prompt_tokens}")
     parts.append(f"输出={res.completion_tokens}")
     if res.reasoning_tokens:
@@ -417,12 +438,13 @@ async def record_call(
     from app.core.database import SessionLocal
 
     _ = db
+    # 账本行：短注即可；硬顶防偶发长串，不是给报告正文留位
     row = LlmCall(
         project_id=project_id,
         stage=stage,
         tokens=max(0, int(tokens)),
         ok=ok,
-        detail=(detail or "")[:2000],
+        detail=(detail or "")[:480],
     )
     async with SessionLocal() as session:
         session.add(row)

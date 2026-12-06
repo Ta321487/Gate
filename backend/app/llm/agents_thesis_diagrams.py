@@ -872,7 +872,8 @@ async def run_thesis_diagram_audit(
         stage="thesis_diagram_audit",
         tokens=res.tokens,
         ok=True,
-        detail=format_usage_detail(res, summary[:400]),
+        # 账本只记结果头；长摘要在 islands/thesis_diagram_audit.json
+        detail=format_usage_detail(res, head),
     )
     return report
 

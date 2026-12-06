@@ -353,7 +353,11 @@ def _projection_input_signature(project: Project, workspace: Path) -> str:
     return h.hexdigest()[:24]
 
 async def release_read_transaction(db: AsyncSession) -> None:
-    """结束当前只读事务，避免随后的磁盘扫描占着 SQLite 读锁。"""
+    """结束当前只读事务，避免随后的磁盘扫描占着读锁（SQLite）或长时间 idle in transaction（MySQL）。
+
+    注意：commit 只结束事务，**不**把连接还回池；长活（SSE / HTTP 探活）须短会话
+    或 expunge 后关掉 Session，见 runtime.get_runtime / fill-events（P8）。
+    """
     await db.commit()
 
 

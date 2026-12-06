@@ -36,6 +36,103 @@
 **本批提交主题**（2026-11-16 拆推）：文案口径 → 资产台册 → 词表+Stripe+主题色 → 论文图材料 → 等待态 I2 → 手调/对账 UX → 本交接。轨迹以 `git log` 为准。  
 **勿提交**：根目录学生 `.docx`、`er-*.drawio` 草稿、`backend/` 下短随机名临时文件。
 
+### 本会话（2026-12-05）· 裁剪收口单一入口（拷完再瘦）✅
+
+- **站队**：**修工厂**（老板：一料一包你不用跟裁剪；「heal 后必 scrub」收口）。
+- **工厂**：`close_student_pack_before_gates` = prune + `reseal`（layout heal → import heal → `scrub_pack_surfaces`）；`engine_bake` / `jobs` / `delivery_review` / `student_copy` 改走此入口，禁止宿主自拼 layout+scrub。
+- **测**：`test_host_call_sites_use_close_not_raw_layout_scrub` · `test_close_reseals_after_prune` · 账户脸 reseal · `PackPruneFactorySelfGateTests` · `test_student_facing_copy` **绿**。
+- **顺带**：基线 `MyFavorites` / `PortalHome.setup` 注释含「开题」触发注记自检 → 改成业务口吻。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-06）· 封面少/重复/不对种子 → 检索+bake_salt ✅
+
+- **站队**：**修工厂**（老板：穷举 Unsplash id 不是路；同题多次 bake 须不同脸）。
+- **修**：封面主路径 = 标题检索句 + `bake_salt`（库名）换页；id 池缩回薄兜底；登录图/轮播缓存键也带 salt。
+- **测**：`test_demo_covers`（含检索句分化 + salt 换页）绿。
+- **操作**：配置 Unsplash Key 后重出包；无 Key 仍走薄兜底/氛围图。
+
+### 本会话（2026-12-06）· 多店商家留言买家导语挡包 ✅
+
+- **站队**：**修工厂**（失败步骤重试过不了：根因在 schema 缺商家留言键 + LLM 错要「买家留言处理」）。
+- **根因**：`merchant_ops` 挂 `guestbook`，labels 只有买家键；LLM warn 还要求「买家留言处理」（错产品：商家是向平台反馈）。
+- **修**：拆 `guestbookStaff*` / `guestbookAdmin*`；QA 读盘+scrub 内存补键；「买家留言处理」一律噪声；过滤后空 findings 改写 summary。
+- **测**：`test_marketplace_guestbook_*`（含原句 warn + 缺键仍滤买家留言处理）**绿**。
+- **操作**：**重启工厂后端**后再跑门禁/验收；旧 Python 进程仍会吃旧逻辑。
+
+### 本会话（2026-12-05）· 挡包门禁「查看全文」仍截断 ✅
+
+- **站队**：**修工厂**（运营台复审弹层 · 产品化）。
+- **根因**：`desc` 曾 `sample[:8]+…`，弹层只渲 `desc` → 点全文仍截断；纠偏时一度把全路径塞进 `desc`（作坊清单腔，违背产品化）。
+- **修**：`desc` **只报件数**；完整路径只在 `detail`；`blocking_gates` 透传 `detail`；弹层按桶列路径。
+- **测**：`test_blocking_gates_passes_detail_for_full_text_modal` · `test_lean_gate_summary_counts_full_lists_in_detail` **绿**。
+- **注意**：已缓存的 delivery_review 需再跑一轮验收才会带上完整 detail。
+
+### 本会话（2026-12-05）· 生成中绿条文案拧 ✅
+
+- **站队**：**修工厂**（运营台就绪条）。
+- **根因**：`generating` 仍带上轮门禁 blocker，且 primary=`generate` 同阶段提示写成「请在下方一键生成」。
+- **工厂**：生成中只留等待句 + `progress`；同阶段提示「查看进度与日志」；`p3lean` 门面改「交付包洁净检查」。
+- **测**：`test_delivery_readiness_contract` 绿。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-05）· 多维商城门户点分类不进查询 ✅
+
+- **站队**：**修工厂**（方木探针；市面：点侧栏分类 → 列表带该分类筛）。
+- **根因**：开 `multi_category` 后浏览 `load()` 只发 `categoryIds`，门户 `?categoryId=` 只写入单值 ref → 请求空筛。首页侧栏扁列表看不出多维属正常。
+- **续**：① 清空筛条后回落 `categoryId` →「清空再搜」仍旧筛；② 多选对每个 id `AND EXISTS` → 同维多勾必空。改为只认 `categoryIds`、清时抹 URL；BE 同维 OR / 跨维 AND（三套 Store）。
+- **续·演示种子**：健身皮 SKU 14 条（标题带增肌/减脂/塑形/康复+器材词）；多店订单/评价/留言加厚；轴种子 `product` 表兼扫 `seller_note`。
+- **续·封面串皮底线**：`item-NN.jpg` 固定路径幂等会沿用他皮图；`demo/.gf-cover-skin` 戳变则强制重刷封面槽（农产→健身必换）。
+- **工厂**：`ArchiveBrowse.setup.js`；`appendMultiCategoryFilter`；`shop_retail_niches` fitness；`multi_category_axis_seed_sql`；`demo_covers.materialize_demo_uploads`。
+- **测**：`test_multi_category_product_tags` · fitness catalog/workbench · `test_demo_covers`（含换皮重刷）绿。
+- **本包**：分类查询 FE/Java 已同步；**新种子+新封面须重出包** 才进当面方木库。
+- **坑**：勿整文件回拷基线 setup 盖已 prune 包；测钉 prune 后宿主无 `MaterialChecklistFields`。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-05）· P8 连刷接口堵死其它页 ✅
+
+- **站队**：**修工厂**（运营台控制台：`/runtime` 连刷 + 成片 `slow_sql ~620ms`，MySQL 池被钉）。
+- **根因**：`Depends(get_db)` 挂在 SSE / `/runtime` 探活全程 → 连接不还池；监视轮询还带 HTTP probe；lite 轮询拉全表 `/jobs`。
+- **工厂**：SSE 短会话后流；`/runtime?probe=` + 监视 `probe=false`；`listJobsPoll(projectId)`；验圈 `verify_round` `to_thread`；账本 P8。
+- **测**：`test_factory_perf_ledger` 11 绿。
+- **你这边**：热重载/重启后端 + 硬刷运营台后再启停预览，看控制台是否还成片 slow_sql。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-05）· api_style + 工作台 import 顺序 ✅
+
+- **站队**：**修工厂**（农产 POST not supported 探针）。
+- **无新逻辑**：只调已有调用顺序——`ensure_workbench_keep` 先于 `heal_missing_frontend_imports`；`api_style` heal 落在原 `api_style.py`，非旁路。
+- **根因**：足迹/收藏 FE↔BE 拧；workbench 回补在 import heal 后 → utils 断引用误红。
+- **测**：`test_archive_item_detail_pruned_by_face` · `test_api_style` 绿。
+- **本包**：BrowseHistory 已 body 化；重启农产 Java 后验足迹 POST。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-05）· 账户脸/无座详情收工厂 + 农产包再缓解 ✅
+
+- **站队**：**修工厂** + **缓解本包**。
+- **根因**：`layout_heal` 回拷完整 `accountFace.css` 后，jobs/delivery_review 只跑注记卫生、**不再剪表面**；订单无 `seat_select` 时详情仍留 `seatOn`/`.aid-perf`。
+- **工厂**：新 `account_face_prune.py`（CSS+`portalShellNav` 表只留本脸）；`archive_detail_prune` 无座剃选座死分支；`scrub_pack_surfaces` 收口详情/账户脸/注记/依赖/主题；bake/jobs/delivery_review 在 layout heal **之后**必再跑；`p3lean` 增 `account_face` 维。
+- **续修**：① `_fe_norm_import_path` 不再把 `echarts/core` 误报成 `fe:components/echarts`；② `accountFaceFromDelivered` **连异域键剃**（无 showcard/reader 映射）；③ 农产盘已 scrub pom/tinycolor + 脸键。
+- **测**：详情脸（含无座）· 账户脸经 layout_heal · echarts npm 子路径 绿。
+- **本包**：表面三维空；断引用/死依赖已清。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-05）· 用户端观感跟市面（收藏 / 地址）✅
+
+- **站队**：**修工厂**（基线 `MyFavorites` / `Addresses` / `Cart` 结算地址）。
+- **收藏**：商城不摆刷新·导出·复制；有 `favShareHint`/`listingCompareHint` 才露清单工具；卡片价、可进详情、时间缩到月日、取消弱化。
+- **地址**：结算卡片单选 + 新增弹层；地址簿页卡片管理（去刷新表格腔）。
+- **测**：layout contract/inventory · form-controls · sequence 导出字面 · shop favorites shopLabel。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-05）· 农产包只缓解 + 出包加严 ✅
+
+- **站队**：老板令 **只缓解本包**；工厂洞只记账（当班应收共享，未改工厂行为）。
+- **本包已擦**：`themes/*` 只留 `shop.css`；详情脸剪 order + 购票须知 Tab/兜底改购买向；AI 可见「DeepSeek/Key」改口语；异域注释（router/AppPolicy 等）。
+- **坑（已修）**：手擦把常驻工作台 `TicketDashboard` 当「无 cap」删掉 → Vite 断引用；又用**未裁**基线 Controller 回补 → 缺 `TicketStore` 起不来 → `No static resource api/admin/dashboard`。正确：工作台常驻 + 回补后按盘上已有 Store **剥离**。
+- **工厂**：`ensure_workbench_keep_from_baseline` + `_strip_absent_store_refs`；测 `test_prune_restores_missing_workbench_keep`。
+- **为何工厂「做了」盘上仍脏**：① 长活工作区被定点回拷基线后**没再跑** `prune`/`scrub_pack_themes`/`p3lean`；② `themes.css` 已瘦但 67 肤文件曾残留；③ 多脸 CSS/死分支仍债。
+- **未提交**：要提交再说。
+
 ### 本会话（2026-12-01）· 票务详情可维护（简介/须知）✅
 
 - **站队**：**修工厂**（答辩追问：红框 Tab 不可改 → 收可维护）。
