@@ -30,6 +30,20 @@ def _stamp_reserve_role_leads(
     return schema
 
 
+def _with_shop_buy_notice(fields: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """商品「购买须知」字段：详情 Tab 真源，插在 sellerNote 后；≠ 公告。"""
+    out = [dict(f) if isinstance(f, dict) else f for f in fields]
+    if any(isinstance(f, dict) and f.get("key") == "buyNotice" for f in out):
+        return out
+    field = {"key": "buyNotice", "label": "购买须知", "type": "textarea"}
+    for i, f in enumerate(out):
+        if isinstance(f, dict) and f.get("key") == "sellerNote":
+            out.insert(i + 1, field)
+            return out
+    out.append(field)
+    return out
+
+
 def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
     """校园二手 / 行业货皮 / 社会零售：成色仅 campus；货名跟 scene seed。"""
     from app.bake.scene_scan import scan_shop_marketplace, shop_product_kind
@@ -57,7 +71,7 @@ def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
         ]
     else:
         brow_map = {
-            "farm": ("助农商城", "验证码登录；浏览水果蔬菜粮油，加入购物车并提交订单。"),
+            "farm": ("助农商城", "验证码登录；浏览水果蔬菜粮食种子工具，加入购物车并提交订单。"),
             "print": ("文印下单", "验证码登录；选打印装订服务下单。"),
             "flowers": ("花店商城", "验证码登录；浏览鲜花特产并下单配送。"),
             "errand": ("跑腿代买", "验证码登录；下单代买代取，由跑腿员接单送达。"),
@@ -77,7 +91,7 @@ def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
                 "验证码登录；浏览商品、加入购物车并提交订单。",
             )
             notice_body = {
-                "farm": "水果蔬菜粮油分类上架，下单后由管理员确认发货或自提。",
+                "farm": "水果蔬菜粮食种子工具分类上架，下单后由管理员确认发货或自提。",
                 "print": "下单后到店取件或约定配送。",
                 "flowers": "下单后由店员确认配送。",
                 "errand": "代买代取由跑腿员接单送达；请填写送达地点与联系方式。",
@@ -154,6 +168,7 @@ def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
                 {"key": "category", "label": "分类", "type": "select"},
                 {"key": "stock", "label": "库存", "type": "number"},
             ]
+    fields = _with_shop_buy_notice(fields)
     sub_lab = "商家" if marketplace else ("店员" if pk == "farm" else "订单管理员")
     admin_lab = (
         "平台管理员（总管）"
@@ -175,6 +190,7 @@ def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
                 "买家选购下单，商家入驻开店，平台统一监管；"
                 "平台管理员为系统预制账号，不开放自助注册。"
             )
+            # 公告列表用活动名；详情「购买须知」走商品 buyNotice，不跟公告同标题
             notice_title = "农产活动"
             notice_body = "多店助农入驻；下单后可在订单页查看进度。"
         elif pack is not None:
@@ -216,6 +232,10 @@ def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
         # 域默认：商品上下架（软删可恢复）；开题未写也做，勿当扫词才挂
         soft_delete=True,
     )
+    # 详情 Tab 兜底文案（商品未填 buyNotice 时）；公告 seeds 只管活动列表
+    _labs = schema.setdefault("labels", {})
+    _labs.setdefault("archiveBuyNotice", notice_body)
+    _labs.setdefault("shopBuyNoticeTab", "购买须知")
     if marketplace:
         schema["shopMarketplace"] = True
         hint = (
@@ -278,6 +298,11 @@ def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
         labels["noticePageTitle"] = "活动公告" if pk != "farm" else "农产活动"
         labels["guestbookPageTitle"] = "留言反馈"
         labels["guestbookPageLead"] = "有问题可向平台留言，我们会尽快回复。"
+        # 商家端 guestbook ≠ 买家导语（对标 orderReview Staff/Admin 拆键）
+        labels["guestbookStaffPageTitle"] = "留言反馈"
+        labels["guestbookStaffPageLead"] = "向平台反馈店铺问题，管理员会尽快回复。"
+        labels["guestbookAdminPageTitle"] = "留言管理"
+        labels["guestbookAdminPageLead"] = "查看并回复买家与商家留言。"
         labels["guestbookGuestCta"] = "登录后发表留言"
         labels["noticeGuestCta"] = "登录后查看更多活动"
         labels["messagesPageLead"] = "新订单、售后与系统通知。"

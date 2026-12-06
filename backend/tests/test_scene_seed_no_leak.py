@@ -132,7 +132,7 @@ class ShopSceneSeedNoLeakTests(unittest.TestCase):
         blob = _category_blob(sql)
         self.assertIn("教材", blob)
         self.assertFalse(
-            all(x in blob for x in ("水果", "蔬菜", "粮油"))
+            all(x in blob for x in ("水果", "蔬菜", "粮食", "种子", "工具"))
             and "教材" not in blob
         )
 
@@ -144,7 +144,7 @@ class ShopSceneSeedNoLeakTests(unittest.TestCase):
             "社区二手数码配件零售",
         )
         blob = _category_blob(sql)
-        self.assertFalse(all(x in blob for x in ("水果", "蔬菜", "粮油")))
+        self.assertFalse(all(x in blob for x in ("水果", "蔬菜", "粮食", "种子", "工具")))
 
 
 class FoodSceneSeedNoLeakTests(unittest.TestCase):

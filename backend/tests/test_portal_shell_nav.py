@@ -398,6 +398,18 @@ class PortalShellNavTests(unittest.TestCase):
         # 身份卡与顶栏同用昵称，禁止 realName 顶成两套
         self.assertIn("chromeDisplayName", profile)
         self.assertNotIn("extras?.realName", profile)
+        profile_setup = (_FRONT / "views" / "Profile.setup.js").read_text(encoding="utf-8")
+        self.assertIn("syncProfileDisplay", profile_setup)
+        self.assertRegex(
+            profile_setup,
+            r"syncProfileDisplay\(\{\s*nickname:\s*form\.nickname",
+            "资料 load 须写回本地昵称，避免「我的账户」与资料页两套名",
+        )
+        account_center = (_FRONT / "views" / "user" / "AccountCenter.vue").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("pullProfileDisplay", account_center)
+        self.assertIn("/api/profile", account_center)
         self.assertIn('name="profile"', profile)
         self.assertIn('name="security"', profile)
         self.assertIn('name="devices"', profile)

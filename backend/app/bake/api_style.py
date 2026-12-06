@@ -5,6 +5,7 @@ bake 时把抽中的风格写进 Controller / apiCalls（学生 ZIP 只有一套
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -75,20 +76,47 @@ def api_style_notes(style: dict[str, str] | None) -> list[str]:
     return notes
 
 
+def _java_pkg_of(java_root: Path, workspace: Path) -> str:
+    """…/java/com/campus/shop → com.campus.shop"""
+    java_base = Path(workspace) / "backend" / "src" / "main" / "java"
+    try:
+        return ".".join(java_root.relative_to(java_base).as_posix().split("/"))
+    except ValueError:
+        return "com.thesis"
+
+
+def _write_controller(path: Path, raw: str, pkg: str) -> None:
+    text = raw if pkg == "com.thesis" else raw.replace("com.thesis", pkg)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
 def apply_api_style_to_workspace(workspace: Path, style: dict[str, Any] | None) -> None:
-    """按风格覆盖可变接口源码；须在 java 包名 remap 之前调用（包名仍为 com.thesis）。"""
+    """按风格覆盖可变接口源码。
+
+    bake 早期包名仍为 com.thesis；出包后也可能是 com.campus.*——按盘上包根写。
+    """
+    from app.bake.java_package import find_java_package_root
+
     s = normalize_api_style(style)
-    be = workspace / "backend" / "src" / "main" / "java" / "com" / "thesis"
+    workspace = Path(workspace)
+    java_root = find_java_package_root(workspace)
+    pkg = _java_pkg_of(java_root, workspace)
     fe = workspace / "frontend" / "src" / "utils"
-    ctrl = be / "controller"
-    cap = be / "capability"
+    ctrl = java_root / "controller"
+    cap = java_root / "capability"
 
     if ctrl.is_dir():
-        (ctrl / "FavoriteController.java").write_text(
-            _favorite_controller(s["item_ref"]), encoding="utf-8"
+        # bake 时目录刚拷出，始终写收藏/足迹控制器；heal 路径另见 heal_api_style_alignment
+        _write_controller(
+            ctrl / "FavoriteController.java",
+            _favorite_controller(s["item_ref"]),
+            pkg,
         )
-        (ctrl / "BrowseHistoryController.java").write_text(
-            _browse_history_controller(s["item_ref"]), encoding="utf-8"
+        _write_controller(
+            ctrl / "BrowseHistoryController.java",
+            _browse_history_controller(s["item_ref"]),
+            pkg,
         )
         order_path = ctrl / "OrderController.java"
         if order_path.is_file():
@@ -97,12 +125,165 @@ def apply_api_style_to_workspace(workspace: Path, style: dict[str, Any] | None) 
                 encoding="utf-8",
             )
 
-    dead = cap / "ApiStyle.java"
-    if dead.is_file():
-        dead.unlink()
+    for dead_root in (cap, workspace / "backend/src/main/java/com/thesis/capability"):
+        dead = Path(dead_root) / "ApiStyle.java"
+        if dead.is_file():
+            dead.unlink()
 
     if fe.is_dir():
         (fe / "apiCalls.js").write_text(_api_calls_js(s), encoding="utf-8")
+
+
+def _item_ref_of_favorite(text: str) -> str | None:
+    if '@PostMapping("/toggle")' in text:
+        return "body"
+    if "/{itemId}/toggle" in text:
+        return "path"
+    return None
+
+
+def _item_ref_of_browse_history(text: str) -> str | None:
+    if re.search(r'@PostMapping\s*\(\s*"/\{itemId\}"', text):
+        return "path"
+    if "touch" in text and "@PostMapping" in text and "@RequestBody" in text:
+        return "body"
+    return None
+
+
+def _cart_mutate_of_order(text: str) -> str | None:
+    if "/api/cart/{itemId}" in text:
+        return "path"
+    if '@PostMapping("/api/cart")' in text and "/api/cart/remove" in text:
+        return "body"
+    return None
+
+
+def infer_api_style_from_workspace(workspace: Path) -> dict[str, str] | None:
+    """从盘上 Controller 推断本包实际传参风格；不足以判定则 None。"""
+    from app.bake.java_package import find_java_package_root
+
+    workspace = Path(workspace)
+    ctrl = find_java_package_root(workspace) / "controller"
+    if not ctrl.is_dir():
+        return None
+    item_ref: str | None = None
+    fav = ctrl / "FavoriteController.java"
+    if fav.is_file():
+        item_ref = _item_ref_of_favorite(fav.read_text(encoding="utf-8"))
+    if item_ref is None:
+        hist = ctrl / "BrowseHistoryController.java"
+        if hist.is_file():
+            item_ref = _item_ref_of_browse_history(hist.read_text(encoding="utf-8"))
+    cart: str | None = None
+    order = ctrl / "OrderController.java"
+    if order.is_file():
+        cart = _cart_mutate_of_order(order.read_text(encoding="utf-8"))
+    if item_ref is None and cart is None:
+        return None
+    return normalize_api_style(
+        {
+            "item_ref": item_ref or _DEFAULT["item_ref"],
+            "cart_mutate": cart or _DEFAULT["cart_mutate"],
+        }
+    )
+
+
+def scan_api_style_fe_be_mismatch(workspace: Path) -> list[str]:
+    """apiCalls 与 Controller / 双 Controller 互拧 → 运行期 POST method not supported。"""
+    workspace = Path(workspace)
+    calls = workspace / "frontend" / "src" / "utils" / "apiCalls.js"
+    if not calls.is_file():
+        return []
+    from app.bake.java_package import find_java_package_root
+
+    ctrl = find_java_package_root(workspace) / "controller"
+    if not ctrl.is_dir():
+        return []
+    js = calls.read_text(encoding="utf-8")
+    hits: list[str] = []
+    fav_ref = hist_ref = None
+    fav = ctrl / "FavoriteController.java"
+    if fav.is_file():
+        fav_ref = _item_ref_of_favorite(fav.read_text(encoding="utf-8"))
+        fe_body = "/api/favorites/toggle" in js and "${id}/toggle" not in js
+        fe_path = "${id}/toggle" in js
+        if fe_body and fav_ref == "path":
+            hits.append("favorites:fe_body/be_path")
+        if fe_path and fav_ref == "body":
+            hits.append("favorites:fe_path/be_body")
+    hist = ctrl / "BrowseHistoryController.java"
+    if hist.is_file():
+        hist_ref = _item_ref_of_browse_history(hist.read_text(encoding="utf-8"))
+        fe_body = bool(
+            re.search(r"""post\(\s*['"]/api/browse-history['"]""", js)
+        )
+        fe_path = "browse-history/${id}" in js
+        if fe_body and hist_ref == "path":
+            hits.append("browse_history:fe_body/be_path")
+        if fe_path and hist_ref == "body":
+            hits.append("browse_history:fe_path/be_body")
+    if fav_ref and hist_ref and fav_ref != hist_ref:
+        hits.append(f"item_ref:be_fav_{fav_ref}/be_hist_{hist_ref}")
+    order = ctrl / "OrderController.java"
+    if order.is_file():
+        cart_ref = _cart_mutate_of_order(order.read_text(encoding="utf-8"))
+        fe_path = "cart/${id}" in js
+        fe_body = bool(re.search(r"""post\(\s*['"]/api/cart['"]""", js))
+        if fe_path and cart_ref == "body":
+            hits.append("cart:fe_path/be_body")
+        if fe_body and cart_ref == "path":
+            hits.append("cart:fe_body/be_path")
+    return hits
+
+
+def heal_api_style_alignment(workspace: Path, spec: dict[str, Any] | None = None) -> list[str]:
+    """盘上收藏/足迹/购物车 FE↔BE 拧了则统一回写（只碰已有文件，不硬塞未挂岛）。"""
+    workspace = Path(workspace)
+    mismatches = scan_api_style_fe_be_mismatch(workspace)
+    if not mismatches:
+        return []
+    from app.bake.java_package import find_java_package_root
+
+    style: dict[str, str]
+    if isinstance(spec, dict) and isinstance(spec.get("api_style"), dict):
+        style = normalize_api_style(spec.get("api_style"))
+    else:
+        style = infer_api_style_from_workspace(workspace) or dict(_DEFAULT)
+
+    pkg_root = find_java_package_root(workspace)
+    ctrl = pkg_root / "controller"
+    fav = ctrl / "FavoriteController.java"
+    if fav.is_file():
+        fr = _item_ref_of_favorite(fav.read_text(encoding="utf-8"))
+        if fr:
+            style["item_ref"] = fr
+    order = ctrl / "OrderController.java"
+    if order.is_file():
+        cr = _cart_mutate_of_order(order.read_text(encoding="utf-8"))
+        if cr:
+            style["cart_mutate"] = cr
+
+    s = normalize_api_style(style)
+    pkg = _java_pkg_of(pkg_root, workspace)
+    touched: list[str] = []
+    if fav.is_file():
+        _write_controller(fav, _favorite_controller(s["item_ref"]), pkg)
+        touched.append("java:FavoriteController")
+    hist = ctrl / "BrowseHistoryController.java"
+    if hist.is_file():
+        _write_controller(hist, _browse_history_controller(s["item_ref"]), pkg)
+        touched.append("java:BrowseHistoryController")
+    if order.is_file():
+        order.write_text(
+            _patch_order_cart(order.read_text(encoding="utf-8"), s["cart_mutate"]),
+            encoding="utf-8",
+        )
+        touched.append("java:OrderController.cart")
+    fe = workspace / "frontend" / "src" / "utils"
+    if fe.is_dir():
+        (fe / "apiCalls.js").write_text(_api_calls_js(s), encoding="utf-8")
+        touched.append("fe:apiCalls.js")
+    return touched
 
 
 def _favorite_controller(item_ref: str) -> str:

@@ -18,6 +18,7 @@ from app.bake.features.multi_category import (
     DEFAULT_CATEGORY_DIMENSIONS,
     MULTI_CATEGORY_CAP,
     merge_multi_category_capabilities,
+    multi_category_axis_seed_sql,
     parse_category_axes,
     resolve_category_dimensions,
     scan_multi_category,
@@ -217,6 +218,9 @@ class MultiCategoryProductTagsTests(unittest.TestCase):
         self.assertIn("bindItemCategories", store)
         self.assertIn("syncItemCategories", store)
         self.assertIn("multiCategoryActive", store)
+        # 市面：同维 OR / 跨维 AND，禁止对每个 id 一律 AND EXISTS
+        self.assertIn("appendMultiCategoryFilter", store)
+        self.assertIn("category_id IN (", store)
 
         binder = (
             BASELINE / "backend/src/main/java/com/thesis/config/DomainRuntimeBinder.java"
@@ -229,6 +233,24 @@ class MultiCategoryProductTagsTests(unittest.TestCase):
         self.assertIn("multiCategory", browse)
         self.assertIn("categoryIds", browse)
         self.assertIn("tagNames", browse)
+
+        # 门户 ?categoryId= 在多维包须写进 categoryIds 再查，禁止只剥 categoryId 导致空筛
+        browse_js = (
+            BASELINE / "frontend/src/views/user/ArchiveBrowse.setup.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("applyCategoryFromRoute", browse_js)
+        self.assertIn("archiveCategoryQueryParams", browse_js)
+        self.assertIn("categoryIds.value = [id]", browse_js)
+        # 清空筛条后不得回落门户 categoryId
+        self.assertNotIn(
+            "if (!ids.length && categoryId.value",
+            browse_js,
+        )
+        self.assertIn("dropRouteCat", browse_js)
+        home_js = (
+            BASELINE / "frontend/src/views/user/PortalHome.setup.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("categoryId: String(cat.id)", home_js)
 
         admin = vue_src((BASELINE / "frontend/src/views/admin/ArchiveAdmin.vue"))
         self.assertIn("multiCategory", admin)
@@ -250,6 +272,21 @@ class MultiCategoryProductTagsTests(unittest.TestCase):
                 break
         self.assertIn("form.dimension", dim_select)
         self.assertNotIn("allow-create", dim_select)
+
+    def test_axis_seed_links_title_keyword(self) -> None:
+        """开题轴取值按标题挂关联，点「哑铃」侧栏不致空列表。"""
+        sql = multi_category_axis_seed_sql(
+            [
+                ("训练目标", ["增肌", "减脂"]),
+                ("器材类型", ["哑铃", "杠铃"]),
+            ],
+            "product",
+            "product_category",
+        )
+        self.assertIn("title LIKE '%哑铃%'", sql)
+        self.assertIn("title LIKE '%杠铃%'", sql)
+        self.assertIn("seller_note", sql)
+        self.assertIn("product_category", sql)
 
     def test_category_dimensions_follow_opening(self) -> None:
         """选题轴变了，schema 维度备选跟着变，不是写死五词。"""

@@ -233,12 +233,52 @@ def _shop_mp_retail_seed_for(catalog_kind: str) -> str:
                 (6, 6, o6[0], o6[1], "confirmed", "请核对规格。"),
             ]
         )
+    # SKU 加厚皮再补两态，订单列表与评价演示更饱
+    if len(skus) >= 10:
+        o7 = skus[6]
+        o8 = skus[9] if len(skus) > 9 else skus[-1]
+        demo_specs.extend(
+            [
+                (
+                    7,
+                    7,
+                    o7[0],
+                    o7[1],
+                    "shipped",
+                    f"{o7[0][:8]}运输中。",
+                ),
+                (
+                    8,
+                    next(i for i, s in enumerate(skus, 1) if s is o8),
+                    o8[0],
+                    o8[1],
+                    "completed",
+                    "包装完好已签收。",
+                ),
+            ]
+        )
     orders_sql = _shop_workbench_orders_sql(demo_specs)
     promo_title = pack.mp_promo_title.replace("'", "''")
     promo_body = pack.mp_promo_body.replace("'", "''")
     notice_t = pack.mp_notice_title.replace("'", "''")
     notice_b = pack.mp_notice_body.replace("'", "''")
     gb_q = (o1[0][:6] if o1[0] else "商品").replace("'", "''")
+    review_extra = ""
+    if len(skus) >= 10:
+        review_extra = """
+INSERT IGNORE INTO order_review (id, order_id, username, rating, body, created_at) VALUES
+(2, 8, 'user', 4, '护具贴合，发货快。', NOW());
+"""
+    gb_extra = ""
+    if pack.id == "fitness":
+        gb_extra = f"""
+INSERT INTO sys_guestbook (username, nickname, body, channel)
+SELECT 'user', '买家甲', '哑铃和杠铃能否同单发货？', 'user'
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_guestbook WHERE username='user' AND body LIKE '哑铃和杠铃%');
+INSERT INTO sys_guestbook (username, nickname, body, channel)
+SELECT 'merchant_b', '{shop_b.name}', '塑形家居店本周瑜伽垫补货已完成。', 'merchant'
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_guestbook WHERE username='merchant_b' AND body LIKE '塑形家居店本周%');
+"""
     return f"""\
 INSERT INTO sys_user (username, password, role, nickname, phone, profile_json, super_admin, profile_editable, enabled) VALUES
 ('admin', 'admin123', 'admin', '平台管理员', '13800000000', '{{}}', 1, 0, 1),
@@ -275,13 +315,14 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='{promo_title}'
 {orders_sql}
 INSERT IGNORE INTO order_review (id, order_id, username, rating, body, created_at) VALUES
 (1, 2, 'user', 5, '质量不错，物流及时。', NOW());
-
+{review_extra}
 INSERT INTO sys_guestbook (username, nickname, body, channel)
 SELECT 'user', '买家甲', '请问{gb_q}能否货到付款？', 'user'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_guestbook WHERE username='user' AND body LIKE '请问{gb_q}%');
 INSERT INTO sys_guestbook (username, nickname, body, channel)
 SELECT 'subadmin', '{shop_a.name}', '申请上架{promo_title}活动，请平台审核。', 'merchant'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_guestbook WHERE username='subadmin' AND body LIKE '申请上架{promo_title}%');
+{gb_extra}
 """
 
 
@@ -295,8 +336,9 @@ INSERT INTO sys_user (username, password, role, nickname, phone, profile_json, s
  0, 1, 1)
 ON DUPLICATE KEY UPDATE nickname=VALUES(nickname), phone=VALUES(phone), profile_json=VALUES(profile_json);
 
-INSERT IGNORE INTO category (id, name) VALUES (1, '水果'), (2, '蔬菜'), (3, '粮油');
--- 封面空着：由 ensure_demo_cover_urls_sql 补 /uploads/demo/cover-NN.jpg（禁 twemoji）
+INSERT IGNORE INTO category (id, name) VALUES
+(1, '水果'), (2, '蔬菜'), (3, '粮食'), (4, '种子'), (5, '工具');
+-- 封面空着：由 ensure_demo_cover_urls_sql 补 /uploads/demo/item-NN.jpg（禁 twemoji）
 INSERT IGNORE INTO product (id, title, author, isbn, category_id, stock, status, seller_note, region, harvest_on, owner_username) VALUES
 (1, '红富士苹果', '39.90', '5 斤装', 1, 50, 'available', '脆甜多汁，适合鲜食与礼盒。', '山东烟台', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '%Y-%m-%d'), 'subadmin'),
 (2, '应季草莓', '28.00', '盒装 500g', 1, 35, 'available', '当季鲜摘，建议冷藏保存。', '辽宁丹东', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '%Y-%m-%d'), 'subadmin'),
@@ -307,7 +349,14 @@ INSERT IGNORE INTO product (id, title, author, isbn, category_id, stock, status,
 (7, '阳光玫瑰葡萄', '48.00', '盒装 1kg', 1, 28, 'available', '脆甜无籽，冷藏保存。', '云南建水', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '%Y-%m-%d'), 'subadmin'),
 (8, '有机土豆', '12.80', '2.5kg', 2, 70, 'available', '沙面适中，适合炖煮。', '内蒙古乌兰察布', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 4 DAY), '%Y-%m-%d'), 'subadmin'),
 (9, '胡萝卜', '9.90', '1kg', 2, 55, 'available', '根粗色匀，煲汤凉拌均可。', '山东潍坊', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '%Y-%m-%d'), 'subadmin'),
-(10, '东北黄豆', '22.00', '2kg', 3, 48, 'available', '颗粒饱满，打豆浆或炖菜。', '黑龙江绥化', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '%Y-%m-%d'), 'subadmin');
+(10, '东北黄豆', '22.00', '2kg', 3, 48, 'available', '颗粒饱满，打豆浆或炖菜。', '黑龙江绥化', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '%Y-%m-%d'), 'subadmin'),
+(11, '玉米杂交种', '36.00', '1kg 袋装', 4, 80, 'available', '中晚熟粮作；肥沃保墒地块出苗稳，详情看播量说明。', '辽宁铁岭', '', 'subadmin'),
+(12, '大豆种子', '28.50', '1kg 袋装', 4, 65, 'available', '春播夏播均可；偏黏保肥土壤更易鼓粒。', '吉林长春', '', 'subadmin'),
+(13, '黄瓜种子', '12.00', '20g 罐装', 4, 90, 'available', '棚室或露地；配合地膜与浇水工具更省心。', '山东寿光', '', 'subadmin'),
+(14, '小锄头', '25.00', '木柄 1 把', 5, 40, 'available', '开沟松土、苗间除草；家庭小块地常用。', '河北保定', '', 'subadmin'),
+(15, '农用地膜卷', '18.00', '宽 1m×长 50m', 5, 55, 'available', '保墒提温，播种前后铺盖；注意压实边缘。', '山东临沂', '', 'subadmin'),
+(16, '浇水壶', '15.00', '8L', 5, 70, 'available', '苗期补水、穴播后定根水；轻便好拿。', '浙江义乌', '', 'subadmin'),
+(17, '修枝剪', '22.00', '一把', 5, 45, 'available', '蔬果整枝疏叶；刀口锋利，用后擦干。', '广东阳江', '', 'subadmin');
 
 INSERT IGNORE INTO user_address (id, username, contact_name, phone, address_line, tag, is_default) VALUES
 (1, 'user', '王先生', '13800000002', '示例小区 3 栋 1201', '家', 1),
@@ -315,8 +364,8 @@ INSERT IGNORE INTO user_address (id, username, contact_name, phone, address_line
 (3, 'user', '王先生', '13800000002', '门店自提', '自提', 0);
 
 INSERT INTO sys_notice (title, content, publisher_username, publisher_name)
-SELECT '农产选购', '水果、蔬菜、粮油分类上架；支持配送到家与到店自提。', 'admin', '农产主管'
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='农产选购' OR title='商城开业');
+SELECT '农产选购须知', '水果、蔬菜、粮食、种子、工具分类上架；支持配送到家与到店自提。', 'admin', '农产主管'
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='农产选购须知' OR title='农产选购' OR title='商城开业');
 INSERT IGNORE INTO biz_order (id, username, status, total_yuan, remark, receiver_name, receiver_phone, address_line, delivery_type, created_at, completed_at) VALUES
 (1, 'user', 'pending', 39.90, '苹果请选中等果。', '王先生', '13800000002', '示例小区 3 栋 1201', '配送到家', DATE_SUB(NOW(), INTERVAL 1 DAY), NULL),
 (2, 'user', 'shipped', 28.00, '草莓请冷藏发货。', '王先生', '13800000002', '示例小区 3 栋 1201', '配送到家', DATE_SUB(NOW(), INTERVAL 2 DAY), NULL),
@@ -663,8 +712,9 @@ ON DUPLICATE KEY UPDATE nickname=VALUES(nickname), phone=VALUES(phone), profile_
 UPDATE sys_user SET staff_post='shop_merchant', staff_kind='clerk', role='admin', super_admin=0
 WHERE username IN ('subadmin', 'merchant_b');
 
-INSERT IGNORE INTO category (id, name) VALUES (1, '水果'), (2, '蔬菜'), (3, '粮油');
--- 封面空着：由 ensure_demo_cover_urls_sql 补 /uploads/demo/cover-NN.jpg（禁 twemoji）
+INSERT IGNORE INTO category (id, name) VALUES
+(1, '水果'), (2, '蔬菜'), (3, '粮食'), (4, '种子'), (5, '工具');
+-- 封面空着：由 ensure_demo_cover_urls_sql 补 /uploads/demo/item-NN.jpg（禁 twemoji）
 INSERT IGNORE INTO product (id, title, author, isbn, category_id, stock, status, seller_note, region, harvest_on, owner_username) VALUES
 (1, '红富士苹果', '39.90', '5 斤装', 1, 50, 'available', '脆甜多汁，适合鲜食与礼盒。', '山东烟台', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '%Y-%m-%d'), 'subadmin'),
 (2, '应季草莓', '28.00', '盒装 500g', 1, 35, 'available', '当季鲜摘，建议冷藏保存。', '辽宁丹东', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '%Y-%m-%d'), 'merchant_b'),
@@ -675,7 +725,14 @@ INSERT IGNORE INTO product (id, title, author, isbn, category_id, stock, status,
 (7, '阳光玫瑰葡萄', '48.00', '盒装 1kg', 1, 28, 'available', '脆甜无籽，冷藏保存。', '云南建水', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '%Y-%m-%d'), 'merchant_b'),
 (8, '有机土豆', '12.80', '2.5kg', 2, 70, 'available', '沙面适中，适合炖煮。', '内蒙古乌兰察布', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 4 DAY), '%Y-%m-%d'), 'subadmin'),
 (9, '胡萝卜', '9.90', '1kg', 2, 55, 'available', '根粗色匀，煲汤凉拌均可。', '山东潍坊', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '%Y-%m-%d'), 'merchant_b'),
-(10, '东北黄豆', '22.00', '2kg', 3, 48, 'available', '颗粒饱满，打豆浆或炖菜。', '黑龙江绥化', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '%Y-%m-%d'), 'merchant_b');
+(10, '东北黄豆', '22.00', '2kg', 3, 48, 'available', '颗粒饱满，打豆浆或炖菜。', '黑龙江绥化', DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 5 DAY), '%Y-%m-%d'), 'merchant_b'),
+(11, '玉米杂交种', '36.00', '1kg 袋装', 4, 80, 'available', '中晚熟粮作；肥沃保墒地块出苗稳，详情看播量说明。', '辽宁铁岭', '', 'subadmin'),
+(12, '大豆种子', '28.50', '1kg 袋装', 4, 65, 'available', '春播夏播均可；偏黏保肥土壤更易鼓粒。', '吉林长春', '', 'merchant_b'),
+(13, '黄瓜种子', '12.00', '20g 罐装', 4, 90, 'available', '棚室或露地；配合地膜与浇水工具更省心。', '山东寿光', '', 'subadmin'),
+(14, '小锄头', '25.00', '木柄 1 把', 5, 40, 'available', '开沟松土、苗间除草；家庭小块地常用。', '河北保定', '', 'merchant_b'),
+(15, '农用地膜卷', '18.00', '宽 1m×长 50m', 5, 55, 'available', '保墒提温，播种前后铺盖；注意压实边缘。', '山东临沂', '', 'subadmin'),
+(16, '浇水壶', '15.00', '8L', 5, 70, 'available', '苗期补水、穴播后定根水；轻便好拿。', '浙江义乌', '', 'merchant_b'),
+(17, '修枝剪', '22.00', '一把', 5, 45, 'available', '蔬果整枝疏叶；刀口锋利，用后擦干。', '广东阳江', '', 'subadmin');
 
 INSERT IGNORE INTO user_address (id, username, contact_name, phone, address_line, tag, is_default) VALUES
 (1, 'user', '王先生', '13800000002', '示例小区 3 栋 1201', '家', 1),
@@ -683,8 +740,8 @@ INSERT IGNORE INTO user_address (id, username, contact_name, phone, address_line
 (3, 'user', '王先生', '13800000002', '门店自提', '自提', 0);
 
 INSERT INTO sys_notice (title, content, publisher_username, publisher_name, audit_status, submitter_username)
-SELECT '农产选购', '多店直供；下单后可在订单页查看进度。', 'admin', '平台管理员', 'approved', ''
-FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='农产选购' OR title='商城开业');
+SELECT '农产活动', '多店助农入驻；节日优惠与上新见本公告。', 'admin', '平台管理员', 'approved', ''
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='农产活动' OR title='农产选购须知' OR title='农产选购' OR title='商城开业');
 INSERT INTO sys_notice (title, content, publisher_username, publisher_name, audit_status, submitter_username)
 SELECT '金秋苹果促销', '烟台红富士满 2 件减 5 元（待平台审核）。', 'subadmin', '烟台果园店', 'pending', 'subadmin'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='金秋苹果促销');

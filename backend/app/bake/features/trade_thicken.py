@@ -120,19 +120,20 @@ def ensure_trade_archive_columns(
     item_table: str | None,
     gates: dict[str, bool] | None = None,
 ) -> str:
-    """SHOP 包邮门槛列；开题扫到包邮才注入（与 cartFreeShip 同口径）。"""
+    """SHOP：商品「购买须知」列（详情 Tab，≠ 公告）；包邮门槛列开题扫到才注入。"""
     import re
 
     from app.bake.sql.fragments import _CREATE_TABLE_RE, _inject_missing_columns
 
     if (domain or "") != "DOM-SHOP":
         return sql
-    if not (gates or {}).get("cartFreeShip"):
-        return sql
     t = (item_table or "").strip()
     if not t or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", t):
         return sql
-    cols = [("free_ship_yuan", "DECIMAL(10,2) NOT NULL DEFAULT 49.00")]
+    # 市面语义：购买须知挂商品，禁止详情 Tab 去拉公告
+    cols: list[tuple[str, str]] = [("buy_notice", "TEXT NULL")]
+    if (gates or {}).get("cartFreeShip"):
+        cols.append(("free_ship_yuan", "DECIMAL(10,2) NOT NULL DEFAULT 49.00"))
 
     def repl(m: re.Match[str]) -> str:
         head, table, body, tail = m.group(1), m.group(2), m.group(3), m.group(4)

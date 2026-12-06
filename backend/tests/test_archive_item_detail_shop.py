@@ -2,7 +2,8 @@
 
 钉住：
 - 买区 aid-buybox 钉右栏底（与左图齐高，禁顶对齐留下半截空）；
-- 下单态不露「单价(元)」表单腔价签标签。
+- 下单态不露「单价(元)」表单腔价签标签；
+- 收藏进页拉 /api/favorites/ids，开态用 aid-fav 轻量星标（禁 warning 实心）。
 """
 
 from __future__ import annotations
@@ -21,6 +22,26 @@ DETAIL = (
     / "user"
     / "ArchiveItemDetail.vue"
 )
+BROWSE = (
+    REPO
+    / "skeletons"
+    / "baseline"
+    / "frontend"
+    / "src"
+    / "views"
+    / "user"
+    / "ArchiveBrowse.vue"
+)
+BROWSE_CSS = (
+    REPO
+    / "skeletons"
+    / "baseline"
+    / "frontend"
+    / "src"
+    / "views"
+    / "user"
+    / "ArchiveBrowse.css"
+)
 
 
 class ArchiveItemDetailShopTests(unittest.TestCase):
@@ -30,7 +51,7 @@ class ArchiveItemDetailShopTests(unittest.TestCase):
         self.assertIn("detailAttrLines", text)
         self.assertIn("shouldShowDetailAttr", text)
         self.assertIn("showPriceLabel", text)
-        self.assertIn("if (orderOn.value) return false", text)
+        self.assertIn("if (mallOrderOn.value || seatOn.value) return false", text)
         self.assertIn(".aid-buybox", text)
         self.assertIn("margin-top: auto", text)
         self.assertIn(".aid-info", text)
@@ -58,6 +79,36 @@ class ArchiveItemDetailShopTests(unittest.TestCase):
         skip_chunk = text[skip_at : skip_at + 220]
         self.assertNotIn("'region'", skip_chunk)
         self.assertNotIn("'harvestOn'", skip_chunk)
+
+    def test_kicker_prefers_category_over_entity(self) -> None:
+        """眉题用类目（工具），禁整域「农产品」压在浇水壶上。"""
+        text = DETAIL.read_text(encoding="utf-8")
+        at = text.find("const entityLabel = computed")
+        self.assertGreater(at, 0)
+        chunk = text[at : at + 420]
+        self.assertIn("categoryName", chunk)
+        self.assertIn("categoryNames", chunk)
+        self.assertIn("if (cat) return cat", chunk)
+
+    def test_favorite_state_synced_and_soft_toggle(self) -> None:
+        """进页须 syncFavored；开态用 aid-fav.is-on，禁 warning 实心与加购抢主色。"""
+        text = DETAIL.read_text(encoding="utf-8")
+        self.assertIn("async function syncFavored", text)
+        self.assertIn("/api/favorites/ids", text)
+        self.assertIn("syncFavored(row.value.id)", text)
+        self.assertIn('class="aid-fav"', text)
+        self.assertIn("'is-on': favored", text)
+        self.assertIn("StarFilled", text)
+        self.assertIn("favoritedVerb", text)
+        self.assertNotIn("favored ? '已收藏' : '收藏'", text)
+        self.assertIn(".aid-fav.is-on", text)
+
+        browse = BROWSE.read_text(encoding="utf-8")
+        self.assertIn('class="act-secondary act-fav"', browse)
+        self.assertNotIn("favIds.includes(row.id) ? 'warning'", browse)
+        self.assertNotIn("favIds.includes(detail.id) ? 'warning'", browse)
+        css = BROWSE_CSS.read_text(encoding="utf-8")
+        self.assertIn(".act-fav.is-on", css)
 
 
 if __name__ == "__main__":

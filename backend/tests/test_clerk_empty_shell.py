@@ -64,6 +64,10 @@ class ClerkCrossDomainRegressionTests(unittest.TestCase):
         text = path.read_text(encoding="utf-8")
         self.assertIn("homePathAfterLogin", text)
         self.assertNotIn("router.push('/admin/dashboard')", text)
+        # 主题 id（shop-lime 等）禁止露在 404/500 学生可见面
+        self.assertNotIn("themeLabel", text)
+        self.assertNotIn("getDelivered().theme", text)
+        self.assertNotIn("· {{ themeLabel }}", text)
 
 
 if __name__ == "__main__":

@@ -75,9 +75,11 @@ class ShopWorkbenchSeedTests(unittest.TestCase):
             r"INSERT IGNORE INTO product\b[\s\S]*?;", sql, re.I
         )
         self.assertIsNotNone(block)
-        # 健身皮 SKU 加厚后不少于 8 条，答辩目录不显空
+        # 健身皮 SKU 加厚后不少于 12 条，多维侧栏/目录演示不显空
         n = len(re.findall(r"^\(\d+,", block.group(0), re.M))
-        self.assertGreaterEqual(n, 8, msg=f"fitness products={n}")
+        self.assertGreaterEqual(n, 12, msg=f"fitness products={n}")
+        self.assertIn("增肌六角哑铃", sql)
+        self.assertIn("康复护腕护膝护具", sql)
 
 
 if __name__ == "__main__":

@@ -20,7 +20,7 @@ class ShopFarmSkinTests(unittest.TestCase):
         schema = _shop_schema(title, body)
         self.assertEqual(schema["labels"]["authEyebrow"], "助农商城")
         self.assertEqual(schema["seeds"]["noticeTitle"], "农产选购须知")
-        self.assertIn("水果蔬菜粮油", schema["seeds"]["noticeBody"])
+        self.assertIn("水果蔬菜粮食种子工具", schema["seeds"]["noticeBody"])
         states = schema["entities"]["order"]["states"]
         self.assertEqual(states.get("shipped"), "配送中")
 
@@ -64,6 +64,7 @@ class ShopFarmSkinTests(unittest.TestCase):
         by_key = {f["key"]: f for f in schema["entities"]["archive"]["fields"]}
         self.assertEqual(by_key["harvestOn"]["type"], "date")
         self.assertEqual(fields["sellerNote"], "简介")
+        self.assertEqual(fields["buyNotice"], "购买须知")
         self.assertEqual(schema["entities"]["archive"]["label"], "农产品")
         self.assertEqual(schema["roles"]["admin"]["label"], "农产主管（总管）")
 
@@ -263,13 +264,13 @@ class ShopRetailNicheTests(unittest.TestCase):
             "1.2 本课题所涉及问题在国内外设计或研究的现状\n"
             "国内同类系统有做生鲜农产品货架的，也有做通用百货的。\n"
             "1.2.1 国内现状\n"
-            "部分平台上架水果蔬菜粮油。\n"
+            "部分平台上架水果蔬菜粮食种子工具。\n"
             "2 研究内容\n"
             "本系统实现哑铃杠铃瑜伽垫浏览、购物车与订单。\n"
         )
         stripped = strip_research_status_sections(body)
         self.assertNotIn("生鲜农产品", stripped)
-        self.assertNotIn("水果蔬菜粮油", stripped)
+        self.assertNotIn("水果蔬菜粮食种子工具", stripped)
         self.assertIn("哑铃杠铃瑜伽垫", stripped)
         self.assertEqual(shop_product_kind(title, body), "retail")
         self.assertEqual(shop_catalog_kind(title, body), "retail_fitness")
@@ -336,6 +337,9 @@ class ShopRetailNicheTests(unittest.TestCase):
         self.assertIn("塑形家居店", mp_sql)
         self.assertNotIn("方木力量店", mp_sql)
         self.assertIn("六角哑铃", mp_sql)
+        self.assertIn("增肌六角哑铃", mp_sql)
+        self.assertIn("康复筋膜枪", mp_sql)
+        self.assertIn("哑铃和杠铃能否同单发货", mp_sql)
         self.assertIn("owner_username", mp_sql)
         self.assertNotIn("日用收纳盒", mp_sql)
         self.assertNotIn("烟台果园店", mp_sql)

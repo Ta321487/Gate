@@ -183,6 +183,7 @@ _COMMON_COL_ZH: dict[str, str] = {
     "price_yuan": "价格",
     "sku": "货号",
     "seller_note": "商品说明",
+    "buy_notice": "购买须知",
     "region": "产地",
     "harvest_on": "采摘时间",
     "fee_yuan": "费用",

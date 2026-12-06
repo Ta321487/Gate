@@ -179,8 +179,9 @@ SHOP_MARKETPLACE_HINTS = (
 SHOP_RETAIL_TITLE_HINTS = ("销售", "商城", "电商", "网店", "店铺", "零售", "售卖", "购物")
 
 # 与 domain_scene_seed 各 _SHOP_* 种子 category.name 必须同字（AI FAQ 分类跟货架分类统一）
-SHOP_KIND_CATEGORIES: dict[str, tuple[str, str, str]] = {
-    "farm": ("水果", "蔬菜", "粮油"),
+# farm 可 >3：鲜品 + 粮食 + 可售种子/农具（仍是商品分类，非另做助农引擎）
+SHOP_KIND_CATEGORIES: dict[str, tuple[str, ...]] = {
+    "farm": ("水果", "蔬菜", "粮食", "种子", "工具"),
     "retail": ("热销", "日用", "配件"),
     "campus": ("教材教辅", "数码", "日用文创"),
     "print": ("黑白打印", "彩印装订", "耗材"),

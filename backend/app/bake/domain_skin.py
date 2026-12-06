@@ -212,7 +212,8 @@ _DOMAIN_AUTH_QUERY: dict[str, str] = {
     "DOM-CARPOOL": "campus carpool ride share trip match desk",
     "DOM-TOUR": "travel agency tour package signup desk itinerary",
     "DOM-TIMEBANK": "community time bank volunteer hours ledger desk",
-    "DOM-CINEMA": "cinema theater seat map ticket purchase desk",
+    # 影院选座购票（默认影院皮；演艺皮另有文案，检索仍用影院/剧场座位语义）
+    "DOM-CINEMA": "cinema movie theater seats ticket audience auditorium",
     "DOM-EVENT": "emergency response public health report clipboard",
     "DOM-ACTIVITY": "campus event students gathering",
     "DOM-LOST": "campus corridor lost and found desk",
@@ -225,8 +226,8 @@ _DOMAIN_AUTH_QUERY: dict[str, str] = {
     "DOM-SALON": "salon service studio interior",
     "DOM-HOTEL": "hotel lobby interior",
     "DOM-CARRENT": "car rental agency fleet showroom",
-    "DOM-MEDIA": "cinema movie theater screen audience",
-    "DOM-CINEMA": "live theater stage concert drama performance audience",
+    # 点播片库 ≠ 影院选座，禁止与 DOM-CINEMA 共用「电影院银幕」锚点
+    "DOM-MEDIA": "online video streaming film library movie posters media content",
     "DOM-MUSIC": "headphones music vinyl record studio",
     "DOM-FORUM": "online forum discussion community bulletin board",
     "DOM-BLOG": "writing desk laptop coffee blog journal",

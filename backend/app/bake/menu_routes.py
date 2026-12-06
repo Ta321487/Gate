@@ -104,6 +104,8 @@ ADMIN_MENU_PATHS: dict[str, str] = {
     "parcel_ship": "/admin/parcel-ship",
     "equipment_dict": "/admin/equipment-dict",
     "ai_knowledge": "/admin/ai-knowledge",
+    # 矩阵给管理端也挂「AI助手」对话入口；与门户同页（非知识库）
+    "ai_assistant": "/ai-assistant",
     "exam_questions": "/admin/exam/questions",
     "exam_papers": "/admin/exam/papers",
     "exam_mark": "/admin/exam/mark",

@@ -1017,6 +1017,8 @@ _FACTORY_PAREN_RE = re.compile(
 
 _LABEL_FALLBACKS: dict[str, str] = {
     "guestbookPageLead": "有问题可向平台留言，我们会尽快回复。",
+    "guestbookStaffPageLead": "向平台反馈店铺问题，管理员会尽快回复。",
+    "guestbookAdminPageLead": "查看并回复买家与商家留言。",
     "dmPageLead": "与其他用户一对一沟通，打开会话后自动刷新新消息。",
     "dmNewTitle": "新建私信",
     "dmPeerPlaceholder": "选择对方账号",
@@ -1157,6 +1159,10 @@ def scrub_schema_student_copy(schema: dict[str, Any]) -> dict[str, Any]:
             fb = "选择左侧会话，或新建联系买家。"
         if key == "guestbookPageLead" and shop_cs:
             fb = "有问题可向平台留言，我们会尽快回复。"
+        if key == "guestbookStaffPageLead" and shop_cs:
+            fb = "向平台反馈店铺问题，管理员会尽快回复。"
+        if key == "guestbookAdminPageLead" and shop_cs:
+            fb = "查看并回复买家与商家留言。"
         if isinstance(val, str):
             # 旧 bake 把支付宝/微信写成「本期支付能力」→ QA 红；无余额口径则整句回退
             if key == "demoPayHint" and re.search(r"支付宝|微信支付", val) and "余额" not in val:
@@ -1174,6 +1180,18 @@ def scrub_schema_student_copy(schema: dict[str, Any]) -> dict[str, Any]:
                     new_list.append(item)
             if changed:
                 labels[key] = [x for x in new_list if x != ""]
+    # 多店商家留言：scrub 补齐 Staff/Admin 导语，避免旧包只靠重试门禁仍缺键
+    if out.get("shopMarketplace"):
+        labels.setdefault("guestbookStaffPageTitle", "留言反馈")
+        labels.setdefault(
+            "guestbookStaffPageLead",
+            _LABEL_FALLBACKS["guestbookStaffPageLead"],
+        )
+        labels.setdefault("guestbookAdminPageTitle", "留言管理")
+        labels.setdefault(
+            "guestbookAdminPageLead",
+            _LABEL_FALLBACKS["guestbookAdminPageLead"],
+        )
     out["labels"] = labels
 
     seeds = dict(out.get("seeds") or {})

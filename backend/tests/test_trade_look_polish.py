@@ -87,6 +87,7 @@ class TradeLookPolishTests(unittest.TestCase):
         self.assertIn("grid-row: 2", acts[:120])
         sec = css[css.find(".browse-surface.surface-shelfgrid .card-acts .act-secondary") :]
         self.assertIn("grid-row: 1", sec[:80])
+        self.assertIn("min-height: 32px", sec[:200])
 
 
 if __name__ == "__main__":

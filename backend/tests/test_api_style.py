@@ -144,3 +144,63 @@ def test_baseline_favorite_is_single_path():
     paths = {e["path"] for e in parsed["endpoints"]}
     assert "/api/favorites/{itemId}/toggle" in paths
     assert "/api/favorites/toggle" not in paths
+
+
+def test_heal_api_style_aligns_browse_history_with_favorite(tmp_path):
+    """收藏 body + 足迹 path 拧了 → heal 统一，消掉 POST method not supported。"""
+    from app.bake.api_style import (
+        _browse_history_controller,
+        _favorite_controller,
+        heal_api_style_alignment,
+        scan_api_style_fe_be_mismatch,
+    )
+
+    root = Path(__file__).resolve().parents[2]
+    be = tmp_path / "backend" / "src" / "main" / "java" / "com" / "campus" / "shop"
+    ctrl = be / "controller"
+    ctrl.mkdir(parents=True)
+    fe = tmp_path / "frontend" / "src" / "utils"
+    fe.mkdir(parents=True)
+    order_src = (
+        root
+        / "skeletons/baseline/backend/src/main/java/com/thesis/controller/OrderController.java"
+    )
+    (ctrl / "FavoriteController.java").write_text(
+        _favorite_controller("body").replace("com.thesis", "com.campus.shop"),
+        encoding="utf-8",
+    )
+    (ctrl / "BrowseHistoryController.java").write_text(
+        _browse_history_controller("path").replace("com.thesis", "com.campus.shop"),
+        encoding="utf-8",
+    )
+    (ctrl / "OrderController.java").write_text(
+        order_src.read_text(encoding="utf-8").replace("com.thesis", "com.campus.shop"),
+        encoding="utf-8",
+    )
+    apply_api_style_to_workspace(
+        tmp_path, {"item_ref": "body", "cart_mutate": "path"}
+    )
+    # 再把足迹拧回 path（模拟手擦回补基线）
+    (ctrl / "BrowseHistoryController.java").write_text(
+        _browse_history_controller("path").replace("com.thesis", "com.campus.shop"),
+        encoding="utf-8",
+    )
+    (fe / "apiCalls.js").write_text(
+        "export function touchBrowseHistory(id){"
+        "return http.post('/api/browse-history',{itemId:id})}\n"
+        "export function toggleFavorite(id){"
+        "return http.post('/api/favorites/toggle',{itemId:id})}\n"
+        "export function upsertCart(id,n){"
+        "return http.post(`/api/cart/${id}`,{qty:n})}\n",
+        encoding="utf-8",
+    )
+    misses = scan_api_style_fe_be_mismatch(tmp_path)
+    assert any("browse_history" in m for m in misses), misses
+    healed = heal_api_style_alignment(
+        tmp_path, {"api_style": {"item_ref": "body", "cart_mutate": "path"}}
+    )
+    assert healed
+    assert scan_api_style_fe_be_mismatch(tmp_path) == []
+    hist2 = (ctrl / "BrowseHistoryController.java").read_text(encoding="utf-8")
+    assert "@RequestBody" in hist2
+    assert '@PostMapping("/{itemId}")' not in hist2

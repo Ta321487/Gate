@@ -55,6 +55,19 @@ class DetailAttrWhenTests(unittest.TestCase):
             for n in needles:
                 self.assertIn(n, js, f"基线 JS 缺皮表词 {n}")
 
+    def test_farm_harvest_only_on_produce_cats(self) -> None:
+        """工具/种子不露采摘；鲜品/粮才挂 harvestOn。"""
+        js = WHEN_JS.read_text(encoding="utf-8")
+        self.assertIn("farm:", js)
+        self.assertIn("harvestOn:", js)
+        at = js.find("farm:")
+        chunk = js[at : at + 220]
+        self.assertIn("'水果'", chunk)
+        self.assertIn("'蔬菜'", chunk)
+        self.assertIn("'粮食'", chunk)
+        self.assertNotIn("'工具'", chunk)
+        self.assertNotIn("'种子'", chunk)
+
 
 if __name__ == "__main__":
     unittest.main()

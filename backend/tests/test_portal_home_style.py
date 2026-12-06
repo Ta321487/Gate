@@ -140,6 +140,20 @@ class PortalHomeStyleTests(unittest.TestCase):
         self.assertIn("portal-brand", story)
         self.assertNotIn("portal-ink", story)
 
+    def test_mall_banner_always_shows_title_and_lead(self) -> None:
+        """商城首页有图时也须叠标题/导语；禁 v-if=!mallBannerSrc 只露 fallback。"""
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2] / "skeletons/baseline/frontend/src"
+        vue = (root / "views/user/PortalHome.vue").read_text(encoding="utf-8")
+        css = (root / "views/user/PortalHome.css").read_text(encoding="utf-8")
+        self.assertIn("mall-banner-copy", vue)
+        self.assertIn("mallBannerLead", vue)
+        self.assertNotIn("v-if=\"!mallBannerSrc\"", vue)
+        self.assertNotIn("mall-banner-fallback", vue)
+        self.assertIn(".mall-banner-copy", css)
+        self.assertIn("mallBannerLead", vue)
+
 
 if __name__ == "__main__":
     unittest.main()

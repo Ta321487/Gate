@@ -265,6 +265,20 @@ def multi_category_axis_seed_sql(
         f"SELECT id, category_id FROM {item} "
         "WHERE category_id IS NOT NULL AND category_id > 0;"
     )
+    # 市面：标题/卖点含分类名则挂上（哑铃/增肌/康复等），避免侧栏可点但列表空
+    note_expr = (
+        f" OR IFNULL(seller_note,'') LIKE '%{{safe}}%'" if item == "product" else ""
+    )
+    for index, (_dim, name) in enumerate(rows, start=1):
+        safe = name.replace("'", "").replace("%", "").replace("_", "")
+        if not safe:
+            continue
+        extra = note_expr.format(safe=safe) if note_expr else ""
+        lines.append(
+            f"INSERT IGNORE INTO {junc} (item_id, category_id)\n"
+            f"SELECT id, {index} FROM {item} "
+            f"WHERE title LIKE '%{safe}%'{extra};"
+        )
     for cid in first_of_dim.values():
         lines.append(
             f"INSERT IGNORE INTO {junc} (item_id, category_id) VALUES (1, {cid});"

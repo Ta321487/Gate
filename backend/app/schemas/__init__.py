@@ -181,6 +181,18 @@ class DeliveryMarkUpdate(BaseModel):
     mark: str = Field(description="none | ready | delivered")
 
 
+class ApiSmokeIn(BaseModel):
+    """学生端 API 全量冒烟：可选覆盖门户登录凭据（验证码仍由工厂自动拉明文）。"""
+
+    model_config = ConfigDict(title="API 冒烟凭据")
+
+    username: Optional[str] = Field(default=None, description="门户用户名；空则用 demoAccounts/默认")
+    password: Optional[str] = Field(default=None, description="门户密码；空则用 demoAccounts/默认")
+    login_as: Optional[str] = Field(
+        default=None, description="学生登录 loginAs（身份）；空则不传"
+    )
+
+
 class ErLabelsUpdate(BaseModel):
     """人工补 E-R / 产物页中文展示名（不改 SQL 标识符）。"""
 
