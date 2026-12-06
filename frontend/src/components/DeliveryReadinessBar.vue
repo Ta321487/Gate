@@ -48,6 +48,7 @@ const props = defineProps({
 const emit = defineEmits([
   'match',
   'generate',
+  'progress',
   'retry',
   'scrub',
   'gates',
@@ -79,6 +80,7 @@ const sameStageAsPrimary = computed(() => {
   if (!tab || !key) return false
   if (key === 'match' && tab === 'match') return true
   if (key === 'generate' && tab === 'generate') return true
+  if (key === 'progress' && tab === 'generate') return true
   if (key === 'retry' && tab === 'generate') return true
   if (['gates', 'review', 'scrub'].includes(key) && tab === 'artifacts') return true
   return false
@@ -87,6 +89,7 @@ const sameStageAsPrimary = computed(() => {
 const sameStageHint = computed(() => {
   const key = ready.value?.primary?.key || ''
   if (key === 'match') return '请在下方确认匹配'
+  if (key === 'progress') return '请在下方查看进度与日志'
   if (key === 'generate') return '请在下方一键生成'
   if (key === 'retry') return '请在下方从失败步骤重试'
   if (key === 'scrub') return '请在下方质检工作台清洗文案'

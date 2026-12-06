@@ -228,7 +228,19 @@
           <ul class="reg-list gate-full-list">
             <li v-for="g in blockingGates" :key="'mg-' + (g.key || g.label)">
               <strong class="gate-full-label">{{ g.label }}</strong>
-              <div v-if="g.desc" class="gate-full-desc">{{ g.desc }}</div>
+              <template v-if="gateDetailSections(g).length">
+                <div
+                  v-for="sec in gateDetailSections(g)"
+                  :key="(g.key || g.label) + '-' + sec.title"
+                  class="gate-detail-sec"
+                >
+                  <div class="gate-sec-title">{{ sec.title }}（{{ sec.items.length }}）</div>
+                  <ul class="gate-path-list">
+                    <li v-for="(path, pi) in sec.items" :key="pi">{{ path }}</li>
+                  </ul>
+                </div>
+              </template>
+              <div v-else-if="g.desc" class="gate-full-desc">{{ g.desc }}</div>
             </li>
           </ul>
         </div>
@@ -275,7 +287,13 @@
             </div>
             <div class="diag-side-block">
               <div class="small" style="font-weight:600;margin-bottom:4px">最近验收</div>
-              <p v-if="lastVerifySummary" class="small" style="margin:0">{{ lastVerifySummary }}</p>
+              <LongTextCell
+                v-if="lastVerifySummary"
+                :text="lastVerifySummary"
+                title="最近验收"
+                empty="尚未验收"
+                :preview-chars="96"
+              />
               <p v-else class="small muted" style="margin:0">尚未验收</p>
             </div>
             <div
@@ -289,12 +307,24 @@
                   重跑
                 </n-button>
               </div>
-              <p v-if="lastQa?.summary" class="small" style="margin:0 0 6px">{{ lastQa.summary }}</p>
+              <LongTextCell
+                v-if="lastQa?.summary"
+                style="margin:0 0 6px"
+                :text="lastQa.summary"
+                title="质量摘要"
+                empty="尚无摘要"
+                :preview-chars="96"
+              />
               <p v-else class="small muted" style="margin:0">尚无摘要 · 可点验收或「质量摘要」</p>
               <ul v-if="lastQaFindings.length" class="zone-list">
-                <li v-for="(f, i) in lastQaFindings" :key="'qa-' + i">
+                <li v-for="(f, i) in lastQaFindings" :key="'qa-' + i" class="qa-finding-row">
                   <span class="pill" :class="qaLevelPill(f.level)">{{ f.level || 'info' }}</span>
-                  {{ f.msg }}<span v-if="f.where" class="muted"> · {{ f.where }}</span>
+                  <LongTextCell
+                    :text="f.where ? `${f.msg} · ${f.where}` : (f.msg || '')"
+                    :title="`QA · ${f.level || 'info'}`"
+                    empty="—"
+                    :preview-chars="96"
+                  />
                 </li>
               </ul>
             </div>
@@ -411,6 +441,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { NAlert, NButton, NCheckbox, NCollapse, NCollapseItem, NDataTable, NEmpty, NInput, NModal } from 'naive-ui'
 import { api, message, confirm, toastApiError } from '../api'
 import LongOpWait from './LongOpWait.vue'
+import LongTextCell from './LongTextCell.vue'
 import { clearLongOp, markLongOp, peekLongOp } from '../utils/longOpSession'
 import { buildDeliveryDiagnosis, failAnalysisHref } from '../deliveryDiagnosis'
 import { reviewStatusLabel } from '../opsShared'
@@ -858,6 +889,36 @@ function onDiagnosisNext() {
   if (a === 'close-rebake') return onCloseAndRebake()
   if (a === 'start') return onStart()
   if (a === 'notes') return jumpToNotes()
+}
+
+/** p3lean 等门禁 detail 桶 → 全文弹层分节；无 detail 时退回 desc */
+const GATE_DETAIL_SECTION_LABELS = [
+  ['forbidden', '未挂岛残留'],
+  ['factory_notes', '工厂注记'],
+  ['foreign_domain_comments', '异域注释'],
+  ['branding', '骨架品牌残留'],
+  ['missing_imports', '前端断引用'],
+  ['chrome', '壳件不符'],
+  ['dead_deps', '死依赖'],
+  ['identity', '交付身份'],
+  ['readme_phantoms', 'README 假表/列'],
+  ['archive_detail_face', '详情异域残留'],
+  ['account_face', '账户脸异域残留'],
+  ['foreign_themes', '行业肤'],
+  ['api_style', '接口风格'],
+  ['archive_price', '档案价筛'],
+]
+
+function gateDetailSections(g) {
+  const detail = g && typeof g === 'object' ? g.detail : null
+  if (!detail || typeof detail !== 'object') return []
+  const out = []
+  for (const [key, title] of GATE_DETAIL_SECTION_LABELS) {
+    const raw = detail[key]
+    if (!Array.isArray(raw) || !raw.length) continue
+    out.push({ title, items: raw.map((x) => String(x)) })
+  }
+  return out
 }
 
 const gateModalTitle = computed(() => {
@@ -1427,6 +1488,20 @@ async function onResolveNote(noteId, done) {
   padding-left: 18px;
   font-size: 13px;
 }
+.qa-finding-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.qa-finding-row .pill {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.qa-finding-row :deep(.long-text-cell) {
+  flex: 1;
+  min-width: 0;
+}
 .note-li {
   color: var(--text-muted, #666);
 }
@@ -1534,6 +1609,31 @@ async function onResolveNote(noteId, done) {
   line-height: 1.5;
   color: var(--muted, #888);
   white-space: pre-wrap !important;
+  overflow: visible !important;
+  text-overflow: unset !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.gate-detail-modal .gate-detail-sec {
+  margin-top: 10px;
+}
+.gate-detail-modal .gate-sec-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text, #ddd);
+}
+.gate-detail-modal .gate-path-list {
+  margin: 4px 0 0;
+  padding-left: 1.15em;
+  list-style: disc;
+}
+.gate-detail-modal .gate-path-list > li {
+  margin: 2px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted, #aaa);
+  white-space: normal !important;
   overflow: visible !important;
   text-overflow: unset !important;
   overflow-wrap: anywhere;

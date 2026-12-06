@@ -12,7 +12,7 @@ const tide = buildDeliveryDiagnosis({
   zipStale: true,
   blockingGates: [
     { key: "p3q", label: "交付质量摘要", desc: "管理员导语串主办方" },
-    { key: "p3lean", label: "学生包瘦身 · ZIP 最终确认", desc: "contentOn；theme_missing" },
+    { key: "p3lean", label: "交付包洁净检查", desc: "contentOn；theme_missing" },
   ],
   regressions: [],
   openNotesCount: 0,

@@ -330,7 +330,13 @@
                             {{ thesisCardPillText(card) }}
                           </span>
                         </div>
-                        <p class="small muted thesis-card-desc" :title="card.desc">{{ card.desc }}</p>
+                        <LongTextCell
+                          class="thesis-card-desc"
+                          :text="card.desc || ''"
+                          :title="card.title || '说明'"
+                          empty=""
+                          :preview-chars="64"
+                        />
                         <div class="thesis-card-actions">
                           <n-button
                             size="small"
@@ -395,25 +401,13 @@
                   </template>
                   <span v-else class="pill pill-neutral">{{ p.workspace_path ? '暂无接口清单' : '未生成' }}</span>
                 </div>
-                <div class="row" style="margin:0;gap:8px">
-                  <span
-                    class="btn-tip-wrap"
-                    :title="apis && p.workspace_path ? '对已启动预览跑主路径探测，不启停进程' : '需有工作区与接口清单；预览请到运行页启动'"
-                  >
-                    <n-button
-                      size="small"
-                      type="primary"
-                      :loading="apiSmokeBusy"
-                      :disabled="!apis || !p.workspace_path"
-                      @click="runApiSmoke"
-                    >全量冒烟</n-button>
-                  </span>
+                <div class="row" style="margin:0;gap:8px;flex-wrap:nowrap;align-items:center">
                   <n-input
                     v-model:value="apiQuery"
                     size="small"
                     clearable
                     placeholder="筛选路径 / 方法 / 处理函数"
-                    style="width:220px"
+                    style="width:220px;flex:0 0 auto"
                     :disabled="!apis"
                   />
                   <CopyIconButton
@@ -423,10 +417,57 @@
                   />
                 </div>
               </div>
+              <div class="row api-smoke-creds" style="margin:0;gap:8px;flex-wrap:wrap;align-items:center">
+                <span class="small muted" style="flex:0 0 auto">门户登录</span>
+                <n-input
+                  v-model:value="apiSmokeUsername"
+                  size="small"
+                  clearable
+                  placeholder="用户名"
+                  style="width:128px;flex:0 0 auto"
+                  :disabled="!apis || apiSmokeBusy"
+                  @update:value="onApiSmokeCredFieldEdit"
+                />
+                <n-input
+                  v-model:value="apiSmokePassword"
+                  size="small"
+                  type="password"
+                  show-password-on="click"
+                  clearable
+                  placeholder="密码"
+                  style="width:128px;flex:0 0 auto"
+                  :disabled="!apis || apiSmokeBusy"
+                  @update:value="onApiSmokeCredFieldEdit"
+                />
+                <n-select
+                  v-model:value="apiSmokeLoginAs"
+                  size="small"
+                  :options="apiSmokeRoleOptions"
+                  label-field="label"
+                  value-field="value"
+                  style="width:132px;flex:0 0 auto"
+                  :disabled="!apis || apiSmokeBusy"
+                  @update:value="onApiSmokeLoginAsChange"
+                />
+                <span
+                  class="btn-tip-wrap"
+                  style="flex:0 0 auto"
+                  :title="apis && p.workspace_path ? '对已启动预览跑主路径探测，不启停进程；验证码由工厂自动拉取' : '需有工作区与接口清单；预览请到运行页启动'"
+                >
+                  <n-button
+                    size="small"
+                    type="primary"
+                    :loading="apiSmokeBusy"
+                    :disabled="!apis || !p.workspace_path"
+                    @click="runApiSmoke"
+                  >全量冒烟</n-button>
+                </span>
+              </div>
               <div class="small muted">
                 按工作区 Controller 源码列出实有接口（不是 Swagger 运行时文档），便于对照主流程验收；仅供运营端查看，不含于交付包。
                 复制为「方法 + 路径」；联调请用「运行」页的后端地址（需先登录预览）。
                 「全量冒烟」按本域主路径探测已启动预览（不启停进程；启停在「运行」）。
+                凭据条覆盖门户登录；验证码由预览明文回显自动带上，无需手填。
                 全量表「可达」= 打到学生后端；业务成败看上方「主流程」。
               </div>
               <div v-if="apiSmokeFactoryHint" class="banner fail" style="margin:0">
@@ -605,6 +646,7 @@ import { bindPd } from './bindPd'
 import CopyIconButton from '../../components/CopyIconButton.vue'
 import ContentLoading from '../../components/ContentLoading.vue'
 import LongOpWait from '../../components/LongOpWait.vue'
+import LongTextCell from '../../components/LongTextCell.vue'
 import DeliveryWorkbench from '../../components/DeliveryWorkbench.vue'
 
 function colZhDisplay(c) {
@@ -671,7 +713,9 @@ function toggleThesisGroup(id) {
 
 const {
   FILL_UNIT_KIND_ZH, FILL_UNIT_STATUS_ZH, PORTAL_HOME_FALLBACK, TYPE_PAREN_KEY, _runtimeSettled, _tailLines, ack, ackMainPath,
-  alreadyBaked, apiCopyText, apiGroupCopyText, apiQuery, apiSmokeBusy, apiSmokeFactoryHint, apiSmokeResult, apiSurface,
+  alreadyBaked, apiCopyText, apiGroupCopyText, apiQuery, apiSmokeBusy, apiSmokeFactoryHint, apiSmokeLoginAs,
+  apiSmokePassword, apiSmokeResult, apiSmokeRoleOptions, apiSmokeUsername, apiSurface,
+  onApiSmokeCredFieldEdit, onApiSmokeLoginAsChange,
   apis, applyFillSnapshot, archDomainDeviant, archOptions, artifactLoading, artifactView, artifactsFrozen, artifactsFrozenReason,
   authEntryDisplay, backendAddr, canDownload, canDownloadAndDeliver, canMarkDelivered, canMarkReady, canUndoDelivery, cancelCurrent,
   catalog, checkCols, checkRows, chromeOptions, collapsedApis, collapsedTables, commitColZh, commitRelZh,

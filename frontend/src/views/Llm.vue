@@ -413,6 +413,7 @@ import { api, message, toastApiError } from '../api'
 import PageSkeleton from '../components/PageSkeleton.vue'
 import ContentLoading from '../components/ContentLoading.vue'
 import UsageCharts from '../components/UsageCharts.vue'
+import { longTextCellNode } from '../components/longTextCellNode.js'
 import { blendYuanPer1M, pricierProvider } from '../llmPricing'
 import {
   dateRangeShortcuts,
@@ -961,7 +962,15 @@ const cols = [
     width: 70,
     render: (r) => statusPillNode(r.ok ? '成功' : '失败', r.ok ? 'pill-green' : 'pill-red'),
   },
-  { title: '明细', key: 'detail', ellipsis: { tooltip: true }, render: (r) => callDetailLabel(r.detail) },
+  {
+    title: '明细',
+    key: 'detail',
+    render: (r) =>
+      longTextCellNode(callDetailLabel(r.detail), {
+        title: `调用明细 · ${stageLabel(r.stage)}`,
+        empty: '—',
+      }),
+  },
 ]
 
 function usageRowProps(row) {

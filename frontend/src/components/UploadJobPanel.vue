@@ -60,7 +60,14 @@
               />
             </div>
           </slot>
-          <div v-if="job.error" class="small warn uj-err">{{ job.error }}</div>
+          <LongTextCell
+            v-if="job.error"
+            class="uj-err"
+            :text="job.error"
+            title="上传错误"
+            empty=""
+            :preview-chars="64"
+          />
         </div>
         <div class="uj-actions">
           <slot name="actions" :job="job" />
@@ -73,6 +80,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { uploadJobBarColor } from '../utils/uploadJobUi'
+import LongTextCell from './LongTextCell.vue'
 
 const props = defineProps({
   jobs: { type: Array, default: () => [] },
@@ -316,6 +324,11 @@ function barColor(job) {
 }
 .uj-err {
   margin-top: 2px;
+  font-size: 12px;
+}
+.uj-err :deep(.long-text-preview),
+.uj-err :deep(.long-text-open) {
+  color: var(--warn, #b45309);
 }
 .uj-actions {
   display: flex;

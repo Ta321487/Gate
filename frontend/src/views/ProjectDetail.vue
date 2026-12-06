@@ -59,6 +59,7 @@
       :job-acting="jobActing"
       @match="onReadyMatch"
       @generate="onReadyGenerate"
+      @progress="onReadyGenerate"
       @retry="retryCurrent"
       @scrub="scrubStudentCopy"
       @gates="goArtifacts('delivery')"

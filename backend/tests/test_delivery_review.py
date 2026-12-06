@@ -118,6 +118,24 @@ class DeliveryReviewTests(unittest.TestCase):
         self.assertIn("views/user/Profile.vue", blocked[0]["desc"])
         self.assertFalse(blocked[0]["desc"].endswith("views/ad"))
 
+    def test_blocking_gates_passes_detail_for_full_text_modal(self):
+        """查看全文弹层依赖 detail 完整列表，不能只带截断 desc。"""
+        items = [f"fe:views/user/file{i}.js" for i in range(12)]
+        gates = {
+            "zip_allowed": False,
+            "p3lean": {
+                "ok": False,
+                "label": "交付包洁净检查",
+                "desc": "异域注释 12：" + ", ".join(items),
+                "detail": {"foreign_domain_comments": items, "count": 12},
+            },
+        }
+        blocked = dr.blocking_gates(gates)
+        self.assertEqual(len(blocked), 1)
+        self.assertEqual(blocked[0]["detail"]["foreign_domain_comments"], items)
+        self.assertEqual(len(blocked[0]["detail"]["foreign_domain_comments"]), 12)
+        self.assertNotIn("…", blocked[0]["desc"])
+
     def test_blocking_gates_synthetic_when_zip_denied_without_items(self):
         gates = {"overall": False, "zip_allowed": False, "p0a": {"ok": True, "label": "结构"}}
         blocked = dr.blocking_gates(gates)

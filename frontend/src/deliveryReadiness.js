@@ -103,11 +103,13 @@ export function buildDeliveryReadiness(p) {
   }
 
   if (status === 'generating') {
+    // 生成中：只说等待，禁止带上轮门禁红（「学生包瘦身」）或「去一键生成」
     return pack({
       phase: 'generating',
       title: STATUS_FACE.generating.full,
-      blockers: blockers.length ? blockers : [{ text: reason || '打包中' }],
-      primary: { key: 'generate', label: '查看生成进度', tone: 'info' },
+      blockers: [{ text: '请等待打包完成后再下载' }],
+      primary: { key: 'progress', label: '查看进度', tone: 'info' },
+      recoveryHint: '进度与日志在下方任务区。',
     })
   }
 

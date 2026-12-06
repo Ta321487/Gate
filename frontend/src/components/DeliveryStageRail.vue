@@ -184,7 +184,11 @@ function onClick(s) {
   border-radius: 1px;
   background: color-mix(in srgb, var(--line) 80%, transparent);
 }
+/* 独占下一行，避免跟「预览/日志」挤同一行后因 margin-top 垂直不对齐 */
 .stage-rail-hint {
-  margin: 6px 0 0;
+  flex: 1 0 100%;
+  width: 100%;
+  margin: 4px 0 0;
+  line-height: 1.4;
 }
 </style>

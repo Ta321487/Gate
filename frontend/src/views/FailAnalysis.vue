@@ -207,6 +207,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { NButton } from 'naive-ui'
 import { api, message, toastApiError } from '../api'
 import PageSkeleton from '../components/PageSkeleton.vue'
+import { longTextCellNode } from '../components/longTextCellNode.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -550,8 +551,11 @@ const columns = [
   {
     title: '相关位置',
     key: 'fix_locus',
-    ellipsis: { tooltip: true },
-    render: (r) => h('span', { class: 'small' }, r.fix_locus || '待补充'),
+    render: (r) =>
+      longTextCellNode(r.fix_locus || '待补充', {
+        title: '相关位置',
+        empty: '待补充',
+      }),
   },
   {
     title: '步骤 / 域',
@@ -562,7 +566,11 @@ const columns = [
   {
     title: '错误',
     key: 'error',
-    ellipsis: { tooltip: true },
+    render: (r) =>
+      longTextCellNode(r.error, {
+        title: `错误 · #${r.job_id}`,
+        empty: '—',
+      }),
   },
   {
     title: '操作',

@@ -321,6 +321,11 @@ const apis = ref(null)
 const apiSmokeBusy = ref(false)
 const apiSmokeResult = ref(null)
 const apiSmokeFactoryHint = ref('')
+/** 全量冒烟门户凭据（验证码由后端自动拉明文，不在此填） */
+const apiSmokeUsername = ref('')
+const apiSmokePassword = ref('')
+const apiSmokeLoginAs = ref('user')
+const apiSmokeCredsTouched = ref(false)
 const artifactView = ref('thesis')
 const apiQuery = ref('')
 const apiSurface = ref('all')
@@ -1693,13 +1698,96 @@ async function runThesisDiagramAudit() {
   }
 }
 
+function _demoAccountsFromSpec() {
+  const rows = p.value?.spec?.schema?.demoAccounts
+  return Array.isArray(rows) ? rows.filter((r) => r && typeof r === 'object') : []
+}
+
+function _roleLabelForSmoke(role) {
+  const id = String(role || '').trim()
+  if (!id) return ''
+  const byId = p.value?.spec?.schema?.roles || {}
+  const lab = byId[id]?.label
+  if (lab) return String(lab)
+  if (id === 'user') return '用户端'
+  if (id === 'admin') return '管理端'
+  if (id === 'staff') return '受理端'
+  return id
+}
+
+const apiSmokeRoleOptions = computed(() => {
+  const demos = _demoAccountsFromSpec()
+  const seen = new Set()
+  const out = []
+  for (const row of demos) {
+    const role = String(row.role || '').trim()
+    if (!role || seen.has(role)) continue
+    seen.add(role)
+    out.push({
+      value: role,
+      label: _roleLabelForSmoke(role),
+      username: String(row.username || '').trim(),
+      password: String(row.password || '').trim(),
+    })
+  }
+  if (!out.length) {
+    out.push(
+      { value: 'user', label: _roleLabelForSmoke('user'), username: 'user', password: 'user123' },
+      { value: 'admin', label: _roleLabelForSmoke('admin'), username: 'admin', password: 'admin123' },
+    )
+  } else if (![...seen].includes('user')) {
+    out.unshift({
+      value: 'user',
+      label: _roleLabelForSmoke('user'),
+      username: 'user',
+      password: 'user123',
+    })
+  }
+  return out
+})
+
+function applyApiSmokeDemoCreds(role) {
+  const want = String(role || apiSmokeLoginAs.value || 'user').trim() || 'user'
+  apiSmokeLoginAs.value = want
+  const hit = apiSmokeRoleOptions.value.find((o) => o.value === want)
+    || apiSmokeRoleOptions.value[0]
+  if (!hit) return
+  apiSmokeUsername.value = hit.username || ''
+  apiSmokePassword.value = hit.password || ''
+}
+
+function onApiSmokeLoginAsChange(role) {
+  apiSmokeCredsTouched.value = true
+  applyApiSmokeDemoCreds(role)
+}
+
+function onApiSmokeCredFieldEdit() {
+  apiSmokeCredsTouched.value = true
+}
+
+watch(
+  () => [p.value?.id, p.value?.spec?.schema?.demoAccounts],
+  () => {
+    if (apiSmokeCredsTouched.value) return
+    const opts = apiSmokeRoleOptions.value
+    const prefer = opts.find((o) => o.value === 'user') || opts[0]
+    if (prefer) applyApiSmokeDemoCreds(prefer.value)
+  },
+  { immediate: true },
+)
+
 async function runApiSmoke() {
   if (!p.value?.id || apiSmokeBusy.value) return
   apiSmokeBusy.value = true
   apiSmokeFactoryHint.value = ''
   apiSmokeResult.value = null
   try {
-    const res = await api.smokeStudentApis(p.value.id)
+    const body = {
+      username: String(apiSmokeUsername.value || '').trim() || undefined,
+      password: String(apiSmokePassword.value || '').trim() || undefined,
+      login_as: String(apiSmokeLoginAs.value || '').trim() || undefined,
+    }
+    const res = await api.smokeStudentApis(p.value.id, body)
     apiSmokeResult.value = res
   } catch (err) {
     const d = smokeDetailFromAxios(err)
@@ -2807,8 +2895,13 @@ async function exportAllErParts() {
 
 async function refreshJob({ silent = false } = {}) {
   try {
-    const jobs = silent ? await api.listJobsPoll() : await api.listJobs()
-    currentJob.value = jobs.find((j) => j.project_id === route.params.id) || null
+    const pid = route.params.id
+    const jobs = silent
+      ? await api.listJobsPoll(pid)
+      : await api.listJobs()
+    currentJob.value = silent
+      ? (jobs[0] || null)
+      : (jobs.find((j) => j.project_id === pid) || null)
   } catch (e) {
     if (!silent) throw e
   }
@@ -3408,8 +3501,15 @@ onUnmounted(() => {
     apiQuery,
     apiSmokeBusy,
     apiSmokeFactoryHint,
+    apiSmokeLoginAs,
+    apiSmokePassword,
     apiSmokeResult,
+    apiSmokeRoleOptions,
+    apiSmokeUsername,
     apiSurface,
+    applyApiSmokeDemoCreds,
+    onApiSmokeCredFieldEdit,
+    onApiSmokeLoginAsChange,
     apis,
     applyFillSnapshot,
     applyPptSkin,

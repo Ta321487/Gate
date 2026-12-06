@@ -53,6 +53,8 @@ class DeliveryReadinessContractTest(unittest.TestCase):
         self.assertIn("sameStageAsPrimary", src)
         self.assertIn("请在下方确认匹配", src)
         self.assertIn("请在下方一键生成", src)
+        self.assertIn("请在下方查看进度与日志", src)
+        self.assertIn("progress", src)
 
     def test_builder_caps_blockers_at_three(self):
         src = FE_READY.read_text(encoding="utf-8")
@@ -119,6 +121,8 @@ class DeliveryReadinessContractTest(unittest.TestCase):
         self.assertEqual(out[0]["primaryKey"], "match")
         self.assertFalse(out[0]["canDownload"])
         self.assertEqual(out[1]["phase"], "generating")
+        self.assertEqual(out[1]["primaryKey"], "progress")
+        self.assertEqual(out[1]["blockers"], ["请等待打包完成后再下载"])
         self.assertEqual(out[2]["phase"], "repack")
         self.assertEqual(out[2]["primaryKey"], "review")
         self.assertEqual(out[3]["phase"], "download")

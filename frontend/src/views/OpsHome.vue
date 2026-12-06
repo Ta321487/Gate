@@ -87,7 +87,13 @@
                   >查看失败类型</a>
                   <span class="muted"> · </span>
                 </template>
-                <span class="muted truncate" :title="j.error || ''">{{ shortErr(j.error) }}</span>
+                <LongTextCell
+                  class="ops-err-cell"
+                  :text="j.error || ''"
+                  title="生成错误"
+                  empty="生成未完成"
+                  :preview-chars="48"
+                />
               </div>
             </div>
           </div>
@@ -155,6 +161,7 @@ import { useRouter } from 'vue-router'
 import { NButton } from 'naive-ui'
 import { api, message, toastApiError } from '../api'
 import PageSkeleton from '../components/PageSkeleton.vue'
+import LongTextCell from '../components/LongTextCell.vue'
 import {
   STATUS_FACE,
   formatTokenQuota,
@@ -243,12 +250,6 @@ const controlsGateLabel = computed(() => gateFaceLabel(controlsGateOk.value))
 const tokenQuotaLabel = computed(() =>
   formatTokenQuota(stats.value?.monthly_tokens, stats.value?.monthly_budget),
 )
-
-function shortErr(msg) {
-  const t = String(msg || '').trim()
-  if (!t) return '生成未完成'
-  return t.length > 48 ? `${t.slice(0, 48)}…` : t
-}
 
 function go(to) {
   router.push(to)
@@ -381,11 +382,9 @@ onMounted(load)
   gap: 0 4px;
   align-items: baseline;
 }
-.ops-row-sub .truncate {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
+.ops-row-sub .ops-err-cell {
+  flex: 1;
+  min-width: 0;
 }
 .ops-title {
   min-width: 0;

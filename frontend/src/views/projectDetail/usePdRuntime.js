@@ -87,12 +87,13 @@ export function usePdRuntime({ p, tab, route, ctx }) {
     return ''
   })
 
-  async function refreshRuntime(projectId) {
+  async function refreshRuntime(projectId, { probe = true } = {}) {
     const id = projectId || route.params.id
     if (!id || id === 'undefined' || id === 'null') return
     let data
     try {
-      data = await api.runtime(id)
+      // 监视轮询 probe=false：不 HTTP 探活，避免连刷占池拖死其它页（P8）
+      data = await api.runtime(id, { probe, silent: !probe })
     } catch {
       return
     }
@@ -181,11 +182,11 @@ export function usePdRuntime({ p, tab, route, ctx }) {
       if (rtWatchInFlight) return
       rtWatchInFlight = true
       try {
-        await refreshRuntime()
+        await refreshRuntime(undefined, { probe: false })
       } finally {
         rtWatchInFlight = false
       }
-    }, 1000)
+    }, 1500)
   }
   watch(
     () => [tab.value, rt.backend_status, rt.frontend_status, rtBusyBe.value, rtBusyFe.value],

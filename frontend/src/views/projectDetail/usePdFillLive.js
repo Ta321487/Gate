@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue'
 import { api, message, toastApiError } from '../../api'
 import { statusPillNode } from '../../opsShared'
+import { longTextCellNode } from '../../components/longTextCellNode.js'
 import { FILL_UNIT_KIND_ZH, FILL_UNIT_STATUS_ZH } from './pdLabels'
 
 /**
@@ -19,7 +20,15 @@ export function usePdFillLive({ p }) {
     { title: '类型', key: 'kind', width: 120 },
     { title: '状态', key: 'status', width: 88 },
     { title: '预算字符', key: 'budget_chars', width: 88 },
-    { title: '来源', key: 'source_refs', ellipsis: { tooltip: true } },
+    {
+      title: '来源',
+      key: 'source_refs',
+      render: (r) =>
+        longTextCellNode(
+          Array.isArray(r.source_refs) ? r.source_refs.join(' · ') : r.source_refs,
+          { title: '来源', empty: '—' },
+        ),
+    },
   ]
   const fillLiveSnap = ref(null)
   const fillLiveCols = [

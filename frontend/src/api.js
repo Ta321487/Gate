@@ -265,9 +265,9 @@ export const api = {
     return `/api/projects/${id}/schema/usecase-descriptions.md?${q}`
   },
   getApis: (id) => http.get(`/projects/${id}/apis`),
-  /** 学生端全量冒烟：静默全局 toast，由页面自绘工厂/学生错误 */
-  smokeStudentApis: (id) =>
-    http.post(`/projects/${id}/apis/smoke`, null, { silent: true, timeout: 120000 }),
+  /** 学生端全量冒烟：静默全局 toast，由页面自绘工厂/学生错误；body 可覆盖门户凭据 */
+  smokeStudentApis: (id, body = {}) =>
+    http.post(`/projects/${id}/apis/smoke`, body || {}, { silent: true, timeout: 120000 }),
   erSvgUrl: (id, { mode = 'total', entity, display = 'sample' } = {}) => {
     const q = new URLSearchParams({ mode, display })
     if (entity) q.set('entity', entity)
@@ -280,7 +280,12 @@ export const api = {
     })
     return `/api/projects/${id}/schema/modules.svg?${q}`
   },
-  runtime: (id) => http.get(`/projects/${id}/runtime`),
+  /** probe=false：监视轮询只看端口/进程，不 HTTP 探活、不钉池（P8） */
+  runtime: (id, { probe = true, silent = false } = {}) =>
+    http.get(`/projects/${id}/runtime`, {
+      params: probe ? undefined : { probe: false },
+      ...(silent ? POLL_OPTS : {}),
+    }),
   // 分配端口 / 启停握手可能超过默认 60s；长跑态靠前端轮询，勿用默认超时误杀
   // silent：由 usePdRuntime 区分超时「可能已受理」与普通失败，避免双 toast
   runtimeAction: (id, side, action) =>
@@ -293,7 +298,12 @@ export const api = {
   logs: (id, side, opts) => http.get(`/projects/${id}/logs/${side}`, opts),
   logsPoll: (id, side) => http.get(`/projects/${id}/logs/${side}`, POLL_OPTS),
   listJobs: (opts) => http.get('/jobs', opts),
-  listJobsPoll: () => http.get('/jobs', POLL_OPTS),
+  /** 生成中 lite 轮询：按项目筛，禁止每次拉全表 jobs（P8） */
+  listJobsPoll: (projectId) =>
+    http.get('/jobs', {
+      ...POLL_OPTS,
+      params: projectId ? { project_id: projectId } : undefined,
+    }),
   listJobsByProject: (projectId) =>
     http.get('/jobs', { params: { project_id: projectId } }),
   getJob: (id) => http.get(`/jobs/${id}`),
