@@ -15,7 +15,7 @@
         <section class="card identity af-identity">
           <div class="avatar-slot">
             <el-avatar :size="72" :src="form.avatarUrl || undefined" class="avatar">
-              {{ (form.nickname || form.username || '?').slice(0, 1) }}
+              {{ (displayName || '?').slice(0, 1) }}
             </el-avatar>
             <el-upload
               v-if="form.profileEditable"

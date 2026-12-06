@@ -188,7 +188,7 @@ export function accountFaceFromDelivered(delivered = APP_DELIVERED) {
   return map[group] || 'plain'
 }
 
-/** DOM-CINEMA 双皮：演艺用观演，影院用观影 */
+/** 演艺皮用观演，影院皮用观影 */
 function cinemaFaceFromDelivered(delivered = APP_DELIVERED) {
   const s = delivered?.schema || {}
   return String(s.cinemaFace || s.labels?.cinemaFace || '').trim() || 'cinema'

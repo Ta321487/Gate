@@ -24,14 +24,61 @@
 .checkout-loy .payable { font-weight: 700; font-size: 15px; }
 .tip { margin: 4px 0 0; font-size: 12px; }
 .tip.muted { color: var(--portal-muted, #64748b); }
+.addr-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  width: 100%;
+}
+.addr-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.addr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  text-align: left;
+  cursor: pointer;
+  background: var(--portal-surface, #fff);
+  border: 1px solid var(--portal-line, #e2e8f0);
+  border-radius: var(--portal-radius-sm, 8px);
+  color: inherit;
+  font: inherit;
+}
+.addr-card:hover { border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--portal-line, #e2e8f0)); }
+.addr-card.active {
+  border-color: var(--el-color-primary);
+  box-shadow: inset 0 0 0 1px var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 6%, #fff);
+}
+.addr-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.addr-card-name { font-weight: 600; font-size: 14px; }
+.addr-card-line {
+  font-size: 13px;
+  color: var(--portal-muted, #64748b);
+  line-height: 1.4;
+  word-break: break-word;
+}
 .addr-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 12px;
 }
-.addr-links { margin-top: 4px; }
 .link { font-size: 13px; color: var(--el-color-primary); text-decoration: none; }
-.save-addr { margin-left: 8px; }
 .taste-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 @media (max-width: 520px) {
   .addr-grid { grid-template-columns: 1fr; }

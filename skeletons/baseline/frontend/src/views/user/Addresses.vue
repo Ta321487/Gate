@@ -6,39 +6,36 @@
         <p>{{ defaultAddressHint }}</p>
       </div>
       <div class="tools">
-        <el-button @click="load">刷新</el-button>
         <el-button type="primary" @click="openCreate">新增地址</el-button>
       </div>
     </section>
 
-    <el-table :data="list" stripe empty-text="暂无地址，请新增">
-      <el-table-column label="标签" width="100">
-        <template #default="{ row }">
-          <el-tag size="small" effect="plain">{{ row.tag || '其它' }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="contactName" label="联系人" width="110" />
-      <el-table-column prop="phone" label="手机" width="130" />
-      <el-table-column prop="addressLine" label="详细地址" min-width="200" show-overflow-tooltip />
-      <el-table-column label="默认" width="90">
-        <template #default="{ row }">
-          <el-tag v-if="row.isDefault" size="small" type="success" effect="plain">{{ defaultAddressLabel }}</el-tag>
-          <span v-else class="muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
-        <template #default="{ row }">
+    <p v-if="!list.length" class="empty muted">还没有收货地址，点右上角新增。</p>
+    <div v-else class="addr-list">
+      <article
+        v-for="row in list"
+        :key="row.id"
+        class="card addr-card"
+        :class="{ default: row.isDefault }"
+      >
+        <div class="addr-top">
+          <span class="addr-name">{{ row.contactName }} {{ row.phone }}</span>
+          <el-tag v-if="row.isDefault" size="small" type="warning" effect="plain">{{ defaultAddressLabel }}</el-tag>
+          <el-tag v-if="row.tag" size="small" effect="plain">{{ row.tag }}</el-tag>
+        </div>
+        <p class="addr-line">{{ row.addressLine }}</p>
+        <div class="card-acts">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button
             v-if="!row.isDefault"
             link
-            type="success"
+            type="primary"
             @click="setDefault(row)"
           >{{ defaultAddressLabel }}</el-button>
           <el-button link type="danger" @click="remove(row)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+        </div>
+      </article>
+    </div>
 
     <el-dialog v-model="visible" :title="form.id ? '编辑地址' : '新增地址'" width="480px" destroy-on-close>
       <el-form label-position="top" require-asterisk-position="right">
@@ -208,6 +205,42 @@ onMounted(load)
 .hero p { margin: 0; color: var(--portal-muted, #64748b); font-size: 13px; }
 .tools { display: flex; gap: 8px; }
 .muted { color: var(--portal-muted, #94a3b8); }
+.empty { margin: 24px 0; font-size: 13px; }
+.addr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.addr-card {
+  padding: 12px 14px;
+  border: 1px solid var(--portal-line, #e2e8f0);
+  border-radius: var(--portal-radius-sm, 8px);
+  background: var(--portal-surface, #fff);
+}
+.addr-card.default {
+  border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--portal-line, #e2e8f0));
+  background: color-mix(in srgb, var(--el-color-primary) 5%, #fff);
+}
+.addr-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.addr-name { font-weight: 600; font-size: 14px; }
+.addr-line {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--portal-muted, #64748b);
+  line-height: 1.45;
+  word-break: break-word;
+}
+.card-acts {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
 .grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

@@ -2031,10 +2031,34 @@ function onCategoryChange() {
 function onMultiCategoryChange() {
   if (isGuest.value) {
     categoryIds.value = []
+    categoryId.value = null
     requireLogin(router)
     return
   }
+  // 与筛条勾选对齐；清空时勿残留门户深链的单值 categoryId
+  if (!categoryIds.value?.length) {
+    categoryId.value = null
+  } else if (categoryIds.value.length === 1) {
+    categoryId.value = categoryIds.value[0]
+  } else {
+    categoryId.value = null
+  }
+  const q = { ...route.query }
+  let dropRouteCat = false
+  if (!categoryIds.value?.length) {
+    if (q.categoryId != null) {
+      delete q.categoryId
+      dropRouteCat = true
+    }
+    if (q.categoryIds != null) {
+      delete q.categoryIds
+      dropRouteCat = true
+    }
+  }
   page.value = 1
+  if (dropRouteCat) {
+    router.replace({ path: route.path, query: q })
+  }
   load()
   refreshFollowStatus()
 }
@@ -2462,18 +2486,69 @@ async function loadTags() {
   }
 }
 
+/**
+ * 市面：多维只认筛条 categoryIds（门户深链须先 applyCategoryFromRoute 写入）。
+ * 禁止清空后回落 categoryId，否则「清空再搜」仍带着旧分类。
+ */
+function archiveCategoryQueryParams() {
+  if (multiCategory.value) {
+    const ids = Array.isArray(categoryIds.value) ? categoryIds.value.filter((x) => x != null && String(x).trim() !== '') : []
+    return {
+      categoryId: undefined,
+      categoryIds: ids.length ? ids.join(',') : undefined,
+    }
+  }
+  return {
+    categoryId: categoryId.value || undefined,
+    categoryIds: undefined,
+  }
+}
+
+function parseRouteCategoryToken(raw) {
+  if (raw == null || String(raw).trim() === '') return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : String(raw).trim()
+}
+
+/** 门户货架点分类 → /archive?categoryId=；多维时同步勾选 categoryIds，筛条与请求一致。 */
+function applyCategoryFromRoute(rawCatId, rawCatIds) {
+  if (rawCatIds != null && String(rawCatIds).trim() !== '') {
+    const parts = String(rawCatIds)
+      .split(',')
+      .map((x) => parseRouteCategoryToken(x))
+      .filter((x) => x != null)
+    if (parts.length) {
+      if (multiCategory.value) {
+        categoryIds.value = parts
+        categoryId.value = parts.length === 1 ? parts[0] : null
+      } else {
+        categoryId.value = parts[0]
+        categoryIds.value = []
+      }
+      return true
+    }
+  }
+  const id = parseRouteCategoryToken(rawCatId)
+  if (id == null) return false
+  if (multiCategory.value) {
+    categoryIds.value = [id]
+    categoryId.value = id
+  } else {
+    categoryId.value = id
+  }
+  return true
+}
+
 async function load() {
   const pageSize = isGuest.value ? guestTeaserLimit() : size.value
   let url = '/api/archive'
+  const catParams = archiveCategoryQueryParams()
   let params = {
     page: isGuest.value ? 1 : page.value,
     size: pageSize,
     keyword: keyword.value || undefined,
-    categoryId: multiCategory.value ? undefined : (categoryId.value || undefined),
-    categoryIds:
-      multiCategory.value && categoryIds.value?.length
-        ? categoryIds.value.join(',')
-        : undefined,
+    categoryId: catParams.categoryId,
+    categoryIds: catParams.categoryIds,
     tagIds: tagIds.value?.length ? tagIds.value.join(',') : undefined,
     artist: artistAlbumFilterOn.value ? (artistFilter.value || undefined) : undefined,
     album: artistAlbumFilterOn.value ? (albumFilter.value || undefined) : undefined,
@@ -3144,11 +3219,7 @@ onMounted(async () => {
   if (qWord != null && String(qWord).trim() !== '') {
     keyword.value = String(qWord).trim()
   }
-  const qCat = route.query?.categoryId
-  if (qCat != null && String(qCat).trim() !== '') {
-    const n = Number(qCat)
-    categoryId.value = Number.isFinite(n) ? n : qCat
-  }
+  applyCategoryFromRoute(route.query?.categoryId, route.query?.categoryIds)
   const qAuthor = route.query?.author
   if (qAuthor != null && String(qAuthor).trim() !== '') {
     authorFilter.value = String(qAuthor).trim()
@@ -3176,12 +3247,18 @@ watch(
 )
 
 watch(
-  () => [route.query?.highlight, route.query?.categoryId, route.query?.openApply],
-  async ([hl, cat], [prevHl, prevCat]) => {
-    if (cat !== prevCat && cat != null && String(cat).trim() !== '') {
-      const n = Number(cat)
-      categoryId.value = Number.isFinite(n) ? n : cat
-      await load()
+  () => [
+    route.query?.highlight,
+    route.query?.categoryId,
+    route.query?.categoryIds,
+    route.query?.openApply,
+  ],
+  async ([hl, cat, cats], [prevHl, prevCat, prevCats]) => {
+    if (cat !== prevCat || cats !== prevCats) {
+      if (applyCategoryFromRoute(cat, cats)) {
+        page.value = 1
+        await load()
+      }
     }
     if (hl !== prevHl || route.query?.openApply === '1') await openHighlightFromRoute()
   },

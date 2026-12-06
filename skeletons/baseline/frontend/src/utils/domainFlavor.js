@@ -574,7 +574,7 @@ export function specialPageCopy(kind) {
     motif: flavor.motif,
     appName,
     domainLabel,
-    theme: delivered.theme || 'lib-ink',
+    // 主题 id（如 shop-lime）仅内部配色用，禁止进学生可见文案
     title: block.title,
     lead: block.lead,
     hint: block.hint || '',

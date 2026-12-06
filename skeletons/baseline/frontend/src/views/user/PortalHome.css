@@ -371,14 +371,22 @@
   background: #fff;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--portal-accent, #0b6e75) 35%, transparent);
 }
-.mall-banner-fallback {
+.mall-banner-copy {
   position: absolute;
   inset: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: 28px;
+  padding: 28px 28px 36px;
+  /* 左侧分类条占宽，文案右移避免叠穿 */
+  padding-left: calc(clamp(148px, 18vw, 200px) + 20px);
   color: #fff;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 28%, rgba(0, 0, 0, 0.52));
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.mall-banner-copy--plain {
   background: linear-gradient(180deg, transparent 30%, rgba(0, 0, 0, 0.45));
 }
 .mall-banner-kicker {

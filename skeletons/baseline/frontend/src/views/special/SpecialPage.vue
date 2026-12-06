@@ -3,7 +3,7 @@
     <div class="sp-glow" aria-hidden="true" />
     <div class="sp-card">
       <div class="sp-brand">{{ copy.appName }}</div>
-      <p class="sp-domain">{{ copy.domainLabel }} · {{ themeLabel }}</p>
+      <p v-if="copy.domainLabel" class="sp-domain">{{ copy.domainLabel }}</p>
 
       <SpecialMotif :name="copy.motif" />
 
@@ -43,7 +43,6 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import SpecialMotif from '../../components/SpecialMotif.vue'
 import { specialPageCopy } from '../../utils/domainFlavor.js'
-import { getDelivered } from '../../utils/domainSchema.js'
 import { homePathAfterLogin } from '../../utils/staffPosts.js'
 
 const props = defineProps({
@@ -53,7 +52,6 @@ const props = defineProps({
 
 const router = useRouter()
 const copy = computed(() => specialPageCopy(props.kind))
-const themeLabel = computed(() => getDelivered().theme || 'default')
 const canBack = computed(() => typeof window !== 'undefined' && window.history.length > 1)
 
 function goHome() {

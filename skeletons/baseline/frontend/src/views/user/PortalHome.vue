@@ -24,9 +24,10 @@
               :style="mallBannerStyle"
               @click="onMallBanner"
             >
-              <div v-if="!mallBannerSrc" class="mall-banner-fallback">
+              <!-- 有图也叠标题/导语；禁只在无图 fallback 才露字（管理端导语否则用户侧空白） -->
+              <div class="mall-banner-copy" :class="{ 'mall-banner-copy--plain': !mallBannerSrc }">
                 <p class="mall-banner-kicker">{{ mallBannerTitle }}</p>
-                <p class="mall-banner-lead">{{ mallBannerLead }}</p>
+                <p v-if="mallBannerLead" class="mall-banner-lead">{{ mallBannerLead }}</p>
               </div>
             </button>
             <div v-if="mallSlides.length > 1" class="mall-dots">

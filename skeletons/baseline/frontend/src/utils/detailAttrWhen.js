@@ -18,6 +18,10 @@ const WHEN_BY_CATALOG = {
     loadCap: ['哑铃', '杠铃', '壶铃'],
     resistance: ['弹力带', '拉力'],
   },
+  // 农产：采摘只挂鲜品/粮；种子·工具有产地无采摘（含旧皮「粮油」）
+  farm: {
+    harvestOn: ['水果', '蔬菜', '粮食', '粮油'],
+  },
 }
 
 function catalogKind() {

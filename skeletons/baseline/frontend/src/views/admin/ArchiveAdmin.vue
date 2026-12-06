@@ -357,6 +357,8 @@
             v-model="form[f.key]"
             :body-field="archive.bodyField || ''"
           />
+          <p v-if="f.key === 'sellerNote'" class="form-hint">顾客打开详情时，会在介绍区看到这里填写的内容。</p>
+          <p v-if="f.key === 'buyNotice'" class="form-hint">顾客打开详情时，会在「购买须知」里看到；不是公告。</p>
         </el-form-item>
         <el-form-item label="封面">
           <div class="cover-edit">

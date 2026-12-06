@@ -1181,6 +1181,10 @@ const orderRoutes = [
     children: [
       { path: '', redirect: '/archive' },
       { path: 'archive', component: () => import('../views/user/ArchiveBrowse.vue') },
+      {
+        path: 'archive/item/:id',
+        component: () => import('../views/user/ArchiveItemDetail.vue'),
+      },
       { path: 'cart', component: () => import('../views/user/Cart.vue') },
       { path: 'orders', component: () => import('../views/user/MyOrders.vue') },
       { path: 'addresses', component: () => import('../views/user/Addresses.vue') },

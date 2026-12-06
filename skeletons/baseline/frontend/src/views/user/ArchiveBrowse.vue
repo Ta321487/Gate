@@ -178,7 +178,7 @@
             @keyup.enter="load"
           />
         </div>
-        <el-button type="primary" size="small" class="search-submit" @click="load">搜索</el-button>
+        <el-button type="primary" class="search-submit" @click="load">搜索</el-button>
         <el-button
           v-if="hotRankOn"
           size="small"
@@ -595,10 +595,9 @@
               >{{ teamInviteLabel }}</el-button>
               <el-button
                 v-if="favOn && !isGuest"
-                class="act-secondary"
+                class="act-secondary act-fav"
                 size="small"
-                :type="favIds.includes(row.id) ? 'warning' : 'default'"
-                :class="{ 'like-pulse': favPulseId === row.id }"
+                :class="{ 'is-on': favIds.includes(row.id), 'like-pulse': favPulseId === row.id }"
                 @click="toggleFav(row)"
               >{{ favIds.includes(row.id) ? favoritedVerb : favoritesVerb }}</el-button>
               <el-button
@@ -668,8 +667,9 @@
         </el-button>
         <el-button
           v-if="favOn && !isGuest"
+          class="act-fav"
           size="small"
-          :type="favIds.includes(splitSelected.id) ? 'warning' : 'default'"
+          :class="{ 'is-on': favIds.includes(splitSelected.id) }"
           @click="toggleFav(splitSelected)"
         >{{ favIds.includes(splitSelected.id) ? favoritedVerb : favoritesVerb }}</el-button>
         <el-button
@@ -1025,7 +1025,8 @@
           >{{ applyActionLabel(detail) }}</el-button>
           <el-button
             v-if="favOn && !isGuest"
-            :type="favIds.includes(detail.id) ? 'warning' : 'default'"
+            class="act-fav"
+            :class="{ 'is-on': favIds.includes(detail.id) }"
             @click="toggleFav(detail)"
           >{{ favIds.includes(detail.id) ? favoritedVerb : favoritesVerb }}</el-button>
           <el-button

@@ -276,7 +276,10 @@ function mapMallCard(row) {
   }
 }
 
-/** 门户侧栏只挂品类维；用途/目标等其它维留给目录筛选，避免扁列表长得像子菜单。 */
+/**
+ * 门户侧栏：有「品类」维时只挂品类（用途/目标留给目录多选，避免扁列表像子菜单）。
+ * 无「品类」维（如训练目标+器材类型）时挂全部分类，侧栏可点、点完进列表带筛。
+ */
 function mallRailCategories(raw) {
   const rows = (Array.isArray(raw) ? raw : []).filter((c) => c && c.id != null)
   const hasDim = rows.some((c) => String(c.dimension || '').trim())
@@ -352,6 +355,7 @@ function goCategory(cat) {
     goArchive()
     return
   }
+  // 市面：URL 只带单分类 id；浏览页多维时自行写入 categoryIds 再查
   router.push({ path: '/archive', query: { categoryId: String(cat.id) } })
 }
 

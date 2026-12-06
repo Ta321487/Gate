@@ -56,7 +56,16 @@
                 size="large"
                 @click="goTicketApply"
               >{{ ticketApplyLabel }}</el-button>
-              <el-button v-if="favOn" size="large" @click="fav">{{ favored ? '已收藏' : '收藏' }}</el-button>
+              <el-button
+                v-if="favOn"
+                size="large"
+                class="aid-fav"
+                :class="{ 'is-on': favored }"
+                @click="fav"
+              >
+                <el-icon class="aid-fav-ico"><StarFilled v-if="favored" /><Star v-else /></el-icon>
+                {{ favored ? favoritedVerb : favoritesVerb }}
+              </el-button>
               <el-button size="large" plain @click="goList">{{ backListLabel }}</el-button>
             </div>
           </div>
@@ -112,6 +121,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Star, StarFilled } from '@element-plus/icons-vue'
 import http from '../../api/http'
 import EmptyHint from '../../components/EmptyHint.vue'
 import { toggleFavorite, touchBrowseHistory, upsertCart } from '../../utils/apiCalls'
@@ -125,7 +135,7 @@ import {
   schemaLabels,
 } from '../../utils/domainSchema.js'
 import { shouldShowDetailAttr } from '../../utils/detailAttrWhen.js'
-import { requireLogin } from '../../utils/session'
+import { isLoggedIn, requireLogin } from '../../utils/session'
 
 const route = useRoute()
 const router = useRouter()
@@ -162,11 +172,21 @@ const contentOn = computed(() => {
   return !!s || hasCap('content')
 })
 const favOn = computed(() => hasCap('favorites'))
+const favoritesVerb = computed(() => labels.favoritesVerb || '收藏')
+const favoritedVerb = computed(() => labels.favoritedVerb || '已收藏')
+const favoritesCancelLabel = computed(() => labels.favoritesCancelLabel || '已取消收藏')
 const reviewOn = computed(() => hasCap('order_review'))
 const priceOn = computed(() => mallOrderOn.value || seatOn.value || authorLooksLikePrice.value)
+/** 与档案字段 sellerNote 的 label 对齐（农产=简介、手作=工艺说明…），管理端改同一字段 */
+const sellerNoteLabel = computed(() => {
+  const f = (archiveCopy().fields || []).find((x) => x?.key === 'sellerNote')
+  const lab = String(f?.label || '').trim()
+  return lab || '详细介绍'
+})
 const introTab = computed(() => {
   if (seatOn.value && isPerformance.value) return '项目详情'
-  return contentOn.value ? '正文' : '详细介绍'
+  if (contentOn.value) return '正文'
+  return sellerNoteLabel.value
 })
 const seatCtaLabel = computed(() => labels.seatSelectCta || '选座')
 const backListLabel = computed(() => {
@@ -214,7 +234,13 @@ const slotCtaLabel = computed(() => {
   const verb = getSchema()?.entities?.reservation?.verbs?.apply || '预约'
   return labels.slotBookLabel || `选择时段${verb}`
 })
+/** 眉题优先类目（浇水壶→工具）；禁整域「农产品」压在农具上头 */
 const entityLabel = computed(() => {
+  const names = Array.isArray(row.value?.categoryNames)
+    ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
+    : []
+  const cat = String(row.value?.categoryName || '').trim() || names.join(' · ')
+  if (cat) return cat
   const e = getSchema()?.entities?.archive
   return e?.label || labels.archiveItemLabel || ''
 })
@@ -231,9 +257,10 @@ const showPriceLabel = computed(() => {
   return true
 })
 const buyLabel = computed(() => labels.buyNowLabel || '加入购物车')
+/** 商城：购买须知=商品字段 buyNotice（市面语义，≠ 公告）；选座仍走公告 by-title */
 const noticeTab = computed(() => {
   if (seatOn.value) return labels.cinemaNoticeLabel || '购票须知'
-  if (mallOrderOn.value) return '购买须知'
+  if (mallOrderOn.value) return labels.shopBuyNoticeTab || '购买须知'
   if (slotOn.value) return '预约说明'
   if (contentOn.value) return '阅读说明'
   if (borrowSurfaceOn.value) {
@@ -277,7 +304,14 @@ const noticeFallback = computed(
                     ? '提交申请后可在「我的单据」查看进度与续办说明。'
                     : '请按页面说明了解办理要求。'),
 )
-const noticeText = computed(() => noticeLive.value || noticeFallback.value)
+/** 商城读商品 buyNotice；选座读公告 live；其它脸用兜底 */
+const noticeText = computed(() => {
+  if (mallOrderOn.value) {
+    const raw = String(row.value?.buyNotice || row.value?.buy_notice || '').trim()
+    return raw || noticeFallback.value
+  }
+  return noticeLive.value || noticeFallback.value
+})
 
 const authorLooksLikePrice = computed(() => {
   const f = (archiveCopy().fields || []).find((x) => x?.key === 'author')
@@ -336,7 +370,7 @@ const detailAttrLines = computed(() => {
   if (!row.value || contentOn.value) return []
   const skip = new Set([
     'title', 'author', 'isbn', 'category', 'categoryIds', 'stock', 'coverUrl',
-    'sellerNote', 'promoPrice', 'promoStart', 'promoEnd',
+    'sellerNote', 'buyNotice', 'promoPrice', 'promoStart', 'promoEnd',
   ])
   const names = Array.isArray(row.value.categoryNames) && row.value.categoryNames.length
     ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
@@ -372,7 +406,10 @@ const seatShowFacts = computed(() => {
 })
 const introHtml = computed(() => {
   const raw = String(row.value?.sellerNote || row.value?.content || '').trim()
-  if (!raw) return contentOn.value ? '<p>暂无正文</p>' : '<p>暂无详细介绍</p>'
+  if (!raw) {
+    const empty = contentOn.value ? '暂无正文' : `暂无${sellerNoteLabel.value}`
+    return `<p>${empty}</p>`
+  }
   if (/<[a-z][\s\S]*>/i.test(raw)) return raw
   return `<p>${raw.replace(/</g, '&lt;')}</p>`
 })
@@ -449,6 +486,7 @@ async function fetchNoticeBody(title) {
 async function loadNoticeBodies() {
   buyNoticeLive.value = ''
   noticeLive.value = ''
+  // 仅选座从公告拉须知；商城购买须知挂商品字段，禁止套公告
   if (!seatOn.value) return
   const jobs = []
   if (isPerformance.value) {
@@ -466,24 +504,36 @@ async function loadNoticeBodies() {
   await Promise.all(jobs)
 }
 
+async function syncFavored(itemId) {
+  favored.value = false
+  if (!favOn.value || !itemId || !isLoggedIn()) return
+  try {
+    const res = await http.get('/api/favorites/ids')
+    const ids = (res.data?.ids || []).map(Number)
+    favored.value = ids.includes(Number(itemId))
+  } catch {
+    favored.value = false
+  }
+}
+
 async function load() {
   loading.value = true
   reviews.value = []
   goodRate.value = null
   qty.value = 1
   tab.value = 'intro'
+  favored.value = false
   buyNoticeLive.value = ''
   noticeLive.value = ''
   try {
     const res = await http.get(`/api/archive/${route.params.id}`)
     row.value = res.data || null
     if (row.value?.id) {
-      await Promise.all([loadReviews(row.value.id), loadNoticeBodies()])
+      const jobs = [loadReviews(row.value.id), loadNoticeBodies(), syncFavored(row.value.id)]
       if (hasCap('browse_history')) {
-        try {
-          await touchBrowseHistory(row.value.id)
-        } catch { /* ignore */ }
+        jobs.push(touchBrowseHistory(row.value.id).catch(() => {}))
       }
+      await Promise.all(jobs)
     }
   } catch {
     row.value = null
@@ -504,7 +554,7 @@ async function fav() {
   if (!row.value || !requireLogin(router)) return
   const res = await toggleFavorite(row.value.id)
   favored.value = !!res.data?.favorited
-  ElMessage.success(favored.value ? '已收藏' : '已取消收藏')
+  ElMessage.success(favored.value ? favoritedVerb.value : favoritesCancelLabel.value)
 }
 
 watch(() => route.params.id, load)
@@ -723,6 +773,26 @@ onMounted(load)
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+  align-items: center;
+}
+/* 收藏：轻量星标态，禁 warning 实心/与加购抢主色 */
+.aid-fav {
+  min-width: 7.5rem;
+  font-weight: 550;
+}
+.aid-fav .aid-fav-ico {
+  margin-right: 4px;
+  font-size: 15px;
+  color: var(--portal-muted, #5b6b76);
+}
+.aid-fav.is-on {
+  color: var(--portal-accent, #0b6e75);
+  border-color: color-mix(in srgb, var(--portal-accent, #0b6e75) 42%, var(--portal-line, #e2e8e6));
+  background: color-mix(in srgb, var(--portal-accent, #0b6e75) 10%, var(--portal-surface, #fff));
+  font-weight: 650;
+}
+.aid-fav.is-on .aid-fav-ico {
+  color: var(--portal-accent, #0b6e75);
 }
 .aid-tabs {
   padding: 18px 22px 22px;

@@ -687,6 +687,7 @@ public class ArchiveController {
             case "callno" -> "callNo";
             case "conditiongrade" -> "conditionGrade";
             case "sellernote" -> "sellerNote";
+            case "buynotice" -> "buyNotice";
             case "spicylevel" -> "spicyLevel";
             case "isvegetarian" -> "isVegetarian";
             case "requirestraining" -> "requiresTraining";

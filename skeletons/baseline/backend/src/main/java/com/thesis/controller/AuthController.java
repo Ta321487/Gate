@@ -36,8 +36,8 @@ public class AuthController {
     @Value("${thesis.local-dev.captcha-plain:false}")
     private boolean captchaPlain;
 
-    @Value("${thesis.shop-marketplace:false}")
-    private boolean shopMarketplace;
+    /** 与 AppPolicy / schema.shopMarketplace 同真源，避免 yml 漏键时注册口与前端分叉。 */
+    private boolean shopMarketplace = com.thesis.config.AppPolicy.SHOP_MARKETPLACE;
 
     /** 去掉 0/O、1/I/L 等易混字符 */
     private static final char[] CAPTCHA_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ".toCharArray();

@@ -278,6 +278,8 @@ async function load() {
   form.orgId = data.orgId || null
   form.securityQuestion = ''
   clearPasswords()
+  // 与顶栏 /「我的账户」对齐：打开资料即刷新本地昵称头像，避免账户页仍是登录时旧缓存
+  syncProfileDisplay({ nickname: form.nickname, avatarUrl: form.avatarUrl })
   if (data.mustChangePassword != null) setMustChangePassword(!!data.mustChangePassword)
   if (showBuyerLoyalty.value) {
     try {

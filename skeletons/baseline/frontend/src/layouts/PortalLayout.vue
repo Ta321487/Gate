@@ -525,7 +525,8 @@ async function logout() {
   padding-right: 72px;
 }
 .portal[data-has-side-rail='1'] :deep(.ai-float) {
-  right: 84px;
+  /* 侧栏宽 56px、FAB 52px：贴右同列，禁止再左推成台阶 */
+  right: 2px;
 }
 .body {
   flex: 1;

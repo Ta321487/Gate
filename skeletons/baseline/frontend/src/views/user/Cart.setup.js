@@ -210,6 +210,15 @@ const list = ref([])
 const addresses = ref([])
 const placing = ref(false)
 const checkoutVisible = ref(false)
+const addrEditVisible = ref(false)
+const addrSaving = ref(false)
+const addrDraft = reactive({
+  contactName: '',
+  phone: '',
+  addressLine: '',
+  tag: '家',
+  isDefault: false,
+})
 const rechargeVisible = ref(false)
 const specVisible = ref(false)
 const specFromId = ref(0)
@@ -459,21 +468,22 @@ async function openCheckout() {
   try {
     const me = await http.get('/api/profile')
     const extras = me.data?.extras || {}
-    const phone = me.data?.phone || ''
     if (isFood.value && extras.pickupType && deliveryOptions.value.includes(extras.pickupType)) {
       form.deliveryType = extras.pickupType
     }
-    if (extras.receiverName) form.receiverName = extras.receiverName
     if (extras.allergyNote && isFood.value) form.tasteNote = extras.allergyNote
-    if (extras.deliveryAddress) form.addressLine = extras.deliveryAddress
-    if (extras.receiveAddress) form.addressLine = extras.receiveAddress
-    if (phone && !form.receiverPhone) form.receiverPhone = phone
+    // 资料「下单备注偏好」→ 结算备注预填（可改）；忌与忌口串台
+    const prefRemark = String(extras.defaultRemark || '').trim()
+    if (prefRemark) form.remark = prefRemark
+    // 资料默认收货信息只预填「新增地址」草稿，结算页不再摊开手填
+    addrDraft.contactName = extras.receiverName || me.data?.realName || ''
+    addrDraft.phone = me.data?.phone || ''
+    addrDraft.addressLine = extras.deliveryAddress || extras.receiveAddress || ''
+    addrDraft.tag = tagOptions.value[0] || '家'
+    addrDraft.isDefault = !addresses.value.length
   } catch { /* ignore */ }
   const def = addresses.value.find((a) => a.isDefault) || addresses.value[0]
-  if (def) {
-    form.addressId = def.id
-    onPickAddress(def.id)
-  }
+  if (def) selectAddress(def.id)
   checkoutVisible.value = true
   if (groupBuy.value) {
     const res = await http.get('/api/group-buys/open')
@@ -486,23 +496,35 @@ async function openCheckout() {
   }
 }
 
-function onPickAddress(id) {
+function selectAddress(id) {
   const a = addresses.value.find((x) => x.id === id)
   if (!a) return
+  form.addressId = a.id
   form.receiverName = a.contactName || ''
   form.receiverPhone = a.phone || ''
   form.addressLine = a.addressLine || ''
   form.tag = a.tag || tagOptions.value[0] || '家'
 }
 
-async function saveAsAddress() {
-  if (!form.receiverName?.trim() || !form.receiverPhone?.trim() || !form.addressLine?.trim()) {
-    ElMessage.warning('请先填写收货人、手机与地址')
+function openNewAddress() {
+  if (!addrDraft.contactName && !addrDraft.phone && !addrDraft.addressLine) {
+    addrDraft.tag = tagOptions.value[0] || '家'
+    addrDraft.isDefault = !addresses.value.length
+  } else {
+    addrDraft.tag = addrDraft.tag || tagOptions.value[0] || '家'
+    if (addrDraft.isDefault == null) addrDraft.isDefault = !addresses.value.length
+  }
+  addrEditVisible.value = true
+}
+
+async function submitNewAddress() {
+  const name = String(addrDraft.contactName || '').trim()
+  const phone = String(addrDraft.phone || '').trim()
+  const line = String(addrDraft.addressLine || '').trim()
+  if (!name || !phone || !line) {
+    ElMessage.warning('请填写收货人、手机与详细地址')
     return
   }
-  const name = form.receiverName.trim()
-  const phone = form.receiverPhone.trim()
-  const line = form.addressLine.trim()
   const existed = addresses.value.find(
     (a) =>
       String(a.contactName || '').trim() === name
@@ -510,23 +532,29 @@ async function saveAsAddress() {
       && String(a.addressLine || '').trim() === line,
   )
   if (existed) {
-    form.addressId = existed.id
-    onPickAddress(existed.id)
-    ElMessage.warning('地址簿中已有相同收货信息')
+    selectAddress(existed.id)
+    addrEditVisible.value = false
+    ElMessage.warning('地址簿中已有相同收货信息，已为你选中')
     return
   }
-  const asDefault = form.saveAsDefault || !addresses.value.length
-  const res = await http.post('/api/addresses', {
-    contactName: name,
-    phone,
-    addressLine: line,
-    tag: normalizeAddressTag(form.tag),
-    isDefault: asDefault,
-  })
-  await loadAddresses()
-  if (res.data?.id) {
-    form.addressId = res.data.id
-    ElMessage.success(asDefault ? '已保存并设为默认' : '已保存到地址簿')
+  const asDefault = !!addrDraft.isDefault || !addresses.value.length
+  addrSaving.value = true
+  try {
+    const res = await http.post('/api/addresses', {
+      contactName: name,
+      phone,
+      addressLine: line,
+      tag: normalizeAddressTag(addrDraft.tag),
+      isDefault: asDefault,
+    })
+    await loadAddresses()
+    if (res.data?.id) {
+      selectAddress(res.data.id)
+      ElMessage.success(asDefault ? '已保存并设为默认' : '已保存到地址簿')
+    }
+    addrEditVisible.value = false
+  } finally {
+    addrSaving.value = false
   }
 }
 
@@ -595,8 +623,8 @@ async function submitOrder() {
     }
   }
   if (needAddress.value) {
-    if (!form.receiverName?.trim() || !form.receiverPhone?.trim() || !form.addressLine?.trim()) {
-      ElMessage.warning('请填写收货人、手机与详细地址')
+    if (!form.addressId || !form.receiverName?.trim() || !form.receiverPhone?.trim() || !form.addressLine?.trim()) {
+      ElMessage.warning(addresses.value.length ? '请选择收货地址' : '请先新增收货地址')
       return
     }
   }

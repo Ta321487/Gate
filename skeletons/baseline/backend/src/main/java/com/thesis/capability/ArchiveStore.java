@@ -349,6 +349,60 @@ public final class ArchiveStore {
         return multiCategoryEnabled && ITEM_CAT != null && !ITEM_CAT.isBlank();
     }
 
+    /**
+     * 市面多维筛：同维 OR、跨维 AND；无维列或单 id 时按勾选 OR/单点。
+     * 禁止对每个 id 一律 AND EXISTS（勾「减脂+哑铃」会空列表）。
+     */
+    private static void appendMultiCategoryFilter(
+            StringBuilder where, List<Object> args, List<Long> rawIds) {
+        List<Long> cids = new ArrayList<>();
+        for (Long cid : rawIds) {
+            if (cid != null && cid > 0) cids.add(cid);
+        }
+        if (cids.isEmpty()) return;
+
+        Map<String, List<Long>> byDim = new LinkedHashMap<>();
+        if (hasDimensionColumn() && cids.size() > 1) {
+            String ph = String.join(",", Collections.nCopies(cids.size(), "?"));
+            List<Map<String, Object>> rows = db().query(
+                    "SELECT id, IFNULL(dimension,'') AS dimension FROM " + CAT
+                            + " WHERE id IN (" + ph + ")",
+                    (rs, i) -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getLong("id"));
+                        String d = rs.getString("dimension");
+                        m.put("dimension", d == null ? "" : d.trim());
+                        return m;
+                    },
+                    cids.toArray());
+            Map<Long, String> dimOf = new HashMap<>();
+            for (Map<String, Object> row : rows) {
+                dimOf.put(toLong(row.get("id")), String.valueOf(row.get("dimension")));
+            }
+            for (Long cid : cids) {
+                byDim.computeIfAbsent(dimOf.getOrDefault(cid, ""), k -> new ArrayList<>()).add(cid);
+            }
+        } else {
+            byDim.put("", cids);
+        }
+
+        for (List<Long> group : byDim.values()) {
+            if (group == null || group.isEmpty()) continue;
+            if (group.size() == 1) {
+                where.append(" AND EXISTS (SELECT 1 FROM ").append(ITEM_CAT)
+                        .append(" ic WHERE ic.item_id=").append(ITEM)
+                        .append(".id AND ic.category_id=?)");
+                args.add(group.get(0));
+            } else {
+                String inPh = String.join(",", Collections.nCopies(group.size(), "?"));
+                where.append(" AND EXISTS (SELECT 1 FROM ").append(ITEM_CAT)
+                        .append(" ic WHERE ic.item_id=").append(ITEM)
+                        .append(".id AND ic.category_id IN (").append(inPh).append("))");
+                args.addAll(group);
+            }
+        }
+    }
+
     public static boolean hasDimensionColumn() {
         if (hasDimensionCol == null) hasDimensionCol = hasCategoryColumn("dimension");
         return hasDimensionCol;
@@ -934,6 +988,7 @@ public final class ArchiveStore {
         patchOptStr(id, patch, "callNo", "call_no", 64);
         patchOptStr(id, patch, "conditionGrade", "condition_grade", 16);
         patchOptStr(id, patch, "sellerNote", "seller_note", 255);
+        patchOptStr(id, patch, "buyNotice", "buy_notice", 2000);
         patchOptInt(id, patch, "needPermit", "need_permit");
         patchOptInt(id, patch, "monthLimit", "month_limit");
         patchOptInt(id, patch, "pityN", "pity_n");
@@ -1672,14 +1727,8 @@ public final class ArchiveStore {
             if ((cids == null || cids.isEmpty()) && categoryId != null && categoryId > 0) {
                 cids = List.of(categoryId);
             }
-            if (cids != null) {
-                for (Long cid : cids) {
-                    if (cid == null || cid <= 0) continue;
-                    where.append(" AND EXISTS (SELECT 1 FROM ").append(ITEM_CAT)
-                            .append(" ic WHERE ic.item_id=").append(ITEM)
-                            .append(".id AND ic.category_id=?)");
-                    args.add(cid);
-                }
+            if (cids != null && !cids.isEmpty()) {
+                appendMultiCategoryFilter(where, args, cids);
             }
         } else if (categoryId != null && categoryId > 0) {
             where.append(" AND category_id=?");
@@ -2020,6 +2069,7 @@ public final class ArchiveStore {
         putOptStr(m, rs, "call_no", "callNo");
         putOptStr(m, rs, "condition_grade", "conditionGrade");
         putOptStr(m, rs, "seller_note", "sellerNote");
+        putOptStr(m, rs, "buy_notice", "buyNotice");
         putOptInt(m, rs, "need_permit", "needPermit");
         putOptInt(m, rs, "month_limit", "monthLimit");
         putOptInt(m, rs, "pity_n", "pityN");

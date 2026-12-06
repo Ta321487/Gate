@@ -150,50 +150,30 @@
         </el-form-item>
         <template v-if="needAddress">
           <el-form-item label="收货地址" required>
-            <el-select
-              v-model="form.addressId"
-              clearable
-              filterable
-              placeholder="选择已有地址"
-              style="width: 100%"
-              @change="onPickAddress"
-            >
-              <el-option
-                v-for="a in addresses"
-                :key="a.id"
-                :label="`${a.isDefault ? '★ ' : ''}${a.tag || '地址'} · ${a.contactName} ${a.phone} · ${a.addressLine}`"
-                :value="a.id"
-              />
-            </el-select>
-            <div class="addr-links">
+            <div class="addr-toolbar">
+              <el-button type="primary" link @click="openNewAddress">新增地址</el-button>
               <router-link class="link" to="/addresses">管理地址簿</router-link>
             </div>
-          </el-form-item>
-          <div class="addr-grid">
-            <el-form-item label="收货人" required>
-              <el-input v-model="form.receiverName" maxlength="32" />
-            </el-form-item>
-            <el-form-item label="手机" required>
-              <el-input v-model="form.receiverPhone" maxlength="20" />
-            </el-form-item>
-          </div>
-          <el-form-item label="详细地址" required>
-            <el-input v-model="form.addressLine" type="textarea" :rows="2" maxlength="200" />
-          </el-form-item>
-          <el-form-item label="地址标签">
-            <el-select
-              v-model="form.tag"
-              filterable
-              placeholder="请选择标签"
-              style="width: 100%"
-            >
-              <el-option v-for="t in tagOptions" :key="t" :label="t" :value="t" />
-            </el-select>
-          </el-form-item>
-          <el-form-item>
-            <el-checkbox v-model="form.saveAsDefault">{{ defaultAddressSaveLabel }}</el-checkbox>
-            <el-button text type="primary" class="save-addr" @click="saveAsAddress">保存到地址簿</el-button>
-            <p v-if="defaultAddressHint" class="tip muted">{{ defaultAddressHint }}</p>
+            <p v-if="!addresses.length" class="tip muted">还没有收货地址，请先新增后再下单。</p>
+            <div v-else class="addr-cards" role="radiogroup" aria-label="收货地址">
+              <button
+                v-for="a in addresses"
+                :key="a.id"
+                type="button"
+                class="addr-card"
+                :class="{ active: form.addressId === a.id }"
+                role="radio"
+                :aria-checked="form.addressId === a.id"
+                @click="selectAddress(a.id)"
+              >
+                <span class="addr-card-top">
+                  <span class="addr-card-name">{{ a.contactName }} {{ a.phone }}</span>
+                  <el-tag v-if="a.isDefault" size="small" type="warning" effect="plain">默认</el-tag>
+                  <el-tag v-if="a.tag" size="small" effect="plain">{{ a.tag }}</el-tag>
+                </span>
+                <span class="addr-card-line">{{ a.addressLine }}</span>
+              </button>
+            </div>
           </el-form-item>
         </template>
         <template v-if="isFood && foodThicken">
@@ -387,6 +367,35 @@
       <template #footer>
         <el-button @click="specVisible = false">取消</el-button>
         <el-button type="primary" :disabled="!specPickId" @click="confirmSpec">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="addrEditVisible" title="新增收货地址" width="440px" append-to-body destroy-on-close>
+      <el-form label-position="top">
+        <div class="addr-grid">
+          <el-form-item label="收货人" required>
+            <el-input v-model="addrDraft.contactName" maxlength="32" />
+          </el-form-item>
+          <el-form-item label="手机" required>
+            <el-input v-model="addrDraft.phone" maxlength="20" />
+          </el-form-item>
+        </div>
+        <el-form-item label="详细地址" required>
+          <el-input v-model="addrDraft.addressLine" type="textarea" :rows="2" maxlength="200" />
+        </el-form-item>
+        <el-form-item label="地址标签">
+          <el-select v-model="addrDraft.tag" filterable placeholder="请选择标签" style="width: 100%">
+            <el-option v-for="t in tagOptions" :key="t" :label="t" :value="t" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-checkbox v-model="addrDraft.isDefault">{{ defaultAddressSaveLabel }}</el-checkbox>
+          <p v-if="defaultAddressHint" class="tip muted">{{ defaultAddressHint }}</p>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="addrEditVisible = false">取消</el-button>
+        <el-button type="primary" :loading="addrSaving" @click="submitNewAddress">保存并选用</el-button>
       </template>
     </el-dialog>
 

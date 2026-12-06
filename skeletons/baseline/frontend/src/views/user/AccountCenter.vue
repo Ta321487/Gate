@@ -75,7 +75,8 @@ import {
   collectAccountHubItems,
   groupAccountHubItems,
 } from '../../utils/portalShellNav.js'
-import { chromeDisplayName, isLoggedIn, onProfileDisplayChange, requireLogin } from '../../utils/session.js'
+import http from '../../api/http'
+import { chromeDisplayName, isLoggedIn, onProfileDisplayChange, requireLogin, syncProfileDisplay } from '../../utils/session.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -98,6 +99,21 @@ function refreshUser() {
 
 watch(() => route.fullPath, refreshUser)
 
+async function pullProfileDisplay() {
+  if (!isLoggedIn()) return
+  try {
+    const res = await http.get('/api/profile')
+    const data = res.data || {}
+    syncProfileDisplay({
+      nickname: data.nickname || '',
+      avatarUrl: data.avatarUrl || '',
+    })
+    refreshUser()
+  } catch {
+    /* 短页可先用本地缓存；失败不挡入口 */
+  }
+}
+
 let offProfile
 onMounted(() => {
   refreshUser()
@@ -105,6 +121,7 @@ onMounted(() => {
     nickname.value = n || ''
     avatarUrl.value = a || ''
   })
+  pullProfileDisplay()
 })
 onUnmounted(() => offProfile?.())
 

@@ -24,8 +24,8 @@ public class CommonController {
     @Value("${thesis.register-role:user}")
     private String registerRole;
 
-    @Value("${thesis.shop-marketplace:false}")
-    private boolean shopMarketplace;
+    /** 与 AppPolicy 同真源（勿仅靠 yml 默认 false，否则 meta 与 schema 拧）。 */
+    private boolean shopMarketplace = com.thesis.config.AppPolicy.SHOP_MARKETPLACE;
 
     @GetMapping("/meta")
     public R<Map<String, Object>> meta() {
