@@ -15,7 +15,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.models import Job, Project, ProjectStatus
 from app.schemas import (
     ApiOk,
@@ -56,18 +56,42 @@ from app.api.projects.common import (
 router = APIRouter(tags=["预览运行"])
 
 @router.get("/{project_id}/runtime", response_model=RuntimeState, summary="预览运行状态")
-async def get_runtime(project_id: str, db: AsyncSession = Depends(get_db)):
-    p = await db.get(Project, project_id)
-    if not p:
-        raise HTTPException(404, "项目不存在")
-    # 先放读事务再探活，避免持池连接打 HTTP（碎另案 f）
-    be_st, fe_st = await project_svc.refresh_project_projection(
-        db, p, checklist=False, probe_http=True
+async def get_runtime(
+    project_id: str,
+    probe: bool = Query(
+        True,
+        description="False=只看端口/进程（监视轮询）；True=HTTP 探活（进页/点刷新）",
+    ),
+):
+    """短会话取项目 → 归还池连接后再探活，避免 /runtime 连刷钉死 MySQL 池（P8）。"""
+    async with SessionLocal() as db:
+        p = await db.get(Project, project_id)
+        if not p:
+            raise HTTPException(404, "项目不存在")
+        preview_blocked = project_svc.preview_start_block_reason(p)
+        db.expunge(p)
+
+    be_st, fe_st, dirty = await asyncio.to_thread(
+        project_svc.sync_detail_projection,
+        p,
+        checklist=False,
+        runtime=True,
+        probe_http=probe,
     )
+    if dirty:
+        async with SessionLocal() as db:
+            row = await db.get(Project, project_id)
+            if row:
+                row.backend_running = bool(p.backend_running)
+                row.frontend_running = bool(p.frontend_running)
+                row.backend_port = int(p.backend_port or 0)
+                row.frontend_port = int(p.frontend_port or 0)
+                row.status = p.status
+                await db.commit()
+
     s = get_settings()
     be_url = s.public_url(p.backend_port) if p.backend_port else None
     fe_url = s.public_url(p.frontend_port) if p.frontend_port else None
-    preview_blocked = project_svc.preview_start_block_reason(p)
     return RuntimeState(
         backend_status=be_st,
         frontend_status=fe_st,
@@ -470,15 +494,19 @@ async def get_fill_plan(project_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{project_id}/fill-events", summary="填岛进度 SSE")
-async def stream_fill_events(project_id: str, request: Request, db: AsyncSession = Depends(get_db)):
-    """业务配置填充阶段的 Unit 实时进度；首帧为快照，断线可重连恢复。"""
+async def stream_fill_events(project_id: str, request: Request):
+    """业务配置填充阶段的 Unit 实时进度；首帧为快照，断线可重连恢复。
+
+    校验完即关库会话：SSE 长连接不得 Depends(get_db) 钉死连接池（P8）。
+    """
     import json
 
     from app.services.fill_events import fill_event_hub
 
-    p = await db.get(Project, project_id)
-    if not p:
-        raise HTTPException(404, "项目不存在")
+    async with SessionLocal() as db:
+        p = await db.get(Project, project_id)
+        if not p:
+            raise HTTPException(404, "项目不存在")
 
     async def events():
         async for event in fill_event_hub.subscribe(project_id):

@@ -24,6 +24,7 @@
 | P5 | 终稿 overlaps 全表大列 | `find_overlaps` `load_only` + limit 200 | 不 hydrate `draft_schema_sql` | **已修** |
 | P6 | 对账扫盘尖刺 | 默认间隔 8s、每轮扫描 1；未扫项目 zip_stale `compute=False` | `test_reconcile_scan_budget`；配置默认值 | **已修** |
 | P7 | 图 viewer 无 debounce | `diagramFitDebounce.js` + 各 Viewer；`useDiagramFrameResize` RO debounce | Viewer 引用共享 util | **已修** |
+| P8 | 一处连刷接口，其它页进不去（MySQL 池被钉） | SSE 短会话后流；`/runtime?probe=`；监视轮询 `probe=false`；lite `listJobsPoll(projectId)`；验圈 `verify_round` `to_thread` | SSE 源码无流期 `Depends(get_db)`；runtime 有 `probe`；FE watch 传 `probe: false`；`listJobsPoll` 带 `project_id` | **已修** |
 
 ---
 
@@ -34,4 +35,5 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest -q tests\test_factory_perf_ledger.py tests\test_reconcile_scan_budget.py
 ```
 
-日志：`timing route=projects … select_ms`；生成中 Network 应打 `/projects/{id}/poll` 而非全量详情。
+日志：`timing route=projects … select_ms`；生成中 Network 应打 `/projects/{id}/poll` 而非全量详情。  
+P8：监视中 `/runtime?probe=false`；运营台控制台不应再因 `/runtime` 连刷叠出成片 `slow_sql ~620ms`。

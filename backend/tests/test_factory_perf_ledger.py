@@ -1,4 +1,4 @@
-"""工厂控制台性能账本 P1–P7 契约（docs/factory-perf-ledger.md）。"""
+"""工厂控制台性能账本 P1–P8 契约（docs/factory-perf-ledger.md）。"""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ class FactoryPerfLedgerContract(unittest.TestCase):
     def test_ledger_doc_marks_all_fixed(self) -> None:
         doc = (ROOT / "docs" / "factory-perf-ledger.md").read_text(encoding="utf-8")
         self.assertIn("工厂控制台性能账本", doc)
-        for pid in ("P1", "P2", "P3", "P4", "P5", "P6", "P7"):
+        for pid in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"):
             self.assertIn(pid, doc)
-        self.assertGreaterEqual(doc.count("**已修**"), 7)
+        self.assertGreaterEqual(doc.count("**已修**"), 8)
 
     def test_p1_poll_endpoint_and_frontend(self) -> None:
         crud = (BE / "api" / "projects" / "crud.py").read_text(encoding="utf-8")
@@ -114,6 +114,53 @@ class FactoryPerfLedgerContract(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("applyPreferredDebounced", frame)
+
+    def test_p8_sse_and_runtime_release_pool(self) -> None:
+        runtime = (BE / "api" / "projects" / "runtime.py").read_text(encoding="utf-8")
+        fill_sig = runtime.split("async def stream_fill_events", 1)[1].split(
+            ":", 1
+        )[0]
+        self.assertNotIn("get_db", fill_sig)
+        fill = runtime.split("async def stream_fill_events", 1)[1].split(
+            "async def get_logs", 1
+        )[0]
+        self.assertIn("SessionLocal()", fill)
+        get_rt_sig = runtime.split("async def get_runtime", 1)[1].split(":", 1)[0]
+        self.assertNotIn("get_db", get_rt_sig)
+        get_rt = runtime.split("async def get_runtime", 1)[1].split(
+            "def _project_brief", 1
+        )[0]
+        self.assertIn("probe:", get_rt)
+        self.assertIn("expunge", get_rt)
+        self.assertIn("SessionLocal()", get_rt)
+
+        ppt = (BE / "api" / "defense_ppt.py").read_text(encoding="utf-8")
+        ev_sig = ppt.split("async def stream_events", 1)[1].split(":", 1)[0]
+        self.assertNotIn("get_db", ev_sig)
+        ev = ppt.split("async def stream_events", 1)[1].split(
+            "async def get_deck", 1
+        )[0]
+        self.assertIn("SessionLocal()", ev)
+
+        verify = (BE / "api" / "projects" / "delivery_review.py").read_text(
+            encoding="utf-8"
+        )
+        vbody = verify.split("async def verify_delivery_review", 1)[1].split(
+            "async def repack_delivery_review", 1
+        )[0]
+        self.assertIn("asyncio.to_thread(verify_round", vbody)
+
+        api = (FE / "api.js").read_text(encoding="utf-8")
+        self.assertIn("probe: false", api)
+        self.assertIn("project_id: projectId", api)
+        rt = (FE / "views" / "projectDetail" / "usePdRuntime.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("probe: false", rt)
+        detail = (FE / "views" / "projectDetail" / "useProjectDetail.js").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("listJobsPoll(pid)", detail)
 
 
 class FactoryPerfLedgerRuntimeSmoke(unittest.TestCase):
