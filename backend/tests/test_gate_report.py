@@ -27,7 +27,7 @@ class GateReportBuildTests(unittest.TestCase):
             },
             "p3lean": {
                 "ok": False,
-                "label": "学生包瘦身 · ZIP 最终确认",
+                "label": "交付包洁净检查",
                 "desc": "死依赖：pom:lombok",
             },
             "p3layout": {

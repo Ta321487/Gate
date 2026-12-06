@@ -302,13 +302,14 @@ def verify_fail_reasons(
 
 
 
-def blocking_gates(gates: dict[str, Any] | None) -> list[dict[str, str]]:
+def blocking_gates(gates: dict[str, Any] | None) -> list[dict[str, Any]]:
     """未过门禁（含交付质量摘要）——毒区只列 checklist，门禁失败须另露。
 
     zip_allowed 未放行且无分项失败时，补一条「交付打包」占位，与验圈返回口径一致。
+    detail 原样带上，供「查看全文」弹层列全路径（禁止只靠被截过的 desc）。
     """
     g = gates if isinstance(gates, dict) else {}
-    out: list[dict[str, str]] = []
+    out: list[dict[str, Any]] = []
     for key, raw in g.items():
         if key in ("overall", "zip_allowed", "checklist") or not isinstance(raw, dict):
             continue
@@ -316,8 +317,12 @@ def blocking_gates(gates: dict[str, Any] | None) -> list[dict[str, str]]:
             continue
         label = str(raw.get("label") or key).strip() or key
         desc = str(raw.get("desc") or "").strip()
-        # 禁止 [:160] 裁半截路径（会变成「views/ad」）；全文由弹层滚动
-        out.append({"key": str(key), "label": label, "desc": desc})
+        # 禁止 [:160] 裁半截路径；desc/detail 全文由弹层滚动
+        row: dict[str, Any] = {"key": str(key), "label": label, "desc": desc}
+        detail = raw.get("detail")
+        if isinstance(detail, dict) and detail:
+            row["detail"] = detail
+        out.append(row)
     if not out and not g.get("zip_allowed"):
         out.append(
             {
@@ -553,17 +558,11 @@ def verify_round(
     """重跑门禁 + 单调性；更新 project gates/checklist。"""
     spec = dict(project.spec or {})
     st = get_review_state(project)
-    # 写路径：先收口再评（evaluate 本身不改盘）
+    # 写路径：唯一收口再评（evaluate 本身不改盘）
     try:
-        from app.bake.layout_heal import heal_layout_companions_from_baseline
-        from app.bake.pack_prune import (
-            heal_student_pack_before_gates,
-            scrub_factory_notes_in_workspace,
-        )
+        from app.bake.pack_prune import close_student_pack_before_gates
 
-        heal_student_pack_before_gates(workspace, spec)
-        heal_layout_companions_from_baseline(workspace)
-        scrub_factory_notes_in_workspace(workspace)
+        close_student_pack_before_gates(workspace, spec)
     except Exception:  # noqa: BLE001
         logger.exception("delivery verify heal failed project=%s", project.id)
     gates = evaluate_workspace_gates(workspace, spec)

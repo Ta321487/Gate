@@ -557,12 +557,12 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                     },
                 )
                 await set_step(2, "done", f"{meta} · 写入={written_n}")
-                # 填岛可能回带未挂岛源码 / 工厂注记；门禁前先幂等收口（失败禁止装绿）
-                from app.bake.pack_prune import heal_student_pack_before_gates
+                # 填岛可能回带未挂岛源码 / 工厂注记；门禁前唯一收口（失败禁止装绿）
+                from app.bake.pack_prune import close_student_pack_before_gates
 
                 try:
                     await asyncio.to_thread(
-                        heal_student_pack_before_gates,
+                        close_student_pack_before_gates,
                         workspace,
                         dict(project.spec or {}),
                     )
@@ -590,30 +590,17 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                 if not build_ok:
                     raise RuntimeError(build_meta or "构建验证失败")
                 await set_step(3, "done", build_meta)
-                # Fix Agent 可能为消编译红从骨架回拷胖件；评门禁前再收口一次
+                # Fix Agent 可能为消编译红从骨架回拷胖件；评门禁前唯一收口
                 # evaluate 只评不改盘，收口必须在此完成（详情投影也会调 evaluate，禁止塞进门禁）
-                from app.bake.layout_heal import heal_layout_companions_from_baseline
-                from app.bake.pack_prune import (
-                    heal_student_pack_before_gates,
-                    scrub_factory_notes_in_workspace,
-                )
+                from app.bake.pack_prune import close_student_pack_before_gates
 
                 spec_heal = dict(project.spec or {})
                 try:
                     await asyncio.to_thread(
-                        heal_student_pack_before_gates, workspace, spec_heal
+                        close_student_pack_before_gates, workspace, spec_heal
                     )
                 except Exception as he:  # noqa: BLE001
                     raise RuntimeError(f"学生包收口失败（编译后裁剪）：{he}") from he
-                try:
-                    await asyncio.to_thread(
-                        heal_layout_companions_from_baseline, workspace
-                    )
-                    await asyncio.to_thread(
-                        scrub_factory_notes_in_workspace, workspace
-                    )
-                except Exception as he:  # noqa: BLE001
-                    raise RuntimeError(f"学生包收口失败（布局/注记）：{he}") from he
                 await asyncio.sleep(0.2)
 
             # 5 gates：整段跑或续跑直打包前都必须过机闸+QA（关 LLM / 异常不得装绿放行）

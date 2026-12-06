@@ -7,6 +7,7 @@ P0：ZIP/工作区不得再堆盲盒/考试/选座等本题未开岛的 Store/Co
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -1433,30 +1434,48 @@ def _scrub_order_cinema_snacks(text: str) -> str:
     return text
 
 
+_FE_LOCAL_SUFFIXES = (".vue", ".js", ".ts", ".tsx", ".jsx", ".css", ".scss")
+
+
 def _fe_norm_import_path(raw: str, *, from_rel: str | None = None) -> str | None:
-    """把 import / src 路径归一成 fe 下 views|components|utils|layouts 相对路径。"""
+    """把 import / src 路径归一成 fe 下 views|components|utils|layouts 相对路径。
+
+    裸包名（``vue`` / ``element-plus``）、npm 子路径（``echarts/core``）与 ``@scope/pkg``
+    返回 None，禁止当成 ``components/echarts/...`` 断引用。
+    """
     rel = str(raw or "").replace("\\", "/").strip()
     if not rel or rel.startswith("http:") or rel.startswith("https:"):
         return None
     if rel.startswith("@/"):
         rel = rel[2:]
-    elif rel.startswith("./") or (
-        from_rel and not rel.startswith("../") and not rel.startswith("/")
-    ):
-        # 同目录旁路：./ArchiveBrowse.setup.js → views/user/ArchiveBrowse.setup.js
-        leaf = rel[2:] if rel.startswith("./") else rel
+    elif rel.startswith("./"):
+        leaf = rel[2:]
         base = Path(from_rel).parent.as_posix() if from_rel else ""
         rel = f"{base}/{leaf}" if base and base != "." else leaf
-    else:
+    elif rel.startswith("../"):
         # ../../components/Foo.vue → components/Foo.vue
         while rel.startswith("../"):
             rel = rel[3:]
         if rel.startswith("./"):
             rel = rel[2:]
+    elif not rel.startswith(("views/", "components/", "utils/", "layouts/")):
+        # 同目录无 ./ ：ArchiveAdmin.setup.js（禁止把 echarts/core 拼进 components/）
+        if (
+            from_rel
+            and "/" not in rel
+            and (
+                any(rel.endswith(ext) for ext in _FE_LOCAL_SUFFIXES)
+                or ".setup." in rel
+            )
+        ):
+            base = Path(from_rel).parent.as_posix()
+            rel = f"{base}/{rel}" if base and base != "." else rel
+        else:
+            return None
     rel = rel.lstrip("/")
     if not rel.startswith(("views/", "components/", "utils/", "layouts/")):
         return None
-    if not rel.endswith((".vue", ".js", ".ts", ".tsx", ".jsx", ".css", ".scss")):
+    if not rel.endswith(_FE_LOCAL_SUFFIXES):
         if rel.startswith("utils/"):
             return rel + ".js"
         # 同时记 vue/js，BFS 只保留真实存在的
@@ -1531,13 +1550,15 @@ def _scrub_killed_imports_in_text(text: str, killed: set[str]) -> str:
     return text
 
 
-def _sweep_unreachable_frontend(fe: Path) -> list[str]:
-    """删掉 router 与存活页面都引用不到的 views/components（交源码观感）。"""
+def _fe_seed_rels(fe: Path) -> set[str]:
+    """router + 壳层公共页 + App/main 的入口集合。"""
+    seeds: set[str] = set()
     router = fe / "router" / "index.js"
-    if not router.is_file():
-        return []
-    seeds: set[str] = set(_fe_import_rels(router.read_text(encoding="utf-8")))
-    # 壳层与公共页：即便动态拼接也保留
+    if router.is_file():
+        try:
+            seeds |= _fe_import_rels(router.read_text(encoding="utf-8"))
+        except OSError:
+            pass
     seeds.update(
         {
             "views/Login.vue",
@@ -1565,22 +1586,40 @@ def _sweep_unreachable_frontend(fe: Path) -> list[str]:
         }
     )
     for seed_name in ("App.vue", "main.js"):
-        sp = fe / seed_name if seed_name == "App.vue" else fe.parent / seed_name
-        # main.js 常在 frontend/src/main.js
-        if seed_name == "main.js":
-            sp = fe / "main.js"
+        sp = fe / seed_name
         if sp.is_file():
-            seeds |= _fe_import_rels(sp.read_text(encoding="utf-8"))
+            try:
+                seeds |= _fe_import_rels(sp.read_text(encoding="utf-8"))
+            except OSError:
+                pass
+    return seeds
 
+
+def _fe_reachable_and_missing(fe: Path) -> tuple[set[str], list[str]]:
+    """BFS：存在的可达相对路径 + 被引用但盘上缺失的路径（Vite 会炸的那种）。
+
+    种子列表里尚未落盘的壳页不算断引用（只作入口提示）；只有**已存在文件**里的
+    import/src 指到空文件才记 missing。
+    """
+    if not fe or not fe.is_dir():
+        return set(), []
     reachable: set[str] = set()
-    queue = list(seeds)
+    missing: set[str] = set()
+    seen_miss: set[str] = set()
+    queue: list[str] = []
+    for seed in _fe_seed_rels(fe):
+        rel = seed.replace("\\", "/")
+        if (fe / rel).is_file():
+            queue.append(rel)
     while queue:
         rel = queue.pop().replace("\\", "/")
-        if rel in reachable:
+        if rel in reachable or rel in seen_miss:
             continue
         path = fe / rel
         if not path.is_file():
-            # try resolve relative component next to a view — skip
+            if rel.startswith(("views/", "components/", "utils/", "layouts/")):
+                missing.add(rel)
+                seen_miss.add(rel)
             continue
         reachable.add(rel)
         try:
@@ -1588,8 +1627,245 @@ def _sweep_unreachable_frontend(fe: Path) -> list[str]:
         except OSError:
             continue
         for d in deps:
-            if d not in reachable:
+            if d not in reachable and d not in seen_miss:
                 queue.append(d)
+    return reachable, sorted(missing)
+
+
+def scan_missing_frontend_imports(workspace: Path) -> list[str]:
+    """存活页引用了但盘上没有的 fe 文件（如只同步了 ArchiveAdmin.setup 却漏 unsavedGuard）。"""
+    fe = _fe_src(Path(workspace))
+    if not fe:
+        return []
+    _, missing = _fe_reachable_and_missing(fe)
+    hits = [f"fe:{m}" for m in missing]
+    hits.extend(scan_missing_frontend_named_exports(workspace))
+    return hits
+
+
+def scan_archive_price_filter_fe_be_mismatch(workspace: Path) -> list[str]:
+    """浏览页有价筛 UI/参数，但 ArchiveController 无 priceMin → 价区间形同虚设。"""
+    workspace = Path(workspace)
+    fe_root = _fe_src(workspace)
+    if not fe_root:
+        return []
+    browse = fe_root / "views" / "user" / "ArchiveBrowse.vue"
+    setup = fe_root / "views" / "user" / "ArchiveBrowse.setup.js"
+    fe_text = ""
+    if browse.is_file():
+        fe_text += browse.read_text(encoding="utf-8")
+    if setup.is_file():
+        fe_text += setup.read_text(encoding="utf-8")
+    if "priceMinFilter" not in fe_text and "priceMin:" not in fe_text:
+        return []
+    try:
+        from app.bake.java_package import find_java_package_root
+
+        ctrl = find_java_package_root(workspace) / "controller" / "ArchiveController.java"
+        store = find_java_package_root(workspace) / "capability" / "ArchiveStore.java"
+    except Exception:
+        return ["archive_price:java_root_missing"]
+    hits: list[str] = []
+    if not ctrl.is_file():
+        hits.append("archive_price:controller_missing")
+        return hits
+    ct = ctrl.read_text(encoding="utf-8")
+    if "BigDecimal priceMin" not in ct and "priceMin" not in ct:
+        hits.append("archive_price:fe_has_filter/be_no_priceMin")
+    if store.is_file():
+        st = store.read_text(encoding="utf-8")
+        if "appendPriceRangeFilter" not in st and "authorColumnIsMoney" not in st:
+            hits.append("archive_price:store_no_range_filter")
+    return hits
+
+
+_FE_NAMED_IMPORT_RE = re.compile(
+    r"import\s*\{([^}]+)\}\s*from\s*['\"]([^'\"]+)['\"]"
+)
+
+
+def _fe_js_export_names(text: str) -> set[str]:
+    """粗提 ESM 具名导出（function/const/export { … }），够闸 utils 缺导出。"""
+    names: set[str] = set()
+    for m in re.finditer(r"export\s+(?:async\s+)?function\s+(\w+)", text):
+        names.add(m.group(1))
+    for m in re.finditer(r"export\s+(?:const|let|var|class)\s+(\w+)", text):
+        names.add(m.group(1))
+    for m in re.finditer(r"export\s*\{([^}]+)\}", text):
+        for part in m.group(1).split(","):
+            part = part.strip()
+            if not part or part.startswith("//"):
+                continue
+            # export { foo as bar } → 对外名 bar
+            if re.search(r"\bas\b", part):
+                names.add(re.split(r"\bas\b", part)[-1].strip())
+            else:
+                names.add(part.split()[0])
+    return names
+
+
+def _fe_named_import_needs(
+    text: str, *, from_rel: str | None = None
+) -> list[tuple[str, str]]:
+    """``import { a, b as c } from '../utils/x.js'`` → [(rel, export_name), …]。"""
+    out: list[tuple[str, str]] = []
+    for m in _FE_NAMED_IMPORT_RE.finditer(text):
+        clause, raw_path = m.group(1), m.group(2)
+        norm = _fe_norm_import_path(raw_path, from_rel=from_rel)
+        if not norm or not norm.endswith((".js", ".ts")):
+            continue
+        for part in clause.split(","):
+            part = part.strip()
+            if not part or part.startswith("type "):
+                continue
+            # import { foo as bar } → 模块须导出 foo
+            need = (
+                re.split(r"\bas\b", part)[0].strip()
+                if re.search(r"\bas\b", part)
+                else part.split()[0]
+            )
+            if need:
+                out.append((norm, need))
+    return out
+
+
+def scan_missing_frontend_named_exports(workspace: Path) -> list[str]:
+    """可达页具名 import 了但目标文件未导出（旧 utils 漏 saveBlob → 点菜单 Vite 红）。"""
+    fe = _fe_src(Path(workspace))
+    if not fe:
+        return []
+    reachable, _ = _fe_reachable_and_missing(fe)
+    hits: list[str] = []
+    export_cache: dict[str, set[str]] = {}
+    for rel in sorted(reachable):
+        path = fe / rel
+        if not path.is_file() or path.suffix.lower() not in {".js", ".vue", ".ts"}:
+            continue
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for dep_rel, name in _fe_named_import_needs(raw, from_rel=rel):
+            dep = fe / dep_rel
+            if not dep.is_file():
+                continue
+            if dep_rel not in export_cache:
+                try:
+                    export_cache[dep_rel] = _fe_js_export_names(
+                        dep.read_text(encoding="utf-8")
+                    )
+                except OSError:
+                    export_cache[dep_rel] = set()
+            if name not in export_cache[dep_rel]:
+                hits.append(f"fe:{dep_rel}#{name}")
+    return sorted(set(hits))
+
+
+def heal_missing_frontend_imports_from_baseline(workspace: Path) -> list[str]:
+    """从基线回补可达但缺失的 utils/views/components（定点同步漏拷伴文件）。
+
+    多轮：补上的文件还可能再 import 别的缺失件。基线也没有的仍留给 p3lean 红。
+    另：文件在但缺具名导出（如旧 csvDownload 无 saveBlob）→ 用基线整文件覆盖。
+    """
+    from app.core.config import get_settings
+
+    workspace = Path(workspace)
+    fe = _fe_src(workspace)
+    if not fe or not fe.is_dir():
+        return []
+    sk = get_settings().skeletons_dir / "baseline" / "frontend" / "src"
+    if not sk.is_dir():
+        return []
+    touched: list[str] = []
+    for _ in range(8):
+        _, missing = _fe_reachable_and_missing(fe)
+        progressed = False
+        for rel in missing:
+            src = sk / rel
+            if not src.is_file():
+                continue
+            dst = fe / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            touched.append(f"fe:{rel}")
+            progressed = True
+        # 具名导出缺失：整文件回拷基线（定点同步常漏改 utils）
+        for hit in scan_missing_frontend_named_exports(workspace):
+            # fe:utils/csvDownload.js#saveBlob
+            if not hit.startswith("fe:") or "#" not in hit:
+                continue
+            rel = hit[3:].split("#", 1)[0]
+            src = sk / rel
+            dst = fe / rel
+            if not src.is_file():
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            touched.append(hit)
+            progressed = True
+        if not progressed:
+            break
+    return touched
+
+
+def _strip_absent_store_refs(java_root: Path, text: str) -> str:
+    """回补工作台后：盘上已无的 Store 类型引用须抹掉，否则 javac/Spring 起不来。"""
+    for m in re.finditer(
+        r"import\s+[\w.]+\.(?:capability|service)\.(\w+)\s*;", text
+    ):
+        tname = m.group(1)
+        if (java_root / "capability" / f"{tname}.java").is_file():
+            continue
+        if (java_root / "service" / f"{tname}.java").is_file():
+            continue
+        text = _strip_type_usages(text, tname)
+    return text
+
+
+def ensure_workbench_keep_from_baseline(workspace: Path) -> list[str]:
+    """工作台常驻件缺则从基线回补（不随 ticket_flow；防手擦/漏同步把 TicketDashboard 当岛删掉）。"""
+    from app.core.config import get_settings
+
+    workspace = Path(workspace)
+    sk_root = get_settings().skeletons_dir / "baseline"
+    sk_fe = sk_root / "frontend" / "src"
+    sk_java = sk_root / "backend" / "src" / "main" / "java" / "com" / "thesis"
+    touched: list[str] = []
+
+    fe = _fe_src(workspace)
+    if fe and sk_fe.is_dir():
+        for rel in sorted(_WORKBENCH_KEEP_VUE):
+            src = sk_fe / rel
+            dst = fe / rel
+            if dst.is_file() or not src.is_file():
+                continue
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            touched.append(f"fe:{rel}")
+
+    java_root = _java_root(workspace)
+    java_base = workspace / "backend" / "src" / "main" / "java"
+    if java_root and java_base.is_dir() and sk_java.is_dir():
+        pkg = ".".join(java_root.relative_to(java_base).as_posix().split("/"))
+        for rel in sorted(_WORKBENCH_KEEP_JAVA):
+            src = sk_java / rel
+            dst = java_root / rel
+            if dst.is_file() or not src.is_file():
+                continue
+            raw = src.read_text(encoding="utf-8").replace("com.thesis", pkg)
+            # 基线仍 import TicketStore 等；本包未挂岛时必须先剥离再落盘
+            raw = _strip_absent_store_refs(java_root, raw)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(raw, encoding="utf-8")
+            touched.append(f"java:{rel}")
+    return touched
+
+
+def _sweep_unreachable_frontend(fe: Path) -> list[str]:
+    """删掉 router 与存活页面都引用不到的 views/components（交源码观感）。"""
+    if not (fe / "router" / "index.js").is_file():
+        return []
+    reachable, _missing = _fe_reachable_and_missing(fe)
 
     deleted: list[str] = []
     for folder in ("views", "components"):
@@ -2219,8 +2495,24 @@ _FACTORY_NOTE_MARKERS = re.compile(
     r"(?:开题|§\s*\d|bake|工厂|AOCI|aoci|能力岛|扫词|软皮|域组|"
     r"门禁|pack_prune|GROUP_PRIMARY|schemaMenus|毕设工厂|说明书腔|"
     r"对标站|本期不做|不在本期|DOM-[A-Z]{2,}|\.md\]|"
-    r"domain-group-ui|opening-feature|crosscut-delivery)",
+    r"domain-group-ui|opening-feature|crosscut-delivery|"
+    r"工厂口径|graduate_factory|TEMP_LIVELY|app\.llm|毕设港|只缓解|修工厂)",
     re.I,
+)
+
+# 未开对应能力时，注释里的异域话术也须抹（共享 Store 关岛后仍可能留选座/借阅注记）
+_FOREIGN_COMMENT_RULES: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
+    (
+        frozenset({"seat_select"}),
+        re.compile(
+            r"选座|购票须知|观演须知|观影须知|影院选座|占座释放|cinema\b|SeatStore",
+            re.I,
+        ),
+    ),
+    (
+        frozenset({"slot_reserve"}),
+        re.compile(r"预约须知|号源|挂号须知|SlotBook", re.I),
+    ),
 )
 
 
@@ -2341,6 +2633,285 @@ def scrub_factory_notes_in_workspace(workspace: Path) -> list[str]:
     return touched
 
 
+def _pack_caps(spec: dict[str, Any] | None) -> set[str]:
+    if not isinstance(spec, dict):
+        return set()
+    return {str(c).strip() for c in (spec.get("capabilities") or []) if str(c).strip()}
+
+
+def _foreign_comment_patterns(spec: dict[str, Any] | None) -> list[re.Pattern[str]]:
+    caps = _pack_caps(spec)
+    out: list[re.Pattern[str]] = []
+    for need, pat in _FOREIGN_COMMENT_RULES:
+        if caps.isdisjoint(need):
+            out.append(pat)
+    # 非图书域：注释勿留馆员/借阅须知（ticket_flow 农产售后仍可有「单据」）
+    domain = str((spec or {}).get("domain") or "").strip().upper()
+    if domain and domain not in {"DOM-LIBRARY", "DOM-ARCHIVES"}:
+        out.append(re.compile(r"馆员|图书借阅|借阅须知|还书逾期", re.I))
+    return out
+
+
+def _comment_is_foreign_note(comment: str, patterns: list[re.Pattern[str]]) -> bool:
+    if not comment or not patterns:
+        return False
+    return any(p.search(comment) for p in patterns)
+
+
+def scrub_foreign_domain_comments_from_source(
+    text: str, patterns: list[re.Pattern[str]]
+) -> str:
+    """按能力删异域注释；逻辑同工厂注记抹除，谓词换成异域词。"""
+    if not text or not patterns:
+        return text
+
+    def hit(block: str) -> bool:
+        return _comment_is_foreign_note(block, patterns)
+
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch in ("'", '"', "`"):
+            quote = ch
+            out.append(ch)
+            i += 1
+            while i < n:
+                c = text[i]
+                out.append(c)
+                if c == "\\" and i + 1 < n:
+                    out.append(text[i + 1])
+                    i += 2
+                    continue
+                if c == quote:
+                    i += 1
+                    break
+                i += 1
+            continue
+        if ch == "<" and text.startswith("<!--", i):
+            end = text.find("-->", i + 4)
+            if end < 0:
+                out.append(text[i:])
+                break
+            block = text[i : end + 3]
+            if not hit(block):
+                out.append(block)
+            i = end + 3
+            continue
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            if end < 0:
+                out.append(text[i:])
+                break
+            block = text[i : end + 2]
+            if not hit(block):
+                out.append(block)
+            i = end + 2
+            continue
+        if ch == "/" and nxt == "/":
+            end = text.find("\n", i)
+            if end < 0:
+                block = text[i:]
+                if not hit(block):
+                    out.append(block)
+                break
+            block = text[i:end]
+            if not hit(block):
+                out.append(block)
+            i = end
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def scrub_foreign_domain_comments_in_workspace(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> list[str]:
+    """未开选座等能力时，抹共享源码注释里的异域话术。"""
+    patterns = _foreign_comment_patterns(spec)
+    if not patterns:
+        return []
+    workspace = Path(workspace)
+    touched: list[str] = []
+
+    def walk(root: Path, suffixes: set[str], prefix: str) -> None:
+        if not root or not root.is_dir():
+            return
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in suffixes:
+                continue
+            try:
+                raw = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            new = scrub_foreign_domain_comments_from_source(raw, patterns)
+            if new != raw:
+                path.write_text(new, encoding="utf-8")
+                try:
+                    rel = path.relative_to(root).as_posix()
+                except ValueError:
+                    rel = path.name
+                touched.append(f"{prefix}:{rel}")
+
+    walk(_fe_src(workspace), {".vue", ".js", ".css", ".ts"}, "fe")
+    walk(_java_root(workspace), {".java"}, "java")
+    return touched
+
+
+def _pom_artifact_id(workspace: Path) -> str:
+    pom = Path(workspace) / "backend" / "pom.xml"
+    if not pom.is_file():
+        return ""
+    try:
+        text = pom.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    # 跳过 parent 的 artifactId，取项目自身（通常在 </parent> 后）
+    parts = re.split(r"</parent>", text, maxsplit=1)
+    chunk = parts[1] if len(parts) > 1 else text
+    m = re.search(r"<artifactId>\s*([A-Za-z0-9._-]+)\s*</artifactId>", chunk)
+    return (m.group(1) if m else "").strip()
+
+
+def _pack_npm_name(workspace: Path, spec: dict[str, Any] | None = None) -> str:
+    art = _pom_artifact_id(workspace)
+    if art:
+        if art.endswith("-app"):
+            return art[: -len("-app")] + "-frontend"
+        if art.endswith("-backend"):
+            return art[: -len("-backend")] + "-frontend"
+        return f"{art}-frontend"
+    title = str((spec or {}).get("title") or "").strip()
+    if title:
+        slug = re.sub(r"[^a-zA-Z0-9]+", "-", title).strip("-").lower()
+        if slug:
+            return f"{slug[:32]}-frontend"
+    return "student-frontend"
+
+
+def _pack_ai_open_event(workspace: Path, spec: dict[str, Any] | None = None) -> str:
+    art = _pom_artifact_id(workspace)
+    stem = art[: -len("-app")] if art.endswith("-app") else (art or "app")
+    stem = re.sub(r"[^a-zA-Z0-9-]+", "-", stem).strip("-").lower() or "app"
+    return f"{stem}-open-ai-assistant"
+
+
+def scrub_pack_branding(workspace: Path, spec: dict[str, Any] | None = None) -> list[str]:
+    """抹骨架通用品牌：thesis-frontend、thesis-open-ai-assistant → 本题 artifact 名。"""
+    workspace = Path(workspace)
+    touched: list[str] = []
+    npm = _pack_npm_name(workspace, spec)
+    event = _pack_ai_open_event(workspace, spec)
+
+    for rel in ("frontend/package.json", "frontend/package-lock.json"):
+        path = workspace / rel
+        if not path.is_file():
+            continue
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new = raw.replace('"name": "thesis-frontend"', f'"name": "{npm}"')
+        if new != raw:
+            path.write_text(new, encoding="utf-8")
+            touched.append(rel)
+
+    fe = _fe_src(workspace)
+    if fe and fe.is_dir():
+        for path in fe.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in {".vue", ".js", ".ts"}:
+                continue
+            try:
+                raw = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            new = raw.replace("thesis-open-ai-assistant", event)
+            if new != raw:
+                path.write_text(new, encoding="utf-8")
+                try:
+                    touched.append("fe:" + path.relative_to(fe).as_posix())
+                except ValueError:
+                    touched.append(f"fe:{path.name}")
+    return touched
+
+
+def scrub_pack_hygiene(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> list[str]:
+    """出包加严：工厂注记 + 异域注释 + 骨架品牌名。"""
+    touched = scrub_factory_notes_in_workspace(workspace)
+    touched.extend(scrub_foreign_domain_comments_in_workspace(workspace, spec))
+    touched.extend(scrub_pack_branding(workspace, spec))
+    return touched
+
+
+def scan_foreign_domain_comment_leaks(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> list[str]:
+    patterns = _foreign_comment_patterns(spec)
+    if not patterns:
+        return []
+    workspace = Path(workspace)
+    hits: list[str] = []
+
+    def walk(root: Path | None, suffixes: set[str], prefix: str) -> None:
+        if not root or not root.is_dir():
+            return
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in suffixes:
+                continue
+            try:
+                raw = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if scrub_foreign_domain_comments_from_source(raw, patterns) != raw:
+                try:
+                    rel = path.relative_to(root).as_posix()
+                except ValueError:
+                    rel = path.name
+                hits.append(f"{prefix}:{rel}")
+
+    walk(_fe_src(workspace), {".vue", ".js", ".css", ".ts"}, "fe")
+    walk(_java_root(workspace), {".java"}, "java")
+    return sorted(set(hits))
+
+
+def scan_pack_branding_leaks(workspace: Path) -> list[str]:
+    """骨架通用品牌残留：npm 名 thesis-frontend、事件名 thesis-open-ai-assistant。
+
+    不含 Java 包名 ``com.thesis``（基线交付身份，改包名另有通道）。
+    """
+    workspace = Path(workspace)
+    hits: list[str] = []
+    for rel in ("frontend/package.json", "frontend/package-lock.json"):
+        path = workspace / rel
+        if path.is_file():
+            try:
+                raw = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if '"name": "thesis-frontend"' in raw:
+                hits.append(rel)
+    fe = _fe_src(workspace)
+    if fe and fe.is_dir():
+        for path in fe.rglob("*"):
+            if not path.is_file() or path.suffix.lower() not in {".vue", ".js", ".ts"}:
+                continue
+            try:
+                raw = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if "thesis-open-ai-assistant" in raw:
+                try:
+                    hits.append("fe:" + path.relative_to(fe).as_posix())
+                except ValueError:
+                    hits.append(f"fe:{path.name}")
+    return sorted(set(hits))
+
+
 def _prune_portal_side_rail(
     fe: Path, spec: dict[str, Any], deleted: list[str], vue_killed: set[str]
 ) -> None:
@@ -2398,14 +2969,108 @@ def prune_shell_chrome_in_workspace(
     return deleted
 
 
+def scrub_pack_surfaces(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> list[str]:
+    """详情脸 / 账户脸 / 注记卫生 / 死依赖 / 行业肤。
+
+    layout_heal / import heal 回拷基线后必须再跑，否则 accountFace 全脸、
+    themes 堆肤、详情 seatOn 死分支会重新进盘。
+    """
+    workspace = Path(workspace)
+    if spec is None:
+        sp = workspace / "spec.json"
+        if sp.is_file():
+            import json
+
+            spec = json.loads(sp.read_text(encoding="utf-8"))
+        else:
+            spec = {}
+    assert isinstance(spec, dict)
+    notes: list[str] = []
+    caps = _caps(spec)
+    fe = _fe_src(workspace)
+
+    if fe:
+        from app.bake.archive_detail_prune import (
+            prune_archive_item_detail_in_fe,
+            resolve_archive_detail_face,
+        )
+
+        detail_rel = prune_archive_item_detail_in_fe(fe, caps)
+        if detail_rel:
+            notes.append(
+                f"scrub:ArchiveItemDetail.{resolve_archive_detail_face(caps)}"
+            )
+
+        from app.bake.account_face_prune import prune_account_face_in_workspace
+
+        notes.extend(prune_account_face_in_workspace(workspace, spec))
+
+    notes.extend(scrub_pack_hygiene(workspace, spec))
+
+    from app.bake.pack_deps import scrub_student_pack_deps
+
+    notes.extend(scrub_student_pack_deps(workspace, spec))
+
+    from app.bake.pack_themes import scrub_pack_themes
+
+    notes.extend(scrub_pack_themes(workspace, spec))
+    return notes
+
+
 def heal_student_pack_before_gates(
     workspace: Path, spec: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """门禁前幂等重裁：填岛/修编译/清洗文案可能把未挂岛或工厂注记带回。
+    """仅按 capabilities 重裁（含末尾 scrub_pack_surfaces）。
 
-    与 archive 语义列「先改写再评」同口径——评 lean 前先收口磁盘，再扫。
+    若刚跑过 / 还要跑 layout_heal 或基线回拷伴文件，请用
+    ``close_student_pack_before_gates``（剪 → 回拷伴 → 再 scrub），
+    禁止在宿主里手写 layout_heal + scrub 顺序。
     """
     return prune_student_pack(workspace, spec)
+
+
+def reseal_student_pack_after_baseline_heal(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """基线伴文件回拷之后的唯一收口：layout heal → import heal → 表面 scrub。
+
+    layout_heal 会把 accountFace / 布局 CSS 等整份拷回；必须再瘦，否则 p3lean 红。
+    bake / jobs / delivery_review 禁止各自拼这三步。
+    """
+    workspace = Path(workspace)
+    from app.bake.layout_heal import heal_layout_companions_from_baseline
+
+    layout_healed = heal_layout_companions_from_baseline(workspace)
+    import_healed = heal_missing_frontend_imports_from_baseline(workspace)
+    surface_notes = scrub_pack_surfaces(workspace, spec)
+    return {
+        "layout_healed": list(layout_healed or []),
+        "import_healed": list(import_healed or []),
+        "surface_notes": list(surface_notes or []),
+    }
+
+
+def close_student_pack_before_gates(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """评 p3lean / 门禁前的唯一写盘收口：整包 prune + 基线伴回拷后再 scrub。
+
+    填岛后、Fix Agent 后、质检验圈、学生文案清洗后，都应走本入口，
+    而不是只 prune 或只 layout_heal。
+    """
+    prune_stats = prune_student_pack(workspace, spec)
+    reseal = reseal_student_pack_after_baseline_heal(workspace, spec)
+    out = dict(prune_stats)
+    out["reseal"] = reseal
+    # 表面再剪记入 deleted，便于日志
+    extra = list(reseal.get("surface_notes") or [])
+    deleted = list(out.get("deleted") or [])
+    deleted.extend(extra)
+    out["deleted"] = deleted
+    out["deleted_count"] = len(deleted)
+    return out
 
 
 def prune_student_pack(dest: Path, spec: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -2532,35 +3197,32 @@ def prune_student_pack(dest: Path, spec: dict[str, Any] | None = None) -> dict[s
     if fe:
         _prune_portal_side_rail(fe, spec, deleted, vue_killed)
 
-    # 档案详情：按能力主脸剪页内异域 CTA/须知（骨架保留全脸）
-    if fe:
-        from app.bake.archive_detail_prune import (
-            prune_archive_item_detail_in_fe,
-            resolve_archive_detail_face,
-        )
+    # 工作台常驻：手擦/漏同步把 TicketDashboard 当 ticket 岛删掉时回补
+    # （须在 import heal 之前：回补页会再引用 domainSchema/csvDownload 等伴文件）
+    workbench_healed = ensure_workbench_keep_from_baseline(dest)
+    if workbench_healed:
+        deleted.extend(f"heal-workbench:{x}" for x in workbench_healed)
 
-        detail_rel = prune_archive_item_detail_in_fe(fe, caps)
-        if detail_rel:
-            deleted.append(
-                f"scrub:ArchiveItemDetail.{resolve_archive_detail_face(caps)}"
-            )
+    # 定点同步漏伴文件：存活页已 import 但盘上缺 → 从基线回补
+    # （须在详情/账户脸/主题剪之前；heal 后再剪，防回拷胖件）
+    import_healed = heal_missing_frontend_imports_from_baseline(dest)
+    if import_healed:
+        deleted.extend(f"heal:{x}" for x in import_healed)
 
-    # 工厂注记注释不得进学生包（骨架可写；此处抹掉）
-    notes_scrubbed.extend(scrub_factory_notes_in_workspace(dest))
+    # 收藏/足迹/购物车 FE↔BE 传参风格拧了 → 统一回写（防 POST method not supported）
+    from app.bake.api_style import heal_api_style_alignment
 
-    # 声明了但本题用不到的 pom/yml/前端依赖（关 AI 仍留 DeepSeek 等）
-    from app.bake.pack_deps import scrub_student_pack_deps
+    api_healed = heal_api_style_alignment(dest, spec)
+    if api_healed:
+        deleted.extend(f"heal-api-style:{x}" for x in api_healed)
 
-    dep_notes = scrub_student_pack_deps(dest, spec)
-    if dep_notes:
-        deleted.extend(dep_notes)
-
-    # 行业肤：只留 spec.theme，不带全厂 themes/* 目录
-    from app.bake.pack_themes import scrub_pack_themes
-
-    theme_notes = scrub_pack_themes(dest, spec)
-    if theme_notes:
-        deleted.extend(theme_notes)
+    # 表面瘦身：详情脸 / 账户脸 / 注记 / 死依赖 / 行业肤
+    surface_notes = scrub_pack_surfaces(dest, spec)
+    deleted.extend(surface_notes)
+    # 注记卫生路径记入 notes_scrubbed（与历史字段兼容）
+    for n in surface_notes:
+        if n.startswith("fe:") or n.startswith("java:") or "brand" in n:
+            notes_scrubbed.append(n)
 
     return {
         "domain": domain,
@@ -2699,100 +3361,104 @@ def scan_shell_chrome_leaks(
 def evaluate_pack_lean_gate(
     workspace: Path, spec: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """p3lean：未挂岛无残留 + 无工厂注记 + 壳件对齐 + 无死依赖 + 库名/单启动类 + README 无假表 + 详情主脸无异域 + 无异域行业肤。"""
+    """p3lean：未挂岛无残留 + 无工厂注记 + 无异域注释 + 无骨架品牌残留 + 无断引用 + 壳件对齐 + 无死依赖 + 库名/单启动类 + README 无假表 + 详情主脸无异域 + 账户脸无异域 + 无异域行业肤。"""
+    from app.bake.account_face_prune import scan_account_face_leaks_in_workspace
     from app.bake.archive_detail_prune import scan_archive_detail_leaks_in_workspace
     from app.bake.pack_deps import (
         scan_dead_declared_deps,
         scan_delivery_identity_issues,
         scan_readme_schema_phantoms,
     )
+    from app.bake.api_style import scan_api_style_fe_be_mismatch
     from app.bake.pack_themes import scan_foreign_theme_leaks
 
     hits = scan_forbidden_island_files(workspace, spec)
     notes = scan_factory_notes_leaks(workspace)
+    foreign_notes = scan_foreign_domain_comment_leaks(workspace, spec)
+    branding = scan_pack_branding_leaks(workspace)
+    missing_imports = scan_missing_frontend_imports(workspace)
     chrome = scan_shell_chrome_leaks(workspace, spec)
     dead = scan_dead_declared_deps(workspace, spec)
     identity = scan_delivery_identity_issues(workspace)
     phantoms = scan_readme_schema_phantoms(workspace)
     detail_face = scan_archive_detail_leaks_in_workspace(workspace, spec)
+    account_face = scan_account_face_leaks_in_workspace(workspace, spec)
     themes = scan_foreign_theme_leaks(workspace, spec)
+    api_style = scan_api_style_fe_be_mismatch(workspace)
+    archive_price = scan_archive_price_filter_fe_be_mismatch(workspace)
     ok = (
         not hits
         and not notes
+        and not foreign_notes
+        and not branding
+        and not missing_imports
         and not chrome
         and not dead
         and not identity
         and not phantoms
         and not detail_face
+        and not account_face
         and not themes
+        and not api_style
+        and not archive_price
     )
+    def _count(label: str, items: list[str]) -> None:
+        """列表摘要只报件数；完整路径只进 detail，由「查看全文」弹层列。"""
+        if items:
+            parts.append(f"{label} {len(items)} 处")
+
     parts: list[str] = []
-    if hits:
-        sample = hits[:8]
-        parts.append(
-            f"未挂岛残留 {len(hits)}：{', '.join(sample)}"
-            + ("…" if len(hits) > len(sample) else "")
-        )
-    if notes:
-        sample = notes[:8]
-        parts.append(
-            f"工厂注记注释 {len(notes)}：{', '.join(sample)}"
-            + ("…" if len(notes) > len(sample) else "")
-        )
-    if chrome:
-        parts.append(f"壳件不符：{', '.join(chrome)}")
-    if dead:
-        parts.append(f"死依赖：{', '.join(dead[:8])}")
-    if identity:
-        parts.append(f"交付身份：{', '.join(identity[:8])}")
-    if phantoms:
-        parts.append(f"README 假表/列：{', '.join(phantoms[:8])}")
-    if detail_face:
-        sample = detail_face[:8]
-        parts.append(
-            f"详情异域残留 {len(detail_face)}：{', '.join(sample)}"
-            + ("…" if len(detail_face) > len(sample) else "")
-        )
+    _count("未挂岛残留", hits)
+    _count("工厂注记", notes)
+    _count("异域注释", foreign_notes)
+    _count("骨架品牌残留", branding)
+    _count("前端断引用", missing_imports)
+    _count("壳件不符", chrome)
+    _count("死依赖", dead)
+    _count("交付身份", identity)
+    _count("README 假表/列", phantoms)
+    _count("详情异域残留", detail_face)
+    _count("账户脸异域残留", account_face)
     if themes:
         missing = [t for t in themes if str(t).startswith("theme_missing")]
         foreign = [t for t in themes if t not in missing]
-        if missing:
-            sample = missing[:8]
-            parts.append(
-                f"本题行业肤缺失 {len(missing)}：{', '.join(sample)}"
-                + ("…" if len(missing) > len(sample) else "")
-            )
-        if foreign:
-            sample = foreign[:8]
-            parts.append(
-                f"异域行业肤 {len(foreign)}：{', '.join(sample)}"
-                + ("…" if len(foreign) > len(sample) else "")
-            )
-    desc = (
-        "；".join(parts)
-        if parts
-        else "瘦身通过：无未挂岛、无工厂注记、壳件对齐、无死依赖、库名/启动类一致、详情主脸干净、无异域行业肤"
-    )
+        _count("本题行业肤缺失", missing)
+        _count("异域行业肤", foreign)
+    _count("接口风格拧了", api_style)
+    _count("档案价筛前后端拧了", archive_price)
+    desc = "；".join(parts) if parts else "交付包洁净"
     return {
         "ok": ok,
-        "label": "学生包瘦身 · ZIP 最终确认",
+        "label": "交付包洁净检查",
         "desc": desc,
         "detail": {
-            "forbidden": hits[:40],
-            "factory_notes": notes[:40],
-            "chrome": chrome,
-            "dead_deps": dead[:40],
-            "identity": identity[:40],
-            "readme_phantoms": phantoms[:40],
-            "archive_detail_face": detail_face[:40],
-            "foreign_themes": themes[:40],
+            "forbidden": list(hits),
+            "factory_notes": list(notes),
+            "foreign_domain_comments": list(foreign_notes),
+            "branding": list(branding),
+            "missing_imports": list(missing_imports),
+            "chrome": list(chrome),
+            "dead_deps": list(dead),
+            "identity": list(identity),
+            "readme_phantoms": list(phantoms),
+            "archive_detail_face": list(detail_face),
+            "account_face": list(account_face),
+            "foreign_themes": list(themes),
+            "api_style": list(api_style),
+            "archive_price": list(archive_price),
             "count": len(hits)
             + len(notes)
+            + len(foreign_notes)
+            + len(branding)
+            + len(missing_imports)
             + len(chrome)
             + len(dead)
             + len(identity)
             + len(phantoms)
             + len(detail_face)
-            + len(themes),
+            + len(account_face)
+            + len(themes)
+            + len(api_style)
+            + len(archive_price),
         },
     }

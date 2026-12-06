@@ -12,7 +12,7 @@ from app.bake.domain_schema import (
 )
 from app.bake.engine_islands import emit_schema_to_workspace
 from app.bake.gates.evaluate import evaluate_domain_gates
-from app.bake.pack_prune import heal_student_pack_before_gates
+from app.bake.pack_prune import close_student_pack_before_gates
 from app.models import Project
 from app.services import projects as project_svc
 
@@ -51,8 +51,8 @@ def scrub_project_student_copy(project: Project) -> dict[str, Any]:
     written.extend(refresh_polluted_vue_from_baseline(ws))
     # utils/*.js 展示字面量（旁路/不对接…）——只 scrub Vue 会漏 p3copy
     written.extend(refresh_polluted_js_from_baseline(ws))
-    # 回拷后可能带回未挂岛源码 / 工厂注记 / 壳件——整包幂等重裁（含抹注记）
-    prune_stats = heal_student_pack_before_gates(ws, spec)
+    # 回拷后可能带回未挂岛源码 / 工厂注记 / 壳件——唯一收口（prune + 伴文件后再 scrub）
+    prune_stats = close_student_pack_before_gates(ws, spec)
     notes = list(prune_stats.get("notes_scrubbed") or [])
     chrome = [
         d

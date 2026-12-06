@@ -10,13 +10,21 @@ from pathlib import Path
 from app.bake.pack_prune import (
     _fe_import_rels,
     _strip_type_usages,
+    close_student_pack_before_gates,
     evaluate_pack_lean_gate,
     prune_student_pack,
+    reseal_student_pack_after_baseline_heal,
     scan_factory_notes_leaks,
     scan_forbidden_island_files,
+    scan_foreign_domain_comment_leaks,
+    scan_missing_frontend_imports,
+    scan_pack_branding_leaks,
     prune_shell_chrome_in_workspace,
+    heal_missing_frontend_imports_from_baseline,
     scrub_factory_notes_from_source,
     scrub_factory_notes_in_workspace,
+    scrub_pack_hygiene,
+    scrub_pack_surfaces,
     scan_shell_chrome_leaks,
 )
 
@@ -45,6 +53,7 @@ class PackPruneTests(unittest.TestCase):
                 "capability/ArchiveStore.java",
                 "capability/TicketStore.java",
                 "capability/RecommendStore.java",
+                "capability/BrowseHistoryStore.java",
                 "config/TicketPolicy.java",
                 "service/ExamStore.java",
                 "service/SeatStore.java",
@@ -53,6 +62,7 @@ class PackPruneTests(unittest.TestCase):
                 "controller/ExamController.java",
                 "controller/OrderController.java",
                 "controller/TicketController.java",
+                "controller/BrowseHistoryController.java",
                 "controller/GateController.java",
             ):
                 src = BASELINE_JAVA / rel
@@ -70,6 +80,7 @@ class PackPruneTests(unittest.TestCase):
                 "views/admin/ExamPapersAdmin.vue",
                 "views/user/SlotBook.vue",
                 "views/user/MyCoupons.vue",
+                "views/user/BrowseHistory.vue",
             ):
                 src = BASELINE_FE / vue
                 if src.is_file():
@@ -124,12 +135,24 @@ class PackPruneTests(unittest.TestCase):
             self.assertNotIn("BlindBoxStore.configure", binder)
             self.assertNotIn("TicketStore", binder)
             self.assertNotIn("TicketPolicy", binder)
+            # 未挂 browse_history：删 Store 同时须抹 RecommendStore / binder，否则 javac 找不到符号
+            self.assertFalse(
+                (java_dst / "capability/BrowseHistoryStore.java").exists()
+            )
+            recommend = (java_dst / "capability/RecommendStore.java").read_text(
+                encoding="utf-8"
+            )
+            self.assertNotIn("BrowseHistoryStore", recommend)
+            self.assertNotIn("BrowseHistoryStore", binder)
             gate = (java_dst / "controller/GateController.java").read_text(encoding="utf-8")
             self.assertNotIn("TicketStore", gate)
             router = (fe_dst / "router/index.js").read_text(encoding="utf-8")
             self.assertNotIn("SlotBook.vue", router)
             self.assertNotIn("MyCoupons.vue", router)
             self.assertNotIn("MyTickets.vue", router)
+            # Vite 会静态解析 import()：裁掉 vue 后 enricher 体不得再留 BrowseHistory.vue
+            self.assertFalse((fe_dst / "views/user/BrowseHistory.vue").exists())
+            self.assertNotIn("BrowseHistory.vue", router)
 
     def test_fe_import_rels_normalizes_parent_paths(self) -> None:
         got = _fe_import_rels(
@@ -713,6 +736,62 @@ class PackPruneTests(unittest.TestCase):
             self.assertEqual(scan_forbidden_island_files(dest, spec), [])
             self.assertTrue(evaluate_pack_lean_gate(dest, spec)["ok"])
 
+    def test_prune_restores_missing_workbench_keep(self) -> None:
+        """手删 TicketDashboard 后 prune 须从基线回补（名带 Ticket 不等于 ticket 岛）。"""
+        from app.bake.pack_prune import ensure_workbench_keep_from_baseline
+
+        if not BASELINE_JAVA.is_dir() or not BASELINE_FE.is_dir():
+            self.skipTest("baseline skeleton missing")
+        dash_java = BASELINE_JAVA / "controller/TicketDashboardController.java"
+        dash_vue = BASELINE_FE / "views/admin/TicketDashboard.vue"
+        if not dash_java.is_file() or not dash_vue.is_file():
+            self.skipTest("TicketDashboard baseline missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            java_dst = dest / "backend/src/main/java/com/demo/shop"
+            fe_dst = dest / "frontend/src"
+            (java_dst / "controller").mkdir(parents=True)
+            (java_dst / "capability").mkdir(parents=True)
+            (java_dst / "service").mkdir(parents=True)
+            (fe_dst / "views/admin").mkdir(parents=True)
+            (fe_dst / "components").mkdir(parents=True)
+            # 故意不放工作台；常驻 Store 占位，缺 TicketStore 以验证回补后剥离
+            (java_dst / "config").mkdir(parents=True)
+            (java_dst / "config" / ".keep").write_text("", encoding="utf-8")
+            for rel in (
+                "capability/ArchiveStore.java",
+                "capability/OrderStore.java",
+                "service/SiteStatStore.java",
+                "service/UserStore.java",
+            ):
+                p = java_dst / rel
+                p.write_text(f"public class {p.stem} {{}}\n", encoding="utf-8")
+            router = fe_dst / "router/index.js"
+            router.parent.mkdir(parents=True, exist_ok=True)
+            router.write_text(
+                "export default [{ path: '/admin', children: [\n"
+                "  { path: 'dashboard', component: () => "
+                "import('../views/admin/TicketDashboard.vue') },\n"
+                "] }]\n",
+                encoding="utf-8",
+            )
+            healed = ensure_workbench_keep_from_baseline(dest)
+            self.assertTrue(any("TicketDashboard.vue" in h for h in healed), healed)
+            self.assertTrue(
+                any("TicketDashboardController.java" in h for h in healed), healed
+            )
+            self.assertTrue((fe_dst / "views/admin/TicketDashboard.vue").is_file())
+            self.assertTrue((fe_dst / "components/DashboardCharts.vue").is_file())
+            ctrl = java_dst / "controller/TicketDashboardController.java"
+            self.assertTrue(ctrl.is_file())
+            body = ctrl.read_text(encoding="utf-8")
+            self.assertIn("package com.demo.shop.controller;", body)
+            self.assertNotIn("com.thesis", body)
+            # 无 TicketStore.java 时不得残留 import，否则 Spring 起不来 → 前端「No static resource」
+            self.assertNotRegex(body, r"import\s+[\w.]+\.TicketStore\s*;")
+            self.assertIn("OrderStore", body)
+            self.assertIn("ArchiveStore", body)
+
     def test_scrub_factory_notes_keeps_code_drops_factory_comments(self) -> None:
         src = (
             "// 开题挂了才出\n"
@@ -856,6 +935,39 @@ class PackPruneTests(unittest.TestCase):
             self.assertFalse((fe / "components/PortalSideRail.vue").is_file())
             self.assertEqual(scan_factory_notes_leaks(dest), [])
 
+    def test_lean_gate_summary_counts_full_lists_in_detail(self) -> None:
+        """产品化：desc 只报件数；完整路径只在 detail（查看全文弹层）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend/src"
+            (fe / "utils").mkdir(parents=True)
+            (fe / "views/user").mkdir(parents=True)
+            (fe / "router").mkdir(parents=True)
+            (fe / "router/index.js").write_text("export default []\n", encoding="utf-8")
+            for i in range(12):
+                (fe / "utils" / f"leak{i}.js").write_text(
+                    f"/** 开题 schemaMenus §{i} */\nexport const X{i} = 1\n",
+                    encoding="utf-8",
+                )
+            spec = {
+                "domain": "DOM-LIBRARY",
+                "shell_nav_style": "storefront",
+                "capabilities": ["archive", "content"],
+            }
+            lean = evaluate_pack_lean_gate(dest, spec)
+            self.assertFalse(lean["ok"])
+            desc = str(lean.get("desc") or "")
+            self.assertNotIn("…", desc)
+            self.assertNotIn("leak0.js", desc)
+            self.assertRegex(desc, r"工厂注记\s+12\s+处")
+            notes = (lean.get("detail") or {}).get("factory_notes") or []
+            self.assertGreaterEqual(len(notes), 12)
+            for i in range(12):
+                self.assertTrue(
+                    any(f"leak{i}.js" in str(n) for n in notes),
+                    f"missing leak{i}.js in detail",
+                )
+
     def test_prune_keeps_side_rail_for_marketplace(self) -> None:
         if not BASELINE_FE.is_dir():
             self.skipTest("baseline skeleton missing")
@@ -966,6 +1078,11 @@ class PackPruneTests(unittest.TestCase):
             self.assertFalse(
                 (fe / "components/MaterialChecklistFields.vue").is_file()
             )
+            # 删组件后须抹宿主 import，否则 Vite 红（基线整文件回拷曾踩）
+            browse_setup = (fe / "views/user/ArchiveBrowse.setup.js").read_text(
+                encoding="utf-8"
+            )
+            self.assertNotIn("MaterialChecklistFields", browse_setup)
             order = (java_dst / "capability/OrderStore.java").read_text(encoding="utf-8")
             self.assertNotIn("CommissionStore", order)
             self.assertNotIn("null;", order)
@@ -1022,14 +1139,14 @@ class PackPruneFactorySelfGateTests(unittest.TestCase):
         self.assertIn("立即借阅", skeleton)
 
         cases = (
-            (["archive", "order_lines", "favorites"], "order"),
-            (["archive", "order_lines", "seat_select"], "order"),
-            (["archive", "slot_reserve"], "slot"),
-            (["archive", "ticket_flow"], "ticket"),
-            (["archive", "content"], "content"),
+            (["archive", "order_lines", "favorites"], "order", False),
+            (["archive", "order_lines", "seat_select"], "order", True),
+            (["archive", "slot_reserve"], "slot", False),
+            (["archive", "ticket_flow"], "ticket", False),
+            (["archive", "content"], "content", False),
         )
-        for caps, face in cases:
-            with self.subTest(face=face):
+        for caps, face, keep_seat in cases:
+            with self.subTest(face=face, seat=keep_seat):
                 self.assertEqual(resolve_archive_detail_face(caps), face)
                 with tempfile.TemporaryDirectory() as tmp:
                     dest = Path(tmp) / "ws"
@@ -1040,10 +1157,26 @@ class PackPruneFactorySelfGateTests(unittest.TestCase):
                     spec = {"domain": "DOM-SHOP", "capabilities": caps}
                     prune_student_pack(dest, spec)
                     text = out.read_text(encoding="utf-8")
-                    leaks = scan_archive_detail_face_leaks(text, face)
+                    leaks = scan_archive_detail_face_leaks(text, face, caps)
                     self.assertEqual(leaks, [], f"{face} leaks: {leaks}")
                     for m in required_archive_detail_markers(face):
                         self.assertIn(m, text, f"{face} missing keep {m}")
+                    if face == "order":
+                        if keep_seat:
+                            self.assertIn("seatOn", text)
+                        else:
+                            self.assertNotIn("seatOn", text)
+                            self.assertNotIn("goSeatMap", text)
+                            # 链头已删，主购钮须是 v-if 而非孤悬 v-else-if
+                            self.assertNotIn('v-else-if="mallOrderOn"', text)
+                            self.assertIn('v-if="mallOrderOn"', text)
+                            self.assertNotIn(
+                                'v-else-if="detailAttrLines.length"', text
+                            )
+                        # 收藏开态：stub 须知时不得吞掉 syncFavored
+                        if "favorites" in caps:
+                            self.assertIn("async function syncFavored", text)
+                            self.assertIn("/api/favorites/ids", text)
                     lean = evaluate_pack_lean_gate(dest, spec)
                     self.assertTrue(lean["ok"], lean.get("desc"))
 
@@ -1182,6 +1315,357 @@ class PackPruneFactorySelfGateTests(unittest.TestCase):
                 ),
                 [],
             )
+
+    def test_scrub_pack_hygiene_clears_foreign_comments_and_branding(self) -> None:
+        """出包加严：未开选座的异域注释 + thesis-frontend / 事件名须抹净。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend/src"
+            (fe / "stores").mkdir(parents=True)
+            (fe / "components").mkdir(parents=True)
+            (dest / "frontend").mkdir(parents=True, exist_ok=True)
+            (dest / "backend").mkdir(parents=True)
+            (dest / "backend" / "pom.xml").write_text(
+                "<project><artifactId>agri-mall-app</artifactId></project>\n",
+                encoding="utf-8",
+            )
+            dirty = fe / "stores" / "archive.js"
+            dirty.write_text(
+                "// 选座/购票须知（影院）\n"
+                "export const buyNotice = ''\n",
+                encoding="utf-8",
+            )
+            float_vue = fe / "components" / "AiAssistantFloat.vue"
+            float_vue.write_text(
+                "window.dispatchEvent(new CustomEvent('thesis-open-ai-assistant'))\n",
+                encoding="utf-8",
+            )
+            (dest / "frontend" / "package.json").write_text(
+                '{"name": "thesis-frontend", "version": "1.0.0"}\n',
+                encoding="utf-8",
+            )
+            spec = {
+                "domain": "DOM-SHOP",
+                "capabilities": ["archive", "trade", "content"],
+                "title": "农产商城",
+            }
+            self.assertTrue(scan_foreign_domain_comment_leaks(dest, spec))
+            self.assertTrue(scan_pack_branding_leaks(dest))
+            lean0 = evaluate_pack_lean_gate(dest, spec)
+            self.assertFalse(lean0["ok"])
+            detail0 = lean0.get("detail") or {}
+            self.assertTrue(detail0.get("foreign_domain_comments") or detail0.get("branding"))
+
+            touched = scrub_pack_hygiene(dest, spec)
+            self.assertTrue(touched)
+            self.assertEqual(scan_foreign_domain_comment_leaks(dest, spec), [])
+            self.assertEqual(scan_pack_branding_leaks(dest), [])
+            pkg = (dest / "frontend" / "package.json").read_text(encoding="utf-8")
+            self.assertIn("agri-mall-frontend", pkg)
+            self.assertNotIn("thesis-frontend", pkg)
+            float_txt = float_vue.read_text(encoding="utf-8")
+            self.assertIn("agri-mall-open-ai-assistant", float_txt)
+            self.assertNotIn("thesis-open-ai-assistant", float_txt)
+            archive_txt = dirty.read_text(encoding="utf-8")
+            self.assertNotIn("选座", archive_txt)
+            self.assertIn("buyNotice", archive_txt)
+
+            (fe / "router").mkdir(parents=True, exist_ok=True)
+            (fe / "router" / "index.js").write_text("export default []\n", encoding="utf-8")
+            lean = evaluate_pack_lean_gate(dest, spec)
+            self.assertFalse(
+                (lean.get("detail") or {}).get("foreign_domain_comments"),
+                lean.get("desc"),
+            )
+            self.assertFalse(
+                (lean.get("detail") or {}).get("branding"), lean.get("desc")
+            )
+
+    def test_foreign_comment_kept_when_seat_select_on(self) -> None:
+        """开了 seat_select 时，选座注释不算异域泄漏。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend/src/stores"
+            fe.mkdir(parents=True)
+            (fe / "seat.js").write_text(
+                "// 选座/购票须知\nexport const X = 1\n", encoding="utf-8"
+            )
+            spec_off = {"domain": "DOM-SHOP", "capabilities": ["archive", "trade"]}
+            spec_on = {
+                "domain": "DOM-CINEMA",
+                "capabilities": ["archive", "trade", "seat_select"],
+            }
+            self.assertTrue(scan_foreign_domain_comment_leaks(dest, spec_off))
+            self.assertEqual(scan_foreign_domain_comment_leaks(dest, spec_on), [])
+
+    def test_missing_unsaved_guard_healed_and_lean_reds_until_fixed(self) -> None:
+        """ArchiveAdmin.setup 引用 unsavedGuard 但漏拷 → lean 红；heal 从基线补齐。"""
+        guard_src = BASELINE_FE / "utils" / "unsavedGuard.js"
+        if not guard_src.is_file():
+            self.skipTest("baseline unsavedGuard missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend" / "src"
+            admin = fe / "views" / "admin"
+            admin.mkdir(parents=True)
+            (fe / "router").mkdir(parents=True)
+            (fe / "router" / "index.js").write_text(
+                "export default [{ path: '/admin/archive', component: () => "
+                "import('../views/admin/ArchiveAdmin.vue') }]\n",
+                encoding="utf-8",
+            )
+            (admin / "ArchiveAdmin.vue").write_text(
+                '<script setup src="./ArchiveAdmin.setup.js"></script>\n',
+                encoding="utf-8",
+            )
+            (admin / "ArchiveAdmin.setup.js").write_text(
+                "import { useUnsavedGuard } from '../../utils/unsavedGuard.js'\n"
+                "export const visible = { value: false }\n"
+                "useUnsavedGuard(visible)\n",
+                encoding="utf-8",
+            )
+            self.assertIn(
+                "fe:utils/unsavedGuard.js",
+                scan_missing_frontend_imports(dest),
+            )
+            lean0 = evaluate_pack_lean_gate(
+                dest, {"domain": "DOM-SHOP", "capabilities": ["archive"]}
+            )
+            self.assertFalse(lean0["ok"])
+            self.assertTrue((lean0.get("detail") or {}).get("missing_imports"))
+
+            healed = heal_missing_frontend_imports_from_baseline(dest)
+            self.assertIn("fe:utils/unsavedGuard.js", healed)
+            self.assertTrue((fe / "utils" / "unsavedGuard.js").is_file())
+            self.assertEqual(scan_missing_frontend_imports(dest), [])
+
+    def test_addresses_region_options_healed(self) -> None:
+        """地址页 import regionOptions 但漏拷 utils → heal 须回补，禁 Vite 红。"""
+        src = BASELINE_FE / "utils" / "regionOptions.js"
+        if not src.is_file():
+            self.skipTest("baseline regionOptions missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend" / "src"
+            user = fe / "views" / "user"
+            user.mkdir(parents=True)
+            (fe / "utils").mkdir(parents=True)
+            (fe / "router").mkdir(parents=True)
+            (fe / "router" / "index.js").write_text(
+                "export default [{ path: '/addresses', component: () => "
+                "import('../views/user/Addresses.vue') }]\n",
+                encoding="utf-8",
+            )
+            (user / "Addresses.vue").write_text(
+                "<script setup>\n"
+                "import { regionOptions } from '../../utils/regionOptions.js'\n"
+                "</script>\n",
+                encoding="utf-8",
+            )
+            self.assertIn(
+                "fe:utils/regionOptions.js",
+                scan_missing_frontend_imports(dest),
+            )
+            healed = heal_missing_frontend_imports_from_baseline(dest)
+            self.assertIn("fe:utils/regionOptions.js", healed)
+            self.assertTrue((fe / "utils" / "regionOptions.js").is_file())
+            self.assertEqual(scan_missing_frontend_imports(dest), [])
+
+    def test_stale_csv_download_missing_saveblob_healed(self) -> None:
+        """旧 csvDownload 无 saveBlob → 点档案管理 Vite 红；heal 整文件回拷基线。"""
+        csv_src = BASELINE_FE / "utils" / "csvDownload.js"
+        if not csv_src.is_file() or "saveBlob" not in csv_src.read_text(encoding="utf-8"):
+            self.skipTest("baseline csvDownload.saveBlob missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend" / "src"
+            admin = fe / "views" / "admin"
+            utils = fe / "utils"
+            admin.mkdir(parents=True)
+            utils.mkdir(parents=True)
+            (fe / "router").mkdir(parents=True)
+            (fe / "router" / "index.js").write_text(
+                "export default [{ path: '/admin/archive', component: () => "
+                "import('../views/admin/ArchiveAdmin.vue') }]\n",
+                encoding="utf-8",
+            )
+            (admin / "ArchiveAdmin.vue").write_text(
+                '<script setup src="./ArchiveAdmin.setup.js"></script>\n',
+                encoding="utf-8",
+            )
+            (admin / "ArchiveAdmin.setup.js").write_text(
+                "import { saveBlob } from '../../utils/csvDownload.js'\n"
+                "export function dl(b) { saveBlob('a.xlsx', b) }\n",
+                encoding="utf-8",
+            )
+            # 故意落旧版：只有 downloadCsv
+            (utils / "csvDownload.js").write_text(
+                "export function downloadCsv() {}\n",
+                encoding="utf-8",
+            )
+            misses = scan_missing_frontend_imports(dest)
+            self.assertIn("fe:utils/csvDownload.js#saveBlob", misses)
+            healed = heal_missing_frontend_imports_from_baseline(dest)
+            self.assertTrue(
+                any(h.startswith("fe:utils/csvDownload.js") for h in healed), healed
+            )
+            body = (utils / "csvDownload.js").read_text(encoding="utf-8")
+            self.assertIn("export function saveBlob", body)
+            self.assertEqual(scan_missing_frontend_imports(dest), [])
+
+    def test_account_face_pruned_and_survives_layout_heal(self) -> None:
+        """市集包只留 stall；reseal（layout 回拷后再 scrub）仍瘦。"""
+        from app.bake.account_face_prune import (
+            resolve_account_face,
+            scan_account_face_leaks_in_workspace,
+        )
+        from app.bake.layout_heal import heal_layout_companions_from_baseline
+
+        styles = BASELINE_FE / "styles"
+        util = BASELINE_FE / "utils" / "portalShellNav.js"
+        if not (styles / "accountFace.css").is_file() or not util.is_file():
+            self.skipTest("baseline account face missing")
+
+        spec = {
+            "domain": "DOM-SHOP",
+            "domain_group": "trade",
+            "shell_nav_style": "marketplace",
+            "theme": "shop-lime",
+            "capabilities": ["archive", "order_lines"],
+        }
+        self.assertEqual(resolve_account_face(spec), "stall")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend" / "src"
+            (fe / "styles").mkdir(parents=True)
+            (fe / "utils").mkdir(parents=True)
+            (fe / "router").mkdir(parents=True)
+            shutil.copy2(styles / "accountFace.css", fe / "styles" / "accountFace.css")
+            shutil.copy2(util, fe / "utils" / "portalShellNav.js")
+            (fe / "router" / "index.js").write_text(
+                "export default []\n", encoding="utf-8"
+            )
+
+            lean0 = evaluate_pack_lean_gate(dest, spec)
+            self.assertFalse(lean0["ok"])
+            self.assertTrue((lean0.get("detail") or {}).get("account_face"))
+
+            notes = scrub_pack_surfaces(dest, spec)
+            self.assertTrue(
+                any("accountFace" in n or "portalShellNav" in n for n in notes),
+                notes,
+            )
+            css = (fe / "styles" / "accountFace.css").read_text(encoding="utf-8")
+            js = (fe / "utils" / "portalShellNav.js").read_text(encoding="utf-8")
+            self.assertIn("[data-account-face='stall']", css)
+            self.assertNotIn("[data-account-face='showcard']", css)
+            self.assertNotIn("[data-account-face='reader']", css)
+            self.assertIn("我的账户", js)
+            self.assertNotIn("我的观影", js)
+            self.assertNotIn("借阅证", js)
+            self.assertNotIn("return 'showcard'", js)
+            self.assertNotIn("borrow: 'reader'", js)
+            self.assertNotIn("'reader'", js)
+            self.assertEqual(scan_account_face_leaks_in_workspace(dest, spec), [])
+
+            # 模拟门禁前 layout_heal 回拷胖 accountFace → 必须走 reseal
+            heal_layout_companions_from_baseline(dest)
+            fat = (fe / "styles" / "accountFace.css").read_text(encoding="utf-8")
+            self.assertIn("[data-account-face='showcard']", fat)
+            reseal = reseal_student_pack_after_baseline_heal(dest, spec)
+            self.assertTrue(
+                any(
+                    "accountFace" in n or "portalShellNav" in n
+                    for n in (reseal.get("surface_notes") or [])
+                ),
+                reseal,
+            )
+            lean = evaluate_pack_lean_gate(dest, spec)
+            self.assertFalse(
+                (lean.get("detail") or {}).get("account_face"), lean.get("desc")
+            )
+            css2 = (fe / "styles" / "accountFace.css").read_text(encoding="utf-8")
+            self.assertNotIn("[data-account-face='showcard']", css2)
+            js2 = (fe / "utils" / "portalShellNav.js").read_text(encoding="utf-8")
+            self.assertNotIn("return 'showcard'", js2)
+            self.assertNotIn("borrow: 'reader'", js2)
+
+    def test_host_call_sites_use_close_not_raw_layout_scrub(self) -> None:
+        """bake/jobs/质检/文案清洗不得自拼 layout_heal + scrub；须走 close。"""
+        hosts = [
+            REPO / "backend" / "app" / "bake" / "engine_bake.py",
+            REPO / "backend" / "app" / "services" / "jobs.py",
+            REPO / "backend" / "app" / "services" / "delivery_review.py",
+            REPO / "backend" / "app" / "services" / "student_copy.py",
+        ]
+        for path in hosts:
+            text = path.read_text(encoding="utf-8")
+            self.assertIn(
+                "close_student_pack_before_gates",
+                text,
+                f"{path.name} 须调用 close_student_pack_before_gates",
+            )
+            self.assertNotIn(
+                "heal_layout_companions_from_baseline",
+                text,
+                f"{path.name} 禁止直接调 layout_heal（应经 reseal/close）",
+            )
+            self.assertNotIn(
+                "scrub_pack_surfaces",
+                text,
+                f"{path.name} 禁止直接调 scrub_pack_surfaces（应经 reseal/close）",
+            )
+
+    def test_close_reseals_after_prune(self) -> None:
+        """close = prune + reseal；reseal 键必在返回值里。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            (dest / "frontend" / "src" / "router").mkdir(parents=True)
+            (dest / "frontend" / "src" / "router" / "index.js").write_text(
+                "export default []\n", encoding="utf-8"
+            )
+            (dest / "spec.json").write_text(
+                '{"domain":"DOM-SHOP","capabilities":["archive","order_lines"],'
+                '"shell_nav_style":"marketplace","theme":"shop-lime"}',
+                encoding="utf-8",
+            )
+            stats = close_student_pack_before_gates(dest)
+            self.assertIn("reseal", stats)
+            self.assertIn("layout_healed", stats["reseal"])
+            self.assertIn("surface_notes", stats["reseal"])
+
+    def test_echarts_npm_subpath_not_missing_fe_import(self) -> None:
+        """DashboardCharts 的 echarts/core 是 npm 子路径，不得报 fe:components/echarts。"""
+        from app.bake.pack_prune import _fe_norm_import_path, scan_missing_frontend_imports
+
+        self.assertIsNone(
+            _fe_norm_import_path(
+                "echarts/core", from_rel="components/DashboardCharts.vue"
+            )
+        )
+        self.assertIsNone(
+            _fe_norm_import_path(
+                "echarts/charts", from_rel="components/DashboardCharts.vue"
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend" / "src"
+            (fe / "components").mkdir(parents=True)
+            (fe / "router").mkdir(parents=True)
+            (fe / "router" / "index.js").write_text(
+                "export default []\n", encoding="utf-8"
+            )
+            (fe / "components" / "DashboardCharts.vue").write_text(
+                "<script setup>\n"
+                "import * as echarts from 'echarts/core'\n"
+                "import { PieChart } from 'echarts/charts'\n"
+                "import { CanvasRenderer } from 'echarts/renderers'\n"
+                "</script>\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(scan_missing_frontend_imports(dest), [])
 
 
 if __name__ == "__main__":

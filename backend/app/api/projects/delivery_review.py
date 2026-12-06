@@ -200,7 +200,8 @@ async def verify_delivery_review(project_id: str, db: AsyncSession = Depends(get
         save_review_state(p, st)
     except Exception as qe:  # noqa: BLE001
         logger.debug("verify QA skip · %s", qe)
-    result = verify_round(p, ws)
+    # 门禁扫盘进线程，避免验圈时冻事件循环；仍占本请求会话（QA 刚写完）
+    result = await asyncio.to_thread(verify_round, p, ws)
     # 勿经 delivery_block_reason 反推：它自身依赖 zip_ready，会形成「永远升不上去」
     zip_exists = bool(p.zip_path and Path(str(p.zip_path)).exists())
     st = get_review_state(p)

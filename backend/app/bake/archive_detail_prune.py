@@ -185,8 +185,22 @@ def required_archive_detail_markers(face: Face) -> tuple[str, ...]:
     return _KEEP.get(face, _KEEP["content"])
 
 
+# 订单脸未挂 seat_select 时不得残留选座死分支
+_ORDER_NO_SEAT_POISON: tuple[str, ...] = (
+    "seatOn",
+    "goSeatMap",
+    "seatShowFacts",
+    "seatCtaLabel",
+    "选座购票",
+    "返回场次",
+    "aid-perf",
+)
+
+
 def scan_archive_detail_face_leaks(
-    text: str, face: Face
+    text: str,
+    face: Face,
+    caps: set[str] | list[str] | None = None,
 ) -> list[str]:
     """返回仍残留在详情源码里的异域标记。"""
     if not text:
@@ -195,6 +209,16 @@ def scan_archive_detail_face_leaks(
     for m in forbidden_archive_detail_markers(face):
         if m in text:
             hits.append(m)
+    c = {str(x).strip() for x in (caps or []) if str(x).strip()}
+    if face == "order" and "seat_select" not in c:
+        for m in _ORDER_NO_SEAT_POISON:
+            if m in text and m not in hits:
+                hits.append(m)
+        # 剪 seatOn 后若仍 v-else-if="mallOrderOn" → Vite 编译红
+        if 'v-else-if="mallOrderOn"' in text:
+            hits.append("orphan_velse_mallOrderOn")
+        if 'v-else-if="detailAttrLines.length"' in text:
+            hits.append("orphan_velse_detailAttrLines")
     return hits
 
 
@@ -293,8 +317,64 @@ def _scrub_api_imports(text: str, *, need_cart: bool) -> str:
     return text
 
 
-def _face_glue_order() -> str:
-    # 含选座：order_lines 包可能叠 seat_select（影院/演艺）；无座时 mallOrderOn≈orderOn
+def _face_glue_order(*, keep_seat: bool) -> str:
+    # 含选座：order_lines 叠 seat_select（影院/演艺）；无座包剃掉 seatOn 死分支
+    if not keep_seat:
+        return """const orderOn = computed(() => hasCap('order_lines'))
+const mallOrderOn = computed(() => orderOn.value)
+const favOn = computed(() => hasCap('favorites'))
+const favoritesVerb = computed(() => labels.favoritesVerb || '收藏')
+const favoritedVerb = computed(() => labels.favoritedVerb || '已收藏')
+const favoritesCancelLabel = computed(() => labels.favoritesCancelLabel || '已取消收藏')
+const reviewOn = computed(() => hasCap('order_review'))
+const priceOn = computed(() => mallOrderOn.value || authorLooksLikePrice.value)
+const introTab = computed(() => {
+  const f = (archiveCopy().fields || []).find((x) => x?.key === 'sellerNote')
+  const lab = String(f?.label || '').trim()
+  return lab || '详细介绍'
+})
+const entityLabel = computed(() => {
+  const names = Array.isArray(row.value?.categoryNames)
+    ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
+    : []
+  const cat = String(row.value?.categoryName || '').trim() || names.join(' · ')
+  if (cat) return cat
+  const e = getSchema()?.entities?.archive
+  return e?.label || labels.archiveItemLabel || ''
+})
+const priceLabel = computed(() => {
+  const f = (archiveCopy().fields || []).find((x) => x?.key === 'author')
+  return f?.label || '价格'
+})
+const showPriceLabel = computed(() => {
+  if (mallOrderOn.value) return false
+  const lab = String(priceLabel.value || '').trim()
+  if (!lab) return false
+  if (/单价|价格|售价/.test(lab) && lab.length <= 8) return false
+  return true
+})
+const buyLabel = computed(() => labels.buyNowLabel || '加入购物车')
+const backListLabel = computed(() => '返回目录')
+const buyNoticeFallback = computed(
+  () => labels.archiveBuyNotice || '下单后可在「我的订单」查看进度。',
+)
+const buyNoticeLive = ref('')
+const buyNoticeText = computed(() => buyNoticeLive.value || buyNoticeFallback.value)
+const noticeLive = ref('')
+const buyNoticeTitle = computed(() => labels.shopBuyNoticeTab || '购买须知')
+const noticeTab = computed(() => labels.shopBuyNoticeTab || '购买须知')
+const noticeFallback = computed(
+  () => labels.archiveBuyNotice || '下单后可在「我的订单」查看进度。',
+)
+const noticeText = computed(() => {
+  if (mallOrderOn.value) {
+    const raw = String(row.value?.buyNotice || row.value?.buy_notice || '').trim()
+    return raw || noticeFallback.value
+  }
+  return noticeLive.value || noticeFallback.value
+})
+
+"""
     return """const seatOn = computed(() => hasCap('seat_select') || hasTrait('seatSelect'))
 const cinemaFace = computed(() => {
   const s = getSchema() || {}
@@ -304,10 +384,23 @@ const isPerformance = computed(() => cinemaFace.value === 'performance')
 const orderOn = computed(() => hasCap('order_lines'))
 const mallOrderOn = computed(() => orderOn.value && !seatOn.value)
 const favOn = computed(() => hasCap('favorites'))
+const favoritesVerb = computed(() => labels.favoritesVerb || '收藏')
+const favoritedVerb = computed(() => labels.favoritedVerb || '已收藏')
+const favoritesCancelLabel = computed(() => labels.favoritesCancelLabel || '已取消收藏')
 const reviewOn = computed(() => hasCap('order_review'))
 const priceOn = computed(() => mallOrderOn.value || seatOn.value || authorLooksLikePrice.value)
-const introTab = computed(() => (seatOn.value && isPerformance.value ? '项目详情' : '详细介绍'))
+const introTab = computed(() => {
+  if (seatOn.value && isPerformance.value) return '项目详情'
+  const f = (archiveCopy().fields || []).find((x) => x?.key === 'sellerNote')
+  const lab = String(f?.label || '').trim()
+  return lab || '详细介绍'
+})
 const entityLabel = computed(() => {
+  const names = Array.isArray(row.value?.categoryNames)
+    ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
+    : []
+  const cat = String(row.value?.categoryName || '').trim() || names.join(' · ')
+  if (cat) return cat
   const e = getSchema()?.entities?.archive
   return e?.label || labels.archiveItemLabel || ''
 })
@@ -339,7 +432,7 @@ const noticeLive = ref('')
 const buyNoticeTitle = computed(() => labels.cinemaBuyNoticeTitle || '购票须知')
 const noticeTab = computed(() => {
   if (seatOn.value) return labels.cinemaNoticeLabel || '购票须知'
-  return '购买须知'
+  return labels.shopBuyNoticeTab || '购买须知'
 })
 const noticeFallback = computed(
   () =>
@@ -348,7 +441,13 @@ const noticeFallback = computed(
       ? (labels.cinemaNoticeBody || '选座购票后可在「我的订单」查看取票进度。')
       : '下单后可在「我的订单」查看进度。'),
 )
-const noticeText = computed(() => noticeLive.value || noticeFallback.value)
+const noticeText = computed(() => {
+  if (mallOrderOn.value) {
+    const raw = String(row.value?.buyNotice || row.value?.buy_notice || '').trim()
+    return raw || noticeFallback.value
+  }
+  return noticeLive.value || noticeFallback.value
+})
 
 """
 
@@ -356,6 +455,9 @@ const noticeText = computed(() => noticeLive.value || noticeFallback.value)
 def _face_glue_slot() -> str:
     return """const slotOn = computed(() => hasCap('slot_reserve'))
 const favOn = computed(() => hasCap('favorites'))
+const favoritesVerb = computed(() => labels.favoritesVerb || '收藏')
+const favoritedVerb = computed(() => labels.favoritedVerb || '已收藏')
+const favoritesCancelLabel = computed(() => labels.favoritesCancelLabel || '已取消收藏')
 const reviewOn = computed(() => hasCap('order_review'))
 const priceOn = computed(() => authorLooksLikePrice.value)
 const introTab = computed(() => '详细介绍')
@@ -364,6 +466,11 @@ const slotCtaLabel = computed(() => {
   return labels.slotBookLabel || `选择时段${verb}`
 })
 const entityLabel = computed(() => {
+  const names = Array.isArray(row.value?.categoryNames)
+    ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
+    : []
+  const cat = String(row.value?.categoryName || '').trim() || names.join(' · ')
+  if (cat) return cat
   const e = getSchema()?.entities?.archive
   return e?.label || labels.archiveItemLabel || ''
 })
@@ -395,6 +502,9 @@ const followSurfaceOn = computed(() => !!String(APP_DELIVERED?.followSurfaceStyl
 const borrowSurfaceOn = computed(() => !!String(APP_DELIVERED?.borrowSurfaceStyle || '').trim())
 const borrowSurface = computed(() => String(APP_DELIVERED?.borrowSurfaceStyle || '').trim())
 const favOn = computed(() => hasCap('favorites'))
+const favoritesVerb = computed(() => labels.favoritesVerb || '收藏')
+const favoritedVerb = computed(() => labels.favoritedVerb || '已收藏')
+const favoritesCancelLabel = computed(() => labels.favoritesCancelLabel || '已取消收藏')
 const reviewOn = computed(() => hasCap('order_review'))
 const priceOn = computed(() => authorLooksLikePrice.value)
 const introTab = computed(() => '详细介绍')
@@ -426,6 +536,11 @@ const ticketApplyLabel = computed(() => {
   return labels.ticketApplyLabel || labels.applyLabel || '申请办理'
 })
 const entityLabel = computed(() => {
+  const names = Array.isArray(row.value?.categoryNames)
+    ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
+    : []
+  const cat = String(row.value?.categoryName || '').trim() || names.join(' · ')
+  if (cat) return cat
   const e = getSchema()?.entities?.archive
   return e?.label || labels.archiveItemLabel || ''
 })
@@ -482,10 +597,18 @@ def _face_glue_content() -> str:
   return !!s || hasCap('content')
 })
 const favOn = computed(() => hasCap('favorites'))
+const favoritesVerb = computed(() => labels.favoritesVerb || '收藏')
+const favoritedVerb = computed(() => labels.favoritedVerb || '已收藏')
+const favoritesCancelLabel = computed(() => labels.favoritesCancelLabel || '已取消收藏')
 const reviewOn = computed(() => hasCap('order_review'))
 const priceOn = computed(() => authorLooksLikePrice.value)
 const introTab = computed(() => (contentOn.value ? '正文' : '详细介绍'))
 const entityLabel = computed(() => {
+  const names = Array.isArray(row.value?.categoryNames)
+    ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
+    : []
+  const cat = String(row.value?.categoryName || '').trim() || names.join(' · ')
+  if (cat) return cat
   const e = getSchema()?.entities?.archive
   return e?.label || labels.archiveItemLabel || ''
 })
@@ -551,7 +674,7 @@ def _detail_attrs(face: Face) -> str:
   {guard}
   const skip = new Set([
     'title', 'author', 'isbn', 'category', 'categoryIds', 'stock', 'coverUrl',
-    'sellerNote', 'promoPrice', 'promoStart', 'promoEnd',
+    'sellerNote', 'buyNotice', 'promoPrice', 'promoStart', 'promoEnd',
   ])
   const names = Array.isArray(row.value.categoryNames) && row.value.categoryNames.length
     ? row.value.categoryNames.map((x) => String(x || '').trim()).filter(Boolean)
@@ -576,6 +699,19 @@ def _intro_html(face: Face) -> str:
         empty = "暂无正文"
     else:
         empty = "暂无详细介绍"
+    # 商城脸空态与基线一致：优先 schema sellerNote.label（农产「简介」等）
+    if face != "content":
+        return """const introHtml = computed(() => {
+  const raw = String(row.value?.sellerNote || row.value?.content || '').trim()
+  if (!raw) {
+    const f = (archiveCopy().fields || []).find((x) => x?.key === 'sellerNote')
+    const lab = String(f?.label || '').trim() || '详细介绍'
+    return `<p>暂无${lab}</p>`
+  }
+  if (/<[a-z][\\s\\S]*>/i.test(raw)) return raw
+  return `<p>${raw.replace(/</g, '&lt;')}</p>`
+})
+"""
     return f"""const introHtml = computed(() => {{
   const raw = String(row.value?.sellerNote || row.value?.content || '').trim()
   if (!raw) return '<p>{empty}</p>'
@@ -585,13 +721,13 @@ def _intro_html(face: Face) -> str:
 """
 
 
-def _scrub_aid_root_class(text: str, face: Face) -> str:
+def _scrub_aid_root_class(text: str, face: Face, *, keep_seat: bool) -> str:
     """根节点 class：去掉 contentOn/aid-content 动态绑定（含演艺 aid-perf 变体）。"""
     if face == "content":
         repl = '<div class="aid aid-content" v-loading="loading">'
     else:
-        # 订单/选座脸保留 aid-perf；其它脸只要静态 aid
-        keep_perf = face == "order"
+        # 仅订单+选座保留 aid-perf；商城无座与其它脸静态 aid
+        keep_perf = face == "order" and keep_seat
         repl = (
             '<div class="aid" :class="{ \'aid-perf\': seatOn && isPerformance }" '
             'v-loading="loading">'
@@ -606,17 +742,26 @@ def _scrub_aid_root_class(text: str, face: Face) -> str:
         count=1,
         flags=re.S,
     )
+    # 已是 aid-perf 绑定、无座订单 → 压成静态
+    if face == "order" and not keep_seat:
+        text = re.sub(
+            r'<div\s+class="aid"\s+:class="\{[^}]*aid-perf[^}]*\}"\s+v-loading="loading"\s*>',
+            '<div class="aid" v-loading="loading">',
+            text,
+            count=1,
+            flags=re.S,
+        )
     # 残片：任何仍挂 contentOn 的 :class 片段
     text = re.sub(r"'aid-content'\s*:\s*contentOn\s*,?\s*", "", text)
     text = re.sub(r'\s*:class="\{\s*\}"', "", text)
     return text
 
 
-def _scrub_template(text: str, face: Face) -> str:
-    text = _scrub_aid_root_class(text, face)
+def _scrub_template(text: str, face: Face, *, keep_seat: bool) -> str:
+    text = _scrub_aid_root_class(text, face, keep_seat=keep_seat)
 
-    # 购票须知 tab（仅选座演艺）；非 order 脸裁掉
-    if face != "order":
+    # 购票须知 tab（仅选座演艺）；非「订单+选座」裁掉
+    if not (face == "order" and keep_seat):
         text = re.sub(
             r"[ \t]*<button\b[^>]*v-if=\"seatOn && isPerformance\"[^>]*>[\s\S]*?</button>\s*",
             "",
@@ -627,7 +772,27 @@ def _scrub_template(text: str, face: Face) -> str:
     if face == "order":
         text = _cut_el_button_by_pred(text, "slotOn")
         text = _cut_el_button_by_pred(text, "ticketOn")
-        # 保留 seatOn / mallOrderOn
+        if keep_seat:
+            # 保留 seatOn / mallOrderOn
+            pass
+        else:
+            text = _cut_el_button_by_pred(text, "seatOn")
+            text = re.sub(
+                r'[ \t]*<span v-if="seatOn && isPerformance"[^>]*>[\s\S]*?</span>\s*',
+                "",
+                text,
+            )
+            text = re.sub(
+                r'[ \t]*<ul v-if="seatShowFacts\.length"[\s\S]*?</ul>\s*',
+                "",
+                text,
+                count=1,
+            )
+            # 链头 seatOn 已删：其后 v-else-if 须升成 v-if，否则 Vite「无 adjacent v-if」
+            text = text.replace('v-else-if="mallOrderOn"', 'v-if="mallOrderOn"')
+            text = text.replace(
+                'v-else-if="detailAttrLines.length"', 'v-if="detailAttrLines.length"'
+            )
     elif face == "slot":
         text = _cut_div_vif(text, "mallOrderOn")
         text = _cut_div_vif(text, "orderOn")
@@ -636,6 +801,9 @@ def _scrub_template(text: str, face: Face) -> str:
         text = _cut_el_button_by_pred(text, "orderOn")
         text = _cut_el_button_by_pred(text, "ticketOn")
         text = text.replace('v-else-if="slotOn"', 'v-if="slotOn"')
+        text = text.replace(
+            'v-else-if="detailAttrLines.length"', 'v-if="detailAttrLines.length"'
+        )
     elif face == "ticket":
         text = _cut_div_vif(text, "mallOrderOn")
         text = _cut_div_vif(text, "orderOn")
@@ -644,6 +812,9 @@ def _scrub_template(text: str, face: Face) -> str:
         text = _cut_el_button_by_pred(text, "orderOn")
         text = _cut_el_button_by_pred(text, "slotOn")
         text = text.replace('v-else-if="ticketOn"', 'v-if="ticketOn"')
+        text = text.replace(
+            'v-else-if="detailAttrLines.length"', 'v-if="detailAttrLines.length"'
+        )
     else:  # content
         text = _cut_div_vif(text, "mallOrderOn")
         text = _cut_div_vif(text, "orderOn")
@@ -652,10 +823,13 @@ def _scrub_template(text: str, face: Face) -> str:
         text = _cut_el_button_by_pred(text, "orderOn")
         text = _cut_el_button_by_pred(text, "slotOn")
         text = _cut_el_button_by_pred(text, "ticketOn")
+        text = text.replace(
+            'v-else-if="detailAttrLines.length"', 'v-if="detailAttrLines.length"'
+        )
     return text
 
 
-def _scrub_style(text: str, face: Face) -> str:
+def _scrub_style(text: str, face: Face, *, keep_seat: bool) -> str:
     if face != "content":
         text = re.sub(
             r"/\* 内容阅读脸：[\s\S]*?\.aid-content \.aid-rich \{[\s\S]*?\}\n",
@@ -677,6 +851,52 @@ def _scrub_style(text: str, face: Face) -> str:
             count=1,
         )
         text = re.sub(r"\.aid-qty[^{]*\{[^}]*\}\s*", "", text)
+    if not keep_seat:
+        # 演艺头图皮：无座包不得留 .aid-perf
+        text = re.sub(r"\.aid-perf\b[^{]*\{[^}]*\}\s*", "", text)
+    return text
+
+
+def _strip_seat_dead_refs(text: str) -> str:
+    """无 seat_select：抹 lead/goList/loadNoticeBodies 里仍挂的 seatOn。"""
+    text = re.sub(
+        r"[ \t]*// 选座详情：[^\n]*\n[ \t]*if \(seatOn\.value\) return ''\n",
+        "",
+        text,
+    )
+    text = re.sub(
+        r"[ \t]*// 选座：[^\n]*\n[ \t]*if \(seatOn\.value\) return ''\n",
+        "",
+        text,
+    )
+    # 半剪残留：注释已无、仍剩 if (seatOn.value) return ''
+    text = re.sub(r"[ \t]*if \(seatOn\.value\) return ''\n", "", text)
+    text = re.sub(
+        r"function goList\(\) \{\n"
+        r"  if \(seatOn\.value\) \{\n"
+        r"[\s\S]*?return\n"
+        r"  \}\n"
+        r"  router\.push\('/archive'\)\n"
+        r"\}",
+        "function goList() {\n  router.push('/archive')\n}",
+        text,
+        count=1,
+    )
+    # 只 stub loadNoticeBodies；其后可能紧跟 syncFavored，禁吞到 load()
+    text = re.sub(
+        r"async function loadNoticeBodies\(\) \{[\s\S]*?\n\}\n"
+        r"(?=\nasync function (?:syncFavored|load)\()",
+        "async function loadNoticeBodies() {\n"
+        "  buyNoticeLive.value = ''\n"
+        "  noticeLive.value = ''\n"
+        "}\n",
+        text,
+        count=1,
+    )
+    # 兜底：无座包源码不得再出现 seatOn 标识符（含半剪包）
+    if "seatOn" in text:
+        text = "\n".join(ln for ln in text.splitlines() if "seatOn" not in ln)
+        text = text + ("\n" if text and not text.endswith("\n") else "")
     return text
 
 
@@ -692,13 +912,15 @@ def _script_glue_start(text: str) -> str:
     return "const orderOn = computed"
 
 
-def _scrub_script(text: str, face: Face) -> str:
-    glue = {
-        "order": _face_glue_order,
-        "slot": _face_glue_slot,
-        "ticket": _face_glue_ticket,
-        "content": _face_glue_content,
-    }[face]()
+def _scrub_script(text: str, face: Face, *, keep_seat: bool) -> str:
+    if face == "order":
+        glue = _face_glue_order(keep_seat=keep_seat)
+    else:
+        glue = {
+            "slot": _face_glue_slot,
+            "ticket": _face_glue_ticket,
+            "content": _face_glue_content,
+        }[face]()
 
     # 替换从选座/orderOn 到 noticeText 结束（下一个 const authorLooksLikePrice）
     text = _replace_between(
@@ -735,7 +957,7 @@ def _scrub_script(text: str, face: Face) -> str:
         detail_end,
         _detail_attrs(face),
     )
-    if face != "order":
+    if face != "order" or not keep_seat:
         text = _remove_const_block(text, "seatShowFacts")
         text = _remove_function(text, "goSeatMap")
         text = re.sub(
@@ -763,6 +985,8 @@ def _scrub_script(text: str, face: Face) -> str:
     if face != "order":
         text = _remove_function(text, "buyNow")
         text = _remove_function(text, "goSeatMap")
+    elif not keep_seat:
+        text = _remove_function(text, "goSeatMap")
 
     text = _scrub_api_imports(text, need_cart=(face == "order"))
 
@@ -786,17 +1010,26 @@ def _scrub_script(text: str, face: Face) -> str:
         # 去掉未用 shouldShowDetailAttr / formatArchiveScalar? detail empty 仍可能用 format in price
         pass
 
+    if not keep_seat:
+        text = _strip_seat_dead_refs(text)
+
     return text
 
 
-def scrub_archive_item_detail_vue(text: str, face: Face) -> str:
+def scrub_archive_item_detail_vue(
+    text: str,
+    face: Face,
+    caps: set[str] | list[str] | None = None,
+) -> str:
     """把全脸详情页改写成单一主脸；幂等。"""
     if not text or "aid-buybox" not in text:
         return text
+    c = {str(x).strip() for x in (caps or []) if str(x).strip()}
+    keep_seat = face == "order" and "seat_select" in c
     # 已剪过：根节点无 contentOn 绑定且缺异域 glue 时仍再跑一遍安全
-    text = _scrub_template(text, face)
-    text = _scrub_script(text, face)
-    text = _scrub_style(text, face)
+    text = _scrub_template(text, face, keep_seat=keep_seat)
+    text = _scrub_script(text, face, keep_seat=keep_seat)
+    text = _scrub_style(text, face, keep_seat=keep_seat)
     # 压缩多余空行
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text
@@ -813,12 +1046,12 @@ def prune_archive_item_detail_in_fe(
         return None
     face = resolve_archive_detail_face(caps)
     raw = path.read_text(encoding="utf-8")
-    new = scrub_archive_item_detail_vue(raw, face)
+    new = scrub_archive_item_detail_vue(raw, face, caps)
     if new != raw:
         path.write_text(new, encoding="utf-8", newline="\n")
         return DETAIL_REL
     # 已是目标脸或无可写变更时：仍回报路径便于统计；泄漏由 scan 把关
-    if scan_archive_detail_face_leaks(new, face):
+    if scan_archive_detail_face_leaks(new, face, caps):
         path.write_text(new, encoding="utf-8", newline="\n")
     return DETAIL_REL if path.is_file() else None
 
@@ -843,4 +1076,7 @@ def scan_archive_detail_leaks_in_workspace(
             caps = {str(x).strip() for x in raw2 if str(x).strip()}
     face = resolve_archive_detail_face(caps)
     text = path.read_text(encoding="utf-8")
-    return [f"{DETAIL_REL}:{m}" for m in scan_archive_detail_face_leaks(text, face)]
+    return [
+        f"{DETAIL_REL}:{m}"
+        for m in scan_archive_detail_face_leaks(text, face, caps)
+    ]

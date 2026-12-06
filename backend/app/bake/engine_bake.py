@@ -251,12 +251,20 @@ def _bake_project_body(
     _write(dest / "sql" / "schema.sql", sql)
 
     from app.bake.demo_covers import materialize_demo_uploads
+    from app.bake.scene_scan import shop_catalog_kind
 
+    shop_kind = (
+        shop_catalog_kind(str(title or ""), proposal_for_sql)
+        if domain == "DOM-SHOP"
+        else ""
+    )
     materialize_demo_uploads(
         dest,
         sql,
         domain=str(domain or ""),
         theme=str(spec.get("theme") or "lib-ink"),
+        catalog_kind=shop_kind,
+        bake_salt=str(db_name or dest.name or ""),
     )
 
     app_name = (
@@ -381,16 +389,18 @@ def _bake_project_body(
 
     from app.bake.auth_hero import auth_hero_public_path, fetch_auth_hero
     from app.bake.portal_banners import fetch_portal_banners
-    from app.bake.scene_scan import shop_catalog_kind
 
-    shop_kind = (
-        shop_catalog_kind(str(title or ""), proposal_for_sql)
-        if domain == "DOM-SHOP"
-        else ""
+    _cover_salt = str(db_name or dest.name or "")
+    fetch_auth_hero(
+        dest, domain, theme, catalog_kind=shop_kind, bake_salt=_cover_salt
     )
-    fetch_auth_hero(dest, domain, theme, catalog_kind=shop_kind)
     portal_banners = fetch_portal_banners(
-        dest, domain, theme, schema, catalog_kind=shop_kind
+        dest,
+        domain,
+        theme,
+        schema,
+        catalog_kind=shop_kind,
+        bake_salt=_cover_salt,
     )
     # 预置轮播写入 sys_banner，管理端与主页同源（禁止前端另垫一套）
     from app.bake.portal_banners import inject_portal_banner_seeds
@@ -454,60 +464,44 @@ def _bake_project_body(
     # P0：按本题 capabilities 裁掉未挂岛源码，避免学生 ZIP 胖骨架穿帮
     try:
         from app.bake.pack_prune import (
+            close_student_pack_before_gates,
             evaluate_pack_lean_gate,
-            prune_student_pack,
             scan_forbidden_island_files,
         )
         from app.services.project_disk import release_workspace_locks
+        import logging
+
+        log = logging.getLogger("app.bake")
 
         # 预览 JVM / vite 常锁 Store·Vue；裁剪前松锁，失败时错误带嫌疑进程
         try:
             lock_notes = release_workspace_locks(dest)
             if lock_notes:
-                import logging
-
-                logging.getLogger("app.bake").info(
-                    "pre_prune_locks %s", lock_notes
-                )
+                log.info("pre_prune_locks %s", lock_notes)
         except Exception:  # noqa: BLE001
             pass
 
-        prune_stats = prune_student_pack(dest, spec)
-        import logging
+        # 唯一收口：prune + layout/import 回拷后再 scrub（禁止宿主自拼顺序）
+        prune_stats = close_student_pack_before_gates(dest, spec)
 
-        logging.getLogger("app.bake").info(
+        log.info(
             "pack_prune deleted=%s types=%s notes=%s",
             prune_stats.get("deleted_count"),
             len(prune_stats.get("stripped_types") or []),
             prune_stats.get("notes_scrubbed_count"),
         )
-        # 布局 companion / cardVoice 与基线对齐，再抹注记，再评 lean（顺序与 gates 一致）
-        from app.bake.layout_heal import heal_layout_companions_from_baseline
-        from app.bake.pack_prune import scrub_factory_notes_in_workspace
-
-        layout_healed = heal_layout_companions_from_baseline(dest)
-        if layout_healed:
-            logging.getLogger("app.bake").info(
-                "layout_heal companions=%s", layout_healed
+        reseal = prune_stats.get("reseal") or {}
+        if reseal.get("layout_healed"):
+            log.info("layout_heal companions=%s", reseal["layout_healed"])
+        if reseal.get("import_healed"):
+            log.info(
+                "fe_import_heal after layout_heal=%s",
+                list(reseal["import_healed"])[:12],
             )
-        notes_again = scrub_factory_notes_in_workspace(dest)
-        if notes_again:
-            logging.getLogger("app.bake").info(
-                "notes_scrub after layout_heal=%s", notes_again[:12]
-            )
-        # lean 前再瘦一次依赖 / 行业肤（防 heal/叠层把骨架 pom 或全厂 themes 带回）
-        from app.bake.pack_deps import scrub_student_pack_deps
-        from app.bake.pack_themes import scrub_pack_themes
-
-        dep_again = scrub_student_pack_deps(dest, spec)
-        if dep_again:
-            logging.getLogger("app.bake").info(
-                "deps_scrub after layout_heal=%s", dep_again[:12]
-            )
-        theme_again = scrub_pack_themes(dest, spec)
-        if theme_again:
-            logging.getLogger("app.bake").info(
-                "theme_scrub after layout_heal=%s", theme_again[:12]
+        if reseal.get("surface_notes"):
+            log.info(
+                "surfaces_scrub after layout_heal=%s",
+                list(reseal["surface_notes"])[:12],
             )
         leftovers = scan_forbidden_island_files(dest, spec)
         if leftovers:
@@ -523,12 +517,16 @@ def _bake_project_body(
             bits = []
             for key in (
                 "factory_notes",
+                "foreign_domain_comments",
+                "branding",
+                "missing_imports",
                 "chrome",
                 "forbidden",
                 "dead_deps",
                 "identity",
                 "readme_phantoms",
                 "archive_detail_face",
+                "account_face",
                 "foreign_themes",
             ):
                 rows = detail.get(key) or []

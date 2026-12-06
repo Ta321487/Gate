@@ -479,7 +479,7 @@ class StudentFacingCopyTests(unittest.TestCase):
                     return_value=[],
                 ),
                 patch(
-                    "app.services.student_copy.heal_student_pack_before_gates",
+                    "app.services.student_copy.close_student_pack_before_gates",
                     return_value={
                         "notes_scrubbed": ["fe:utils/portalShellNav.js"],
                         "deleted": [],
@@ -509,7 +509,7 @@ class StudentFacingCopyTests(unittest.TestCase):
                         "p3s": {"ok": True, "label": "语义", "desc": "ok", "detail": {}},
                         "p3lean": {
                             "ok": True,
-                            "label": "学生包瘦身",
+                            "label": "交付包洁净检查",
                             "desc": "ok",
                             "detail": {},
                         },

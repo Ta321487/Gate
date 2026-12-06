@@ -1581,7 +1581,13 @@ def gate_archive_only(
     return {
         "routes": routes,
         "files": files,
-        "flow_api": {},
+        # 无单据也要有主链探测点：档案列表（考试/问卷/投票/文库等岛再 merge 专有键）
+        "flow_api": {
+            "archive": {
+                "file": "ArchiveController.java",
+                "need": ["/api/archive"],
+            },
+        },
         "admin_invariants": {
             "require_super_auth": True,
             "master_kind": "archive",
