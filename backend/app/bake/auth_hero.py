@@ -137,19 +137,18 @@ _FALLBACK_PHOTOS: dict[str, list[str]] = {
         "1449968766-5ae1de75f3e0",
     ],
     "DOM-MEDIA": [
-        "1489590313635-f39d5193a4ea",
-        "1517604931442-48118040a824",
-        "1478720568477-1520c12bfcad",
+        "1626814026160-2237a95fc5a0",
+        "1572188863110-46d457c9234d",
+        "1716323373551-88465fb4d986",
+        "1728724383030-5ac7f7a645d8",
     ],
     "DOM-CINEMA": [
-        "1489590313635-f39d5193a4ea",
-        "1517604931442-48118040a824",
-        "1478720568477-1520c12bfcad",
+        "1668890094751-6986d0ca9dfc",
+        "1739433437953-25af9fa13cf8",
+        "1732029541807-1eede3bec4f3",
+        "1760170437237-a3654545ab4c",
+        "1791744661098-ef18fdf7d882",
         "1514525253161-7a46d19cd819",
-        "1470225620780-dbe8f1019dba",
-        "1536440136628-849c17754e3d",
-        "1493225457124-a3eb161ffa5f",
-        "1511379938547-c1f69419868d",
     ],
     "DOM-MUSIC": [
         "1511379938547-c1f69419868d",
@@ -174,7 +173,7 @@ _FALLBACK_PHOTOS: dict[str, list[str]] = {
     ],
 }
 
-# 商城货皮：查询与兜底图跟 catalog kind，避免农产题落到鞋服卖场图
+# 商城货皮：查询与兜底图跟 catalog kind，专皮互不串台（农产≠健身≠花店…）
 _SHOP_KIND_AUTH_QUERY: dict[str, str] = {
     "farm": "farmers market fresh produce fruit vegetables agriculture",
     "flowers": "flower shop bouquet florist fresh blooms",
@@ -182,29 +181,74 @@ _SHOP_KIND_AUTH_QUERY: dict[str, str] = {
     "errand": "campus courier delivery package errand service",
     "points": "gift rewards redemption mall counter",
     "campus": "campus bookstore secondhand textbooks",
+    "fitness": "dumbbell barbell gym fitness equipment yoga mat workout",
+    "sports": "sports gear jersey sneakers athletic equipment",
 }
 
 _SHOP_KIND_FALLBACK: dict[str, list[str]] = {
+    # id 须能直链拉通；失效图会导致专皮退回本地氛围或串检索
     "farm": [
-        "1488459716781-31f82fcf7c4a",
-        "1464226184884-fa280b87c399",
-        "1560493676-04071c5fba47",
-        "1542838132-92c53300491e",
+        "1485637701894-09ad422f6de6",
+        "1591586116988-62fe65164f8d",
+        "1567306295427-94503f8300d7",
+        "1557844352-761f2565b576",
+        "1471193945509-9ad0617afabf",
     ],
     "flowers": [
-        "1487530811179-bd11efe48cc0",
-        "1468328060065-0b0e0c0c0c0c",
-        "1490312278751-2c0e6b0e0e0e",
+        "1589244159943-460088ed5c92",
+        "1531058240690-006c446962d8",
+        "1639696194673-67b86204b885",
+        "1619707046314-e76ae25d5ab3",
+        "1593343352582-20b62e004a0f",
+    ],
+    # 仅无 Key / 检索失败时的薄兜底；主路径走 Search API + bake_salt，禁止靠穷举 id 堆质量
+    "fitness": [
+        "1521805103424-d8f8430e8933",
+        "1517836357463-d25dfeac3438",
+        "1544367567-0f2fcb009e0b",
+        "1638536532686-d610adfc8e5c",
+    ],
+    "sports": [
+        "1633464129147-777bdcc97c1d",
+        "1495555961986-6d4c1ecb7be3",
+        "1649520937981-763d6a14de7d",
+        "1655089131279-8029e8a21ac6",
+    ],
+    "print": [
+        "1503694978374-8a2fa686963a",
+        "1693031630369-bd429a57f115",
+        "1706895040634-62055892cbbb",
+        "1666101041092-468eb2818c87",
+    ],
+    "points": [
+        "1671150590216-f138600130ce",
+        "1647221598091-880219fa2c8f",
+        "1647221598272-9aa015392c81",
+        "1647221598398-934ed5cb0e4f",
+    ],
+    "campus": [
+        "1644674363808-7dd3c5702839",
+        "1553799296-2da61db672c7",
+        "1587903532800-906ab08222d5",
+        "1716342440333-e23c4769d77f",
     ],
 }
 
 
 def _normalize_shop_kind(catalog_kind: str | None) -> str:
-    """retail_pharmacy → retail；farm / flowers 等专皮原样。"""
+    """货皮键：farm/flowers 等专皮原样；``retail_fitness`` → fitness（有专池时）；
+    无专池的 ``retail_*`` → retail。专皮之间不合并，避免农产/健身共池。"""
     raw = str(catalog_kind or "").strip().lower()
     if not raw:
         return ""
-    if raw.startswith("retail"):
+    if raw.startswith("retail_"):
+        niche = raw.split("_", 1)[1].strip()
+        if niche and (
+            niche in _SHOP_KIND_AUTH_QUERY or niche in _SHOP_KIND_FALLBACK
+        ):
+            return niche
+        return "retail"
+    if raw == "retail":
         return "retail"
     return raw.split("_", 1)[0] if raw else ""
 
@@ -263,19 +307,25 @@ def _fetch_local_atmosphere(domain: str, theme: str, dest: Path) -> bool:
 
 
 def fetch_auth_hero(
-    workspace: Path, domain: str, theme: str, catalog_kind: str = ""
+    workspace: Path,
+    domain: str,
+    theme: str,
+    catalog_kind: str = "",
+    bake_salt: str = "",
 ) -> bool:
     """
     写入 workspace/frontend/public/auth-hero.jpg。
     成功 True；失败不抛，bake 继续。
     顺序：本机缓存 → Unsplash API → Unsplash 直链 → 主题色本地生成。
     catalog_kind：商城货皮（farm/flowers/…），避免农产题缓存/搜到鞋服卖场。
+    bake_salt：库名等；同开题不同包缓存键分离，禁止三包同脸。
     """
     settings = get_settings()
     public = workspace / "frontend" / "public"
     dest = public / "auth-hero.jpg"
     kind = _normalize_shop_kind(catalog_kind)
-    cache_key = uf.cache_key_hash(domain, theme, kind or "-")
+    salt = (bake_salt or Path(workspace).name or "").strip() or "-"
+    cache_key = uf.cache_key_hash(domain, theme, kind or "-", salt)
     cache_name = (
         f"{domain}-{theme}-{kind}-{cache_key}.jpg"
         if kind
@@ -296,7 +346,12 @@ def fetch_auth_hero(
     ok = False
     source = ""
     if key:
-        ok = _fetch_via_api(query, key, dest)
+        # 换页：同货皮不同 bake_salt 落到不同检索页
+        page = 1 + (int(uf.cache_key_hash(salt, domain, kind or "-")[:4], 16) % 5)
+        for img in _search_photo_urls(query, key, limit=5, page=page):
+            if _download(img, dest):
+                ok = True
+                break
         if ok:
             source = "unsplash-api"
     if not ok:

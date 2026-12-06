@@ -158,11 +158,12 @@ def _is_demo_cover_rel(rel: str) -> bool:
     return bool(_COVER_NAME_RE.match((rel or "").replace("\\", "/")))
 
 
-# 封面亲缘域：只借同场景图，禁止「票务挂农产/办公」串台
+# 封面亲缘域：只借同场景图，禁止「票务挂农产/办公」串台。
+# 影院选座 ≠ 点播片库 ≠ 音乐：三者互不借用，避免脸面串台。
 _COVER_AFFINITY: dict[str, tuple[str, ...]] = {
-    "DOM-CINEMA": ("DOM-CINEMA", "DOM-MEDIA", "DOM-MUSIC"),
-    "DOM-MEDIA": ("DOM-MEDIA", "DOM-CINEMA", "DOM-MUSIC"),
-    "DOM-MUSIC": ("DOM-MUSIC", "DOM-MEDIA", "DOM-CINEMA"),
+    "DOM-CINEMA": ("DOM-CINEMA",),
+    "DOM-MEDIA": ("DOM-MEDIA",),
+    "DOM-MUSIC": ("DOM-MUSIC",),
     "DOM-SHOP": ("DOM-SHOP",),
     "DOM-FOOD": ("DOM-FOOD", "DOM-SHOP"),
     "DOM-LIBRARY": ("DOM-LIBRARY", "DOM-DOCLIB", "DOM-BLOG"),
@@ -179,10 +180,48 @@ def cover_affinity_domains(domain: str) -> tuple[str, ...]:
     return _COVER_AFFINITY.get(dom, (dom, "DOM-GENERIC"))
 
 
-def _cover_photo_ids(domain: str) -> list[str]:
-    """封面 Unsplash id：仅本域 + 亲缘域，绝不扫全厂图池。"""
-    from app.bake.auth_hero import _FALLBACK_PHOTOS
+def _shop_exclusive_cover_kinds() -> frozenset[str]:
+    """商城专皮集合：彼此图池互斥（有专池的 + 零售细分登记表）。"""
+    from app.bake.auth_hero import _SHOP_KIND_AUTH_QUERY, _SHOP_KIND_FALLBACK
+    from app.bake.shop_retail_niches import all_retail_niche_packs
+
+    kinds = set(_SHOP_KIND_AUTH_QUERY) | set(_SHOP_KIND_FALLBACK)
+    kinds.update(p.id for p in all_retail_niche_packs())
+    kinds.discard("retail")
+    return frozenset(k for k in kinds if k)
+
+
+def _shop_kind_photo_ids(kind: str) -> list[str]:
+    from app.bake.auth_hero import _SHOP_KIND_FALLBACK
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for pid in _SHOP_KIND_FALLBACK.get(kind) or []:
+        p = str(pid or "").strip()
+        if not p or p in seen:
+            continue
+        seen.add(p)
+        out.append(p)
+    return out
+
+
+def _all_exclusive_kind_photo_ids() -> set[str]:
+    banned: set[str] = set()
+    for kind in _shop_exclusive_cover_kinds():
+        banned.update(_shop_kind_photo_ids(kind))
+    return banned
+
+
+def _cover_photo_ids(domain: str, catalog_kind: str = "") -> list[str]:
+    """封面 Unsplash id：域亲缘 + 商城货皮互斥（专皮只取本皮，绝不借邻皮）。"""
+    from app.bake.auth_hero import _FALLBACK_PHOTOS, _normalize_shop_kind
     from app.bake.portal_banners import _PORTAL_FALLBACK
+
+    kind = _normalize_shop_kind(catalog_kind)
+    exclusive = _shop_exclusive_cover_kinds()
+    if (domain or "").strip() == "DOM-SHOP" and kind in exclusive:
+        # 专皮：只用本皮池；无池则空（走氛围图），禁止退回 DOM-SHOP 大池串台
+        return _shop_kind_photo_ids(kind)
 
     seen: set[str] = set()
     out: list[str] = []
@@ -194,28 +233,153 @@ def _cover_photo_ids(domain: str) -> list[str]:
                     continue
                 seen.add(p)
                 out.append(p)
+    if (domain or "").strip() == "DOM-SHOP":
+        banned = _all_exclusive_kind_photo_ids()
+        out = [p for p in out if p not in banned]
     return out
 
 
-def _pick_cover_photo_id(domain: str, slot: int) -> str | None:
-    pool = _cover_photo_ids(domain)
+# 标题关键词 → 英文检索句（Search API 主路径；不绑死 photo id）
+_COVER_TITLE_QUERIES: tuple[tuple[tuple[str, ...], str], ...] = (
+    (("哑铃", "壶铃", "可调节"), "hex dumbbell kettlebell strength training product"),
+    (("杠铃", "奥杆", "举重"), "barbell Olympic weight plates gym rack"),
+    (("瑜伽", "泡沫轴", "拉伸"), "yoga mat foam roller stretching fitness"),
+    (("弹力", "阻力"), "resistance bands workout fitness"),
+    (("跳绳", "健腹", "有氧"), "jump rope cardio core workout equipment"),
+    (("筋膜", "按摩"), "massage gun fascia recovery fitness"),
+    (("护腕", "护膝", "护踝", "护具", "腰带", "康复"), "sports support brace knee wrist fitness"),
+    (("单杠",), "pull up bar home gym"),
+    (("篮球",), "basketball sports ball product"),
+    (("羽毛", "球拍"), "badminton racket sports"),
+    (("跑鞋", "跑步"), "running shoes sneakers athletic"),
+    (("果", "苹", "橙", "莓", "蕉"), "fresh fruit produce market"),
+    (("菜", "蔬", "生菜"), "fresh vegetables produce"),
+)
+
+
+def cover_search_query(
+    domain: str,
+    catalog_kind: str = "",
+    *,
+    title: str = "",
+) -> str:
+    """封面检索句：种子标题优先，再货皮默认；不靠穷举 Unsplash id。"""
+    from app.bake.auth_hero import (
+        _SHOP_KIND_AUTH_QUERY,
+        _normalize_shop_kind,
+        auth_hero_query_for,
+        build_query,
+    )
+
+    tip = str(title or "").strip()
+    for keys, en in _COVER_TITLE_QUERIES:
+        if tip and any(k in tip for k in keys):
+            return f"{en} product photo studio"
+    kind = _normalize_shop_kind(catalog_kind)
+    if (domain or "").strip() == "DOM-SHOP" and kind in _SHOP_KIND_AUTH_QUERY:
+        return f"{_SHOP_KIND_AUTH_QUERY[kind]} product catalog photo"
+    return build_query(domain or "DOM-GENERIC", "", catalog_kind=kind) or auth_hero_query_for(
+        domain or "DOM-GENERIC"
+    )
+
+
+def _bake_page_and_pick(bake_salt: str, slot: int, title: str = "") -> tuple[int, int]:
+    """同题多次 bake 不同页/位；同一包内不同槽也不撞。"""
+    h = zlib.crc32(f"{bake_salt}|{slot}|{title}".encode("utf-8")) & 0xFFFFFFFF
+    page = 1 + (h % 5)  # Unsplash search page 1..5
+    pick = h % 8
+    return page, pick
+
+
+def _slot_from_demo_rel(rel: str) -> int | None:
+    """demo/item-05.jpg → 5（1-based）；对不上时 None。"""
+    m = re.match(
+        r"^demo/(?:cover|item|show)-(\d{2})\.jpe?g$",
+        (rel or "").replace("\\", "/"),
+        re.IGNORECASE,
+    )
+    return int(m.group(1)) if m else None
+
+
+def _product_id_titles_from_sql(sql: str) -> dict[int, str]:
+    """从 product INSERT 抽 id→title，供 item-NN 跟种子标题对图。"""
+    out: dict[int, str] = {}
+    for block in re.finditer(
+        r"INSERT\s+IGNORE\s+INTO\s+`?product`?\s*\([^)]*\)\s*VALUES\s*([\s\S]*?);",
+        sql or "",
+        re.IGNORECASE,
+    ):
+        body = block.group(1)
+        for row in re.finditer(
+            r"\(\s*(\d+)\s*,\s*'((?:[^'\\]|\\')*)'",
+            body,
+        ):
+            pid = int(row.group(1))
+            title = row.group(2).replace("\\'", "'").replace("''", "'")
+            out[pid] = title
+    return out
+
+
+def _pick_cover_photo_id(
+    domain: str,
+    slot: int,
+    catalog_kind: str = "",
+    *,
+    title: str = "",
+    bake_salt: str = "",
+) -> str | None:
+    """薄兜底 id 轮换；主路径应走 Search。bake_salt 让多次出包不落同一张。"""
+    pool = _cover_photo_ids(domain, catalog_kind=catalog_kind)
     if not pool:
         return None
-    return pool[int(slot) % len(pool)]
+    h = zlib.crc32(f"{bake_salt}|{slot}|{title}".encode("utf-8")) & 0xFFFFFFFF
+    return pool[h % len(pool)]
 
 
-def _vault_name_allowed(name: str, allowed: tuple[str, ...]) -> bool:
-    """缓存文件名以 DOM-* 前缀归属域；无前缀的不跨域乱用。"""
+def _vault_shop_kind_tag(name: str) -> str:
+    """从 DOM-SHOP-… 文件名抽出货皮标签；无专皮标注则 ''。"""
+    base = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if not base.startswith("DOM-SHOP"):
+        return ""
+    stem = base.rsplit(".", 1)[0]
+    rest = stem[len("DOM-SHOP") :].lstrip("-").lower()
+    if not rest:
+        return ""
+    exclusive = _shop_exclusive_cover_kinds()
+    for part in rest.split("-"):
+        if part in exclusive:
+            return part
+    return ""
+
+
+def _vault_name_allowed(
+    name: str,
+    allowed: tuple[str, ...],
+    *,
+    domain: str = "",
+    catalog_kind: str = "",
+) -> bool:
+    """缓存文件名以 DOM-* 前缀归属域；商城再按货皮互斥，禁止农产图进健身等。"""
+    from app.bake.auth_hero import _normalize_shop_kind
+
     n = (name or "").replace("\\", "/")
     base = n.rsplit("/", 1)[-1]
-    for d in allowed:
-        if base.startswith(d):
-            return True
-    return False
+    if not any(base.startswith(d) for d in allowed):
+        return False
+    if (domain or "").strip() != "DOM-SHOP":
+        return True
+    kind = _normalize_shop_kind(catalog_kind)
+    tag = _vault_shop_kind_tag(base)
+    exclusive = _shop_exclusive_cover_kinds()
+    want = kind if kind in exclusive else ""
+    if want:
+        return tag == want
+    # 通用零售 / 未指定货皮：只用无标签图，禁用任一专皮标签
+    return tag == ""
 
 
-def _vault_photo_candidates(domain: str) -> list[Path]:
-    """本机已有实图：只收本域/亲缘前缀，禁止拿农产/考勤图填票务封面。"""
+def _vault_photo_candidates(domain: str, catalog_kind: str = "") -> list[Path]:
+    """本机已有实图：域亲缘 + 商城货皮互斥（专皮不吸邻皮/无标签混池）。"""
     from app.bake import unsplash_fetch as uf
     from app.core.config import get_settings
 
@@ -235,7 +399,9 @@ def _vault_photo_candidates(domain: str) -> list[Path]:
                     continue
             except OSError:
                 continue
-            if not _vault_name_allowed(p.name, allowed):
+            if not _vault_name_allowed(
+                p.name, allowed, domain=domain, catalog_kind=catalog_kind
+            ):
                 continue
             key = str(p.resolve())
             if key in seen:
@@ -248,12 +414,14 @@ def _vault_photo_candidates(domain: str) -> list[Path]:
     return preferred + related
 
 
-def _write_from_vault(dest: Path, *, domain: str, slot: int) -> bool:
+def _write_from_vault(
+    dest: Path, *, domain: str, slot: int, catalog_kind: str = ""
+) -> bool:
     import hashlib
 
     from app.bake import unsplash_fetch as uf
 
-    raw_cands = _vault_photo_candidates(domain)
+    raw_cands = _vault_photo_candidates(domain, catalog_kind=catalog_kind)
     if not raw_cands:
         return False
     # 按内容去重，避免同图不同文件名仍连连看
@@ -280,44 +448,102 @@ def _write_from_vault(dest: Path, *, domain: str, slot: int) -> bool:
     return dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES
 
 
+def _demo_cover_cache_name(domain: str, pid: str, catalog_kind: str = "") -> str:
+    from app.bake.auth_hero import _normalize_shop_kind
+
+    dom = domain or "DOM-GENERIC"
+    kind = _normalize_shop_kind(catalog_kind)
+    if dom == "DOM-SHOP" and kind and kind in _shop_exclusive_cover_kinds():
+        return f"{dom}-{kind}-{pid}.jpg"
+    return f"{dom}-{pid}.jpg"
+
+
 def _write_photo_cover(
     dest: Path,
     *,
     domain: str,
     slot: int,
+    catalog_kind: str = "",
+    title: str = "",
+    bake_salt: str = "",
 ) -> bool:
-    """封面优先实拍：本机亲缘图库 → Unsplash 亲缘 id（多 id 试）。"""
+    """封面：Search(标题/货皮)+bake_salt 换页 → 本机图库 → 薄 id 兜底。
+
+    禁止靠穷举 Unsplash id 堆「看起来多」；同题多次 bake 靠 salt 换检索页。
+    """
     from app.bake import unsplash_fetch as uf
     from app.core.config import get_settings
 
-    if _write_from_vault(dest, domain=domain, slot=slot):
-        return True
-
     settings = get_settings()
-    pool = _cover_photo_ids(domain or "DOM-GENERIC")
-    if not pool:
-        return False
+    key = uf.access_key()
+    query = cover_search_query(domain or "DOM-GENERIC", catalog_kind, title=title)
+    page, pick = _bake_page_and_pick(bake_salt or "-", slot, title)
 
-    # 从 slot 起轮询，避免单 id 404 就整槽失败
-    n = len(pool)
-    start = int(slot) % n
-    for i in range(min(n, 6)):
-        pid = pool[(start + i) % n]
-        if not pid:
-            continue
+    if key:
+        cache_name = (
+            f"search-{uf.cache_key_hash(domain, catalog_kind, query, bake_salt, str(slot), str(page))}.jpg"
+        )
         cache_path = uf.cache_file(
-            "demo-covers",
-            f"{domain or 'DOM-GENERIC'}-{pid}.jpg",
-            cache_dir=settings.cache_dir,
+            "demo-covers", cache_name, cache_dir=settings.cache_dir
         )
         if uf.cache_read(cache_path, dest):
             return True
-        url = uf.direct_photo_url(pid, width=900, height=1200, quality=82)
-        ok = uf.download_image(url, dest, timeout=6.0, retries=2)
-        if ok and dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES:
-            uf.cache_write(cache_path, dest)
-            return True
-        dest.unlink(missing_ok=True)
+        urls = uf.search_photo_urls(
+            query,
+            key,
+            limit=8,
+            page=page,
+            orientation="portrait",
+            timeout=8.0,
+        )
+        if urls:
+            start = pick % len(urls)
+            ordered = urls[start:] + urls[:start]
+            for img_url in ordered[:6]:
+                ok = uf.download_image(img_url, dest, timeout=6.0, retries=2)
+                if ok and dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES:
+                    uf.cache_write(cache_path, dest)
+                    return True
+                dest.unlink(missing_ok=True)
+
+    # 图库按 salt 错位，避免三包抄同一张缓存脸
+    vault_slot = slot
+    if bake_salt:
+        vault_slot = slot + (zlib.crc32(bake_salt.encode("utf-8")) & 0xFF)
+    if _write_from_vault(
+        dest, domain=domain, slot=vault_slot, catalog_kind=catalog_kind
+    ):
+        return True
+
+    pid = _pick_cover_photo_id(
+        domain or "DOM-GENERIC",
+        slot,
+        catalog_kind,
+        title=title,
+        bake_salt=bake_salt,
+    )
+    if not pid:
+        return False
+    cache_leaf = _demo_cover_cache_name(
+        domain or "DOM-GENERIC", pid, catalog_kind
+    )
+    if bake_salt:
+        cache_leaf = cache_leaf.replace(
+            ".jpg", f"-{uf.cache_key_hash(bake_salt)[:6]}.jpg"
+        )
+    cache_path = uf.cache_file(
+        "demo-covers",
+        cache_leaf,
+        cache_dir=settings.cache_dir,
+    )
+    if uf.cache_read(cache_path, dest):
+        return True
+    url = uf.direct_photo_url(pid, width=900, height=1200, quality=82)
+    ok = uf.download_image(url, dest, timeout=6.0, retries=2)
+    if ok and dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES:
+        uf.cache_write(cache_path, dest)
+        return True
+    dest.unlink(missing_ok=True)
     return False
 
 
@@ -361,6 +587,9 @@ def _write_placeholder(
     slot: int,
     rel: str = "",
     force: bool = False,
+    catalog_kind: str = "",
+    title: str = "",
+    bake_salt: str = "",
 ) -> bool:
     """按扩展名写文件；demo cover 优先实图，其它 jpg 仍可走氛围图。"""
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -379,7 +608,14 @@ def _write_placeholder(
     try:
         if ext in {".jpg", ".jpeg", ".webp"}:
             if _is_demo_cover_rel(rel) or force:
-                if _write_photo_cover(dest, domain=domain, slot=slot):
+                if _write_photo_cover(
+                    dest,
+                    domain=domain,
+                    slot=slot,
+                    catalog_kind=catalog_kind,
+                    title=title,
+                    bake_salt=bake_salt,
+                ):
                     return True
             if not force and existing_ok:
                 return True
@@ -411,6 +647,43 @@ def _write_placeholder(
         return False
 
 
+_COVER_SKIN_STAMP = ".gf-cover-skin"
+
+
+# 封面策略版号：检索主路径 / salt 换页变更时抬升，迫使已落盘槽重刷
+_COVER_STRATEGY_VER = "v3-search"
+
+
+def _cover_skin_token(domain: str, catalog_kind: str = "") -> str:
+    """工作区封面货皮戳：DOM-SHOP|fitness|v3-search；换皮或策略升级必须重刷。"""
+    from app.bake.auth_hero import _normalize_shop_kind
+
+    dom = (domain or "").strip() or "DOM-GENERIC"
+    kind = _normalize_shop_kind(catalog_kind)
+    if dom == "DOM-SHOP":
+        return f"{dom}|{kind or 'retail'}|{_COVER_STRATEGY_VER}"
+    return f"{dom}|{_COVER_STRATEGY_VER}"
+
+
+def _read_cover_skin_stamp(uploads_root: Path) -> str:
+    p = Path(uploads_root) / "demo" / _COVER_SKIN_STAMP
+    if not p.is_file():
+        return ""
+    try:
+        return p.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _write_cover_skin_stamp(uploads_root: Path, token: str) -> None:
+    demo = Path(uploads_root) / "demo"
+    try:
+        demo.mkdir(parents=True, exist_ok=True)
+        (demo / _COVER_SKIN_STAMP).write_text(f"{token}\n", encoding="utf-8")
+    except OSError as e:
+        log.warning("demo cover skin stamp write failed: %s", e)
+
+
 def materialize_demo_uploads(
     workspace: Path,
     sql: str,
@@ -418,24 +691,60 @@ def materialize_demo_uploads(
     domain: str = "DOM-GENERIC",
     theme: str = "lib-ink",
     force_covers: bool = False,
+    catalog_kind: str = "",
+    bake_salt: str = "",
 ) -> list[str]:
     """把 SQL 引用的 /uploads/** 与标准 cover-NN 落到 backend/uploads/。
 
     force_covers=True 时重刷 demo/cover-NN.jpg（把氛围占位换成实图）。
+    catalog_kind：商城货皮（farm / retail_fitness / …），专皮图池互斥不串台。
+    bake_salt：库名/工程名等；同开题多次出包换检索页，禁止三包同脸。
+
+    底线：货皮/域戳与上次不一致时，强制重写 demo 封面槽——禁止农产 item-01
+    留在健身包（固定路径幂等曾踩）。
     """
     root = Path(workspace) / "backend" / "uploads"
+    salt = (bake_salt or Path(workspace).name or "").strip()
+    token = _cover_skin_token(domain, catalog_kind)
+    prev = _read_cover_skin_stamp(root)
+    skin_changed = bool(token) and prev != token
+    refs = collect_upload_refs(sql)
+    product_titles = _product_id_titles_from_sql(sql)
     written: list[str] = []
-    for i, rel in enumerate(collect_upload_refs(sql)):
+    for i, rel in enumerate(refs):
         dest = root / rel
         force = bool(force_covers and _is_demo_cover_rel(rel))
+        if skin_changed and _is_demo_cover_rel(rel):
+            force = True
+        # 槽位跟文件名 NN / 商品 id，禁止用 refs 枚举下标（否则 item-01 与 cover 池错位连撞）
+        nn = _slot_from_demo_rel(rel)
+        slot = (nn - 1) if nn else i
+        title = ""
+        if nn and "item-" in rel.replace("\\", "/").lower():
+            title = product_titles.get(nn, "")
         if _write_placeholder(
             dest,
             domain=domain,
             theme=theme,
-            slot=i,
+            slot=slot,
             rel=rel,
             force=force,
+            catalog_kind=catalog_kind,
+            title=title,
+            bake_salt=salt,
         ):
             written.append(rel)
-    log.info("demo uploads materialized %s files under %s", len(written), root)
+    if token and (
+        skin_changed
+        or any(_is_demo_cover_rel(r) for r in refs)
+        or any(_is_demo_cover_rel(r) for r in written)
+    ):
+        _write_cover_skin_stamp(root, token)
+    log.info(
+        "demo uploads materialized %s files under %s (skin=%s changed=%s)",
+        len(written),
+        root,
+        token or "-",
+        skin_changed,
+    )
     return written

@@ -59,17 +59,17 @@ _PORTAL_FALLBACK: dict[str, list[str]] = {
     "DOM-FUND": [
         "1523240795612-9a054b0db644",
         "1524178232363-1fb2b075b655",
-        "1454165809844-0e0e1f1b5b0f",
-        "1522202176988-66273c2fd55f",
+        "1758270705518-b61b40527e76",
+        "1541178735493-479c1a27ed24",
         "1556761179-b4dda1f7e3e8",
         "1486312338219-ce68d2c6f44d",
     ],
     "DOM-LABSAFE": [
-        "1581091226825-a6a2a7c3f7d0",
-        "1532186658010-deef25c2f19e",
-        "1582715074945-c8f4b3b0c8f0",
-        "1576086213369-97a397d30a0c",
-        "1581092918056-0c4c3a7d8e9f",
+        "1602052577122-f73b9710adba",
+        "1646956141271-05281b4ef472",
+        "1616996691748-3f5f78093ab0",
+        "1618053448492-2b629c2c912c",
+        "1669344319217-19810a5e3d3b",
         "1504384308090-c894fdcc538f",
     ],
     "DOM-RECRUIT": [
@@ -102,7 +102,7 @@ _PORTAL_FALLBACK: dict[str, list[str]] = {
         "1509062522246-3755977927d7",
         "1523240795612-9a054b0db644",
         "1499750310102-2b4b9a5b1d8a",
-        "1454165809844-0e0e1f1b5b0f",
+        "1455390582262-044cdead135a",
     ],
     "DOM-MUTUAL-TEAM": [
         "1522202176988-66273c2fd55f",
@@ -194,30 +194,28 @@ _PORTAL_FALLBACK: dict[str, list[str]] = {
         "1559339352-11d035aa65de",
     ],
     "DOM-MEDIA": [
-        "1489597841871-5aae429cfe5e",
-        "1478720568477-1520c75063ef",
+        "1626814026160-2237a95fc5a0",
+        "1572188863110-46d457c9234d",
+        "1716323373551-88465fb4d986",
+        "1728724383030-5ac7f7a645d8",
+        "1614239684991-44a6a38e152f",
         "1536440136628-849c17754e3d",
-        "1489590313635-f39d5193a4ea",
-        "1517604931442-48118040a824",
-        "1470229722913-7c0e2dfb8b1c",
     ],
     "DOM-CINEMA": [
-        "1489597841871-5aae429cfe5e",
-        "1536440136628-849c17754e3d",
-        "1517604931442-48118040a824",
+        "1668890094751-6986d0ca9dfc",
+        "1739433437953-25af9fa13cf8",
+        "1732029541807-1eede3bec4f3",
+        "1760170437237-a3654545ab4c",
+        "1791744661098-ef18fdf7d882",
         "1514525253161-7a46d19cd819",
-        "1470225620780-dbe8f1019dba",
-        "1489590313635-f39d5193a4ea",
-        "1493225457124-a3eb161ffa5f",
-        "1478720568477-1520c12bfcad",
     ],
     "DOM-MUSIC": [
-        "1511379938546-c1fef3a1a8f0",
+        "1511379938547-c1f69419868d",
         "1514320291860-5e1ff1ff9c9a",
         "1493225457124-a3eb161ffa5f",
-        "1511379938547-c1f69419868d",
         "1514525253161-7a46d19cd819",
         "1470225620780-dbe8f1019dba",
+        "1511379938546-c1fef3a1a8f0",
     ],
     "DOM-FORUM": [
         "1522071820081-009f0129c71c",
@@ -431,8 +429,14 @@ def _expand_captions(captions: list[dict[str, str]], count: int) -> list[dict[st
     return out[:count]
 
 
-def _photo_pool(domain: str) -> list[str]:
-    """合并领域 / 登录兜底 / 其它域图源，去重后供轮播抽不重复图。"""
+def _photo_pool(domain: str, catalog_kind: str = "") -> list[str]:
+    """本域（+ 商城专皮）兜底图池；禁止拼其它 DOM 图源，避免门户串台。
+
+    张数不够时由 fetch 侧 Unsplash 检索（跟本域 query）与本地氛围图补齐，
+    绝不用图书馆题去抽食堂/影院图凑数。
+    """
+    from app.bake.auth_hero import _SHOP_KIND_FALLBACK, _normalize_shop_kind
+
     seen: set[str] = set()
     out: list[str] = []
 
@@ -446,23 +450,40 @@ def _photo_pool(domain: str) -> list[str]:
             seen.add(p)
             out.append(p)
 
+    kind = _normalize_shop_kind(catalog_kind)
+    # 商城专皮：只用本皮池；无专池不退回「全厂图库」
+    if domain == "DOM-SHOP" and kind in _SHOP_KIND_FALLBACK:
+        add_all(_SHOP_KIND_FALLBACK.get(kind))
+        return out
+
     add_all(_PORTAL_FALLBACK.get(domain))
     add_all(_FALLBACK_PHOTOS.get(domain))
-    for d, ids in _PORTAL_FALLBACK.items():
-        if d != domain:
-            add_all(ids)
-    for d, ids in _FALLBACK_PHOTOS.items():
-        if d != domain:
-            add_all(ids)
-    add_all(_FALLBACK_PHOTOS.get("DOM-GENERIC"))
+
+    # 通用零售：剔除专皮独占 id，避免农产图进鞋服卖场脸面
+    if domain == "DOM-SHOP":
+        banned: set[str] = set()
+        for ids in _SHOP_KIND_FALLBACK.values():
+            banned.update(str(x).strip() for x in (ids or []) if x)
+        out = [p for p in out if p not in banned]
     return out
 
 
-def _pick_portal_ids(domain: str, theme: str, count: int = PORTAL_BANNER_COUNT) -> list[str]:
-    photos = _photo_pool(domain)
+def _pick_portal_ids(
+    domain: str,
+    theme: str,
+    count: int = PORTAL_BANNER_COUNT,
+    catalog_kind: str = "",
+) -> list[str]:
+    from app.bake.auth_hero import _normalize_shop_kind
+
+    kind = _normalize_shop_kind(catalog_kind)
+    photos = _photo_pool(domain, catalog_kind=kind)
     if not photos:
         return []
-    h = int(hashlib.md5(f"portal|{domain}|{theme}".encode()).hexdigest()[:8], 16)
+    h = int(
+        hashlib.md5(f"portal|{domain}|{theme}|{kind or '-'}".encode()).hexdigest()[:8],
+        16,
+    )
     start = h % len(photos)
     rotated = photos[start:] + photos[:start]
     # 只取不重复的前 count 张（池多大就多少，绝不 modulo 复用同一 id）
@@ -491,6 +512,7 @@ def fetch_portal_banners(
     schema: dict[str, Any] | None = None,
     count: int = PORTAL_BANNER_COUNT,
     catalog_kind: str = "",
+    bake_salt: str = "",
 ) -> list[dict[str, str]]:
     """写入 public/portal-banners/{n}.jpg；失败不抛。网络慢时尽快跳过。"""
     if not domain_wants_portal_banners(domain):
@@ -508,11 +530,19 @@ def fetch_portal_banners(
         except OSError:
             pass
 
+    from app.bake.auth_hero import _normalize_shop_kind
+
+    kind = _normalize_shop_kind(catalog_kind)
+    salt = (bake_salt or Path(workspace).name or "").strip() or "-"
     captions = _expand_captions(_caption_seeds(schema), count)
-    candidates = _pick_portal_ids(domain, theme, max(count * 2, 12))  # 多备几张，失败可换
+    # 多备几张，失败可换；池已按域/货皮隔离，不会串邻域图
+    candidates = _pick_portal_ids(
+        domain, theme, max(count * 2, 12), catalog_kind=kind
+    )
     # 农产等货皮跟 auth 同查询，避免门户也落成鞋服卖场
-    query = build_query(domain, theme, catalog_kind=catalog_kind) + " wide interior"
+    query = build_query(domain, theme, catalog_kind=kind) + " wide interior"
     key = (getattr(settings, "unsplash_access_key", None) or "").strip()
+    search_page = 1 + (int(uf.cache_key_hash(salt, domain, kind or "-", "portal")[:4], 16) % 5)
 
     slides: list[dict[str, str]] = []
     used_hashes: set[str] = set()
@@ -561,33 +591,38 @@ def fetch_portal_banners(
         })
         return True
 
-    # 有 Key：先批量检索，按结果逐张下载（每帧不同图）
+    # 有 Key：先批量检索（bake_salt 换页），按结果逐张下载（每帧不同图）
     api_urls: list[str] = []
     if key:
-        api_urls = _search_photo_urls(query, key, limit=max(count + 3, 8), timeout=8.0)
+        api_urls = _search_photo_urls(
+            query, key, limit=max(count + 3, 8), page=search_page, timeout=8.0
+        )
         if not api_urls:
             log.warning("portal banners unsplash search empty for %s", domain)
 
+    kind_tag = f"{kind}-" if kind else ""
     for img_url in api_urls:
         if len(slides) >= count or len(slides) >= len(captions):
             break
         if net_fail >= 4:
             break
-        ck = uf.cache_key_hash("portal-api", domain, theme, img_url)
+        ck = uf.cache_key_hash(
+            "portal-api", domain, theme, kind or "-", salt, img_url
+        )
         _try_slot_from_cache_or_net(
-            cache_name=f"{domain}-{ck}.jpg",
+            cache_name=f"{domain}-{kind_tag}{ck}.jpg",
             fetch=lambda dest, u=img_url: _download(u, dest, timeout=4.0),
         )
 
-    # 不足再用固定 photo id 补齐（仍去重）
+    # 不足再用固定 photo id 补齐（仍去重；id 已按域/货皮过滤）
     for pid in candidates:
         if len(slides) >= count or len(slides) >= len(captions):
             break
         if net_fail >= 4:
             break
-        ck = uf.cache_key_hash("portal", domain, theme, pid)
+        ck = uf.cache_key_hash("portal", domain, theme, kind or "-", pid)
         _try_slot_from_cache_or_net(
-            cache_name=f"{domain}-{ck}.jpg",
+            cache_name=f"{domain}-{kind_tag}{ck}.jpg",
             fetch=lambda dest, p=pid: _download_portal_photo(p, dest, timeout=4.0),
         )
 

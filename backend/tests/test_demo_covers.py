@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from app.bake.demo_covers import (
     COVER_COUNT,
     collect_upload_refs,
@@ -12,6 +14,20 @@ from app.bake.demo_covers import (
     materialize_demo_uploads,
 )
 from app.bake.engine_sql import domain_sql
+
+
+@pytest.fixture(autouse=True)
+def _no_unsplash_network(monkeypatch):
+    """单测禁止打 Unsplash；检索主路径另测 query/salt，不靠挂网。"""
+    from app.bake import unsplash_fetch as uf
+
+    monkeypatch.setattr(uf, "access_key", lambda: "")
+    monkeypatch.setattr(uf, "search_photo_urls", lambda *a, **k: [])
+    monkeypatch.setattr(
+        uf,
+        "download_image",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("unexpected download")),
+    )
 
 
 _SHOP_DDL = """
@@ -77,14 +93,18 @@ def test_collect_refs_includes_sql_and_standard_covers():
     assert "demo/show-01.jpg" in refs
 
 
-def test_materialize_writes_real_files(tmp_path: Path):
+def test_materialize_writes_real_files(tmp_path: Path, monkeypatch):
+    """不打外网：封面写氛围/占位即可；挂网检索另有单测。"""
+    from app.bake import demo_covers as dc
+
+    monkeypatch.setattr(dc, "_write_photo_cover", lambda *a, **k: False)
     sql = (
         _SHOP_DDL
         + "\nINSERT INTO post_attach (url) VALUES ('/uploads/demo/monitor.jpg');\n"
         + ensure_demo_cover_urls_sql(_SHOP_DDL, item_table="product")
     )
     written = materialize_demo_uploads(
-        tmp_path, sql, domain="DOM-SHOP", theme="shop-coral"
+        tmp_path, sql, domain="DOM-SHOP", theme="shop-coral", bake_salt="ut1"
     )
     assert "demo/cover-01.jpg" in written
     assert "demo/monitor.jpg" in written
@@ -102,16 +122,15 @@ def test_cinema_cover_pool_has_photos():
     assert "DOM-CINEMA" in _FALLBACK_PHOTOS
     assert "DOM-CINEMA" in _PORTAL_FALLBACK
     ids = _cover_photo_ids("DOM-CINEMA")
-    assert len(ids) >= 6
-    assert cover_affinity_domains("DOM-CINEMA") == (
-        "DOM-CINEMA",
-        "DOM-MEDIA",
-        "DOM-MUSIC",
-    )
+    assert len(ids) >= 5
+    # 影院选座不与点播/音乐互借，避免脸面串台
+    assert cover_affinity_domains("DOM-CINEMA") == ("DOM-CINEMA",)
+    assert "DOM-MEDIA" not in cover_affinity_domains("DOM-CINEMA")
+    assert "DOM-MUSIC" not in cover_affinity_domains("DOM-CINEMA")
 
 
 def test_vault_candidates_stay_in_affinity(tmp_path: Path, monkeypatch):
-    """票务封面不得吸入农产/考勤缓存图。"""
+    """票务封面不得吸入农产/考勤/点播/音乐缓存图。"""
     from app.bake import demo_covers as dc
     from app.core import config as cfg
 
@@ -119,6 +138,7 @@ def test_vault_candidates_stay_in_affinity(tmp_path: Path, monkeypatch):
     for sub, name in (
         ("portal-banners", "DOM-CINEMA-stage.jpg"),
         ("portal-banners", "DOM-MUSIC-band.jpg"),
+        ("portal-banners", "DOM-MEDIA-vod.jpg"),
         ("portal-banners", "DOM-SHOP-farm.jpg"),
         ("auth-heroes", "DOM-ATTEND-office.jpg"),
     ):
@@ -133,9 +153,148 @@ def test_vault_candidates_stay_in_affinity(tmp_path: Path, monkeypatch):
     cands = dc._vault_photo_candidates("DOM-CINEMA")
     names = {p.name for p in cands}
     assert "DOM-CINEMA-stage.jpg" in names
-    assert "DOM-MUSIC-band.jpg" in names
+    assert "DOM-MUSIC-band.jpg" not in names
+    assert "DOM-MEDIA-vod.jpg" not in names
     assert "DOM-SHOP-farm.jpg" not in names
     assert "DOM-ATTEND-office.jpg" not in names
+
+
+def test_shop_vault_kinds_do_not_cross(tmp_path: Path, monkeypatch):
+    """商城货皮互斥：健身不吸农产/无标签混池；农产不吸健身；通用零售不吸专皮。"""
+    from app.bake import demo_covers as dc
+    from app.core import config as cfg
+
+    cache = tmp_path / "cache"
+    for sub, name in (
+        ("demo-covers", "DOM-SHOP-farm-aaaa.jpg"),
+        ("demo-covers", "DOM-SHOP-fitness-bbbb.jpg"),
+        ("portal-banners", "DOM-SHOP-untagged.jpg"),
+        ("portal-banners", "DOM-FOOD-kitchen.jpg"),
+    ):
+        d = cache / sub
+        d.mkdir(parents=True, exist_ok=True)
+        (d / name).write_bytes(b"\xff\xd8\xff" + b"X" * 3000)
+
+    class _S:
+        cache_dir = cache
+
+    monkeypatch.setattr(cfg, "get_settings", lambda: _S())
+
+    fit = {p.name for p in dc._vault_photo_candidates("DOM-SHOP", "retail_fitness")}
+    assert fit == {"DOM-SHOP-fitness-bbbb.jpg"}
+
+    farm = {p.name for p in dc._vault_photo_candidates("DOM-SHOP", "farm")}
+    assert farm == {"DOM-SHOP-farm-aaaa.jpg"}
+
+    retail = {p.name for p in dc._vault_photo_candidates("DOM-SHOP", "retail")}
+    assert retail == {"DOM-SHOP-untagged.jpg"}
+
+    bare = {p.name for p in dc._vault_photo_candidates("DOM-SHOP", "")}
+    assert bare == {"DOM-SHOP-untagged.jpg"}
+
+
+def test_shop_cover_photo_ids_kind_isolated():
+    """专皮封面 id 互不借用；通用零售池剔除专皮独占 id。"""
+    from app.bake.auth_hero import _SHOP_KIND_FALLBACK, _normalize_shop_kind
+    from app.bake.demo_covers import _cover_photo_ids
+
+    assert _normalize_shop_kind("retail_fitness") == "fitness"
+    assert _normalize_shop_kind("farm") == "farm"
+    assert _normalize_shop_kind("retail_pharmacy") == "retail"
+
+    farm_ids = set(_cover_photo_ids("DOM-SHOP", "farm"))
+    fit_ids = set(_cover_photo_ids("DOM-SHOP", "retail_fitness"))
+    assert farm_ids == set(_SHOP_KIND_FALLBACK["farm"])
+    assert fit_ids == set(_SHOP_KIND_FALLBACK["fitness"])
+    # 专皮 fallback 只做薄兜底；质量靠 Search+bake_salt，禁止靠穷举 id
+    assert 1 <= len(fit_ids) <= 6
+    assert not farm_ids & fit_ids
+
+    retail_ids = set(_cover_photo_ids("DOM-SHOP", "retail"))
+    banned = set(_SHOP_KIND_FALLBACK["farm"]) | set(_SHOP_KIND_FALLBACK["fitness"])
+    assert retail_ids.isdisjoint(banned)
+
+
+def test_cover_slot_follows_filename_not_ref_index():
+    from app.bake.demo_covers import _slot_from_demo_rel
+
+    assert _slot_from_demo_rel("demo/item-05.jpg") == 5
+    assert _slot_from_demo_rel("demo/cover-12.jpg") == 12
+    assert _slot_from_demo_rel("demo/monitor.jpg") is None
+
+
+def test_product_titles_drive_search_query_not_id_pool():
+    """种子标题驱动检索句：哑铃/瑜伽查询不同；多次 bake_salt 换页。"""
+    from app.bake.demo_covers import (
+        _bake_page_and_pick,
+        _product_id_titles_from_sql,
+        cover_search_query,
+    )
+
+    sql = """
+INSERT IGNORE INTO product (id, title, author, isbn, category_id, stock, status) VALUES
+(1, '增肌六角哑铃 10kg 一对', '129.00', 'FT-DB10', 1, 50, 'available'),
+(5, '减脂塑形瑜伽垫 10mm', '69.00', 'FT-YG10', 2, 40, 'available');
+"""
+    titles = _product_id_titles_from_sql(sql)
+    assert titles[1].startswith("增肌六角哑铃")
+    assert "瑜伽垫" in titles[5]
+    q_dumb = cover_search_query("DOM-SHOP", "retail_fitness", title=titles[1])
+    q_yoga = cover_search_query("DOM-SHOP", "retail_fitness", title=titles[5])
+    assert "dumbbell" in q_dumb.lower()
+    assert "yoga" in q_yoga.lower()
+    assert q_dumb != q_yoga
+    pages = {_bake_page_and_pick(f"db_{i}", 0, titles[1])[0] for i in range(12)}
+    assert len(pages) >= 3
+
+
+def test_materialize_rewrites_when_shop_skin_stamp_changes(tmp_path: Path, monkeypatch):
+    """底线：农产留下的 item-01 不得在健身 bake 时因「文件已在」被沿用。"""
+    from app.bake import demo_covers as dc
+
+    sql = ensure_demo_cover_urls_sql(_SHOP_DDL, item_table="product")
+    item = tmp_path / "backend" / "uploads" / "demo" / "item-01.jpg"
+    item.parent.mkdir(parents=True, exist_ok=True)
+    farm_bytes = b"\xff\xd8\xff" + b"FARM" * 2000
+    item.write_bytes(farm_bytes)
+    (item.parent / dc._COVER_SKIN_STAMP).write_text(
+        "DOM-SHOP|farm\n", encoding="utf-8"
+    )
+
+    fit_bytes = b"\xff\xd8\xff" + b"FITX" * 2000
+    calls: list[str] = []
+
+    def _fake_photo(dest, *, domain, slot, catalog_kind="", title="", bake_salt=""):
+        calls.append(str(catalog_kind or ""))
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest).write_bytes(fit_bytes)
+        return True
+
+    monkeypatch.setattr(dc, "_write_photo_cover", _fake_photo)
+
+    materialize_demo_uploads(
+        tmp_path,
+        sql,
+        domain="DOM-SHOP",
+        theme="shop-leaf",
+        catalog_kind="retail_fitness",
+    )
+    assert calls, "货皮变更必须重写封面槽"
+    assert item.read_bytes() == fit_bytes
+    stamp = (item.parent / dc._COVER_SKIN_STAMP).read_text(encoding="utf-8").strip()
+    assert stamp.startswith("DOM-SHOP|fitness")
+
+    # 同皮再 bake：戳一致则不因「已有大图」强刷（幂等）
+    calls.clear()
+    materialize_demo_uploads(
+        tmp_path,
+        sql,
+        domain="DOM-SHOP",
+        theme="shop-leaf",
+        catalog_kind="retail_fitness",
+    )
+    assert not calls
+    assert item.read_bytes() == fit_bytes
 
 
 def test_force_covers_rewrites_existing(tmp_path: Path, monkeypatch):

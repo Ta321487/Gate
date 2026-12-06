@@ -32,6 +32,19 @@ class AuthHeroShopKindTests(unittest.TestCase):
         q = build_query("DOM-SHOP", "shop-leaf", catalog_kind="retail_pharmacy")
         self.assertIn("retail", q.lower())
 
+    def test_fitness_query_not_farm_produce(self) -> None:
+        from app.bake.auth_hero import _normalize_shop_kind
+
+        self.assertEqual(_normalize_shop_kind("retail_fitness"), "fitness")
+        farm = build_query("DOM-SHOP", "shop-leaf", catalog_kind="farm")
+        fit = build_query("DOM-SHOP", "shop-leaf", catalog_kind="retail_fitness")
+        self.assertIn("dumbbell", fit.lower())
+        self.assertNotIn("produce", fit.lower())
+        self.assertNotIn("dumbbell", farm.lower())
+        fit_id = _pick_fallback_id("DOM-SHOP", "shop-leaf", catalog_kind="retail_fitness")
+        self.assertIn(fit_id, _SHOP_KIND_FALLBACK["fitness"])
+        self.assertNotIn(fit_id, _SHOP_KIND_FALLBACK["farm"])
+
 
 if __name__ == "__main__":
     unittest.main()
