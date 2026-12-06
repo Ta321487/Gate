@@ -116,6 +116,17 @@ def attach_guestbook_menus(schema: dict[str, Any]) -> None:
         "guestbookPageLead",
         "欢迎留下建议或咨询；管理员可简短回复。",
     )
+    if schema.get("shopMarketplace"):
+        labels.setdefault("guestbookStaffPageTitle", "留言反馈")
+        labels.setdefault(
+            "guestbookStaffPageLead",
+            "向平台反馈店铺问题，管理员会尽快回复。",
+        )
+        labels.setdefault("guestbookAdminPageTitle", "留言管理")
+        labels.setdefault(
+            "guestbookAdminPageLead",
+            "查看并回复买家与商家留言。",
+        )
     ents = schema.setdefault("entities", {})
     if "guestbook" not in ents:
         ents["guestbook"] = {

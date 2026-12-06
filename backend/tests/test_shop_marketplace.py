@@ -139,11 +139,20 @@ class ShopMarketplaceSchemaTests(unittest.TestCase):
         self.assertEqual(schema.get("stockWarnBelow"), 10)
         arch = (schema.get("entities") or {}).get("archive") or {}
         self.assertTrue(arch.get("softDelete"), "多店商品须默认开上下架软删")
+        labs = schema.get("labels") or {}
         self.assertEqual(
-            (schema.get("labels") or {}).get("guestbookPageLead"),
+            labs.get("guestbookPageLead"),
             "有问题可向平台留言，我们会尽快回复。",
         )
-        lead = (schema.get("labels") or {}).get("guestbookPageLead") or ""
+        self.assertEqual(
+            labs.get("guestbookStaffPageLead"),
+            "向平台反馈店铺问题，管理员会尽快回复。",
+        )
+        self.assertEqual(
+            labs.get("guestbookAdminPageLead"),
+            "查看并回复买家与商家留言。",
+        )
+        lead = labs.get("guestbookPageLead") or ""
         for bad in ("双通道", "分通道", "商家端「留言反馈」", "非即时通讯", "开题", "bake"):
             self.assertNotIn(bad, lead)
         for key, val in (schema.get("labels") or {}).items():
@@ -156,6 +165,25 @@ class ShopMarketplaceSchemaTests(unittest.TestCase):
     def test_single_farm_no_marketplace(self) -> None:
         schema = _shop_schema("农产品电商", "助农生鲜果蔬粮油")
         self.assertFalse(bool(schema.get("shopMarketplace")))
+
+    def test_shop_default_remark_on_profile_and_cart_prefill(self) -> None:
+        """下单备注偏好：资料有字段；结算须从 extras.defaultRemark 预填，禁管理端独挂。"""
+        from pathlib import Path
+
+        from app.bake.profile_fields import profile_fields_for
+
+        fields = profile_fields_for(
+            "DOM-SHOP", title="农产品电商", proposal_text="助农生鲜果蔬粮油选购下单"
+        )
+        keys = {f.get("key") for f in fields if isinstance(f, dict)}
+        self.assertIn("defaultRemark", keys)
+        cart = (
+            Path(__file__).resolve().parents[2]
+            / "skeletons/baseline/frontend/src/views/user/Cart.setup.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("defaultRemark", cart)
+        self.assertRegex(cart, r"extras\.defaultRemark")
+        self.assertIn("form.remark", cart)
 
 
 class ShopMarketplaceSqlTests(unittest.TestCase):
@@ -262,6 +290,18 @@ class ShopMarketplaceContractTests(unittest.TestCase):
             "农产品电商系统", "DOM-SHOP", proposal_text=_FARM_OPENING
         )
         self.assertTrue(schema.get("shopMarketplace"))
+        # 公告=活动；购买须知=商品字段（市面语义，勿跟公告同槽）
+        self.assertEqual(schema.get("seeds", {}).get("noticeTitle"), "农产活动")
+        keys = {
+            f.get("key")
+            for f in (schema.get("entities") or {}).get("archive", {}).get("fields") or []
+            if isinstance(f, dict)
+        }
+        self.assertIn("buyNotice", keys)
+        self.assertEqual(
+            (schema.get("labels") or {}).get("shopBuyNoticeTab"),
+            "购买须知",
+        )
         spec = attach_accept(
             {
                 "title": "农产品电商系统",

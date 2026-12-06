@@ -68,6 +68,11 @@ _SYS = (
     "7) 订单评价双口径：orderReviewPageTitle/Lead=买家；"
     "orderReviewAdminPageLead=总管；orderReviewStaffPageLead=商家/办理员回复。"
     "已有 Staff/Admin 评价导语时，勿因买家键仍是「我的评价」再报商家菜单文案不匹配。"
+    "多店留言同理：guestbookPageTitle/Lead=买家；"
+    "guestbookStaffPageLead=商家向平台反馈店铺问题；"
+    "guestbookAdminPageLead=总管回复买家与商家留言。"
+    "已有 Staff/Admin 留言导语时，勿因买家键仍是「有问题可向平台留言」再报商家菜单文案不匹配；"
+    "勿要求商家端改成「买家留言处理」（多店商家留言是向平台反馈，回复买家走私信/评价）。"
     "同类双口径（ordersAdminLead/ordersStaffLead、tickets*Lead 等）同理：勿把买家/用户键当成管理端缺文案。\n"
     "8) summary 只概括是否发现会影响程序/演示的问题；无则写「未发现影响程序运行或答辩演示的问题」。\n"
     "9) DOM-CINEMA 卖品加购落点是 tradeThicken.cinemaSnack + SQL 表 cinema_snack + SeatStore/选座页，"
@@ -214,6 +219,22 @@ def _qa_file_relevant(rel: str, menu_flat: set[str]) -> bool:
 def _collect_qa_context(workspace: Path, spec: dict[str, Any]) -> dict[str, Any]:
     """只采集上下文，不做领域词硬编码判定。"""
     schema = spec.get("schema") if isinstance(spec.get("schema"), dict) else {}
+    # 实盘 domain.schema.json 优先（出包前 scrub 已补 Staff/Admin 键；勿只看 ORM 旧 spec）
+    disk_schema = workspace / "domain.schema.json"
+    if disk_schema.is_file():
+        try:
+            loaded = json.loads(disk_schema.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict) and loaded:
+                schema = loaded
+        except (OSError, json.JSONDecodeError):
+            pass
+    # QA 前再 scrub 一次内存副本：旧包缺 guestbookStaff* 时结构闸与噪声过滤同口径
+    try:
+        from app.bake.domain_schema import scrub_schema_student_copy
+
+        schema = scrub_schema_student_copy(dict(schema))
+    except Exception:  # noqa: BLE001
+        pass
     menus = schema.get("menus") or {}
     menu_keys = _menu_keys(menus)
     menu_flat = {k for keys in menu_keys.values() for k in keys}
@@ -586,6 +607,109 @@ def _food_role_copy_findings(ctx: dict[str, Any]) -> list[dict[str, str]]:
 # 订单评价：买家「星级评价」不得充当商家/办理员页导语
 _ORDER_REVIEW_BUYER_COPY = re.compile(r"我的评价|星级与文字评价|对已完成订单进行")
 _ORDER_REVIEW_CLERK_PACKS = frozenset({"merchant_ops", "order_ops", "slot_ops"})
+
+# 多店留言：买家导语不得充当商家端；商家是向平台反馈，不是「买家留言处理」
+_GUESTBOOK_BUYER_COPY = re.compile(r"有问题可向平台留言|有问题就给平台留言|我们会尽快回复")
+_GUESTBOOK_CLERK_PACKS = frozenset({"merchant_ops"})
+
+
+def _guestbook_role_copy_findings(ctx: dict[str, Any]) -> list[dict[str, str]]:
+    """shopMarketplace + merchant_ops 含 guestbook：须拆 Staff/Admin 导语（关 LLM 也挡）。"""
+    findings: list[dict[str, str]] = []
+    schema = ctx.get("schema") if isinstance(ctx.get("schema"), dict) else {}
+    if not schema.get("shopMarketplace"):
+        return findings
+
+    caps = ctx.get("capabilities") or []
+    if isinstance(caps, dict):
+        cap_keys = set(caps.keys())
+    else:
+        cap_keys = {str(c) for c in (caps or [])}
+    if "guestbook" not in cap_keys:
+        return findings
+
+    pack_menus = ctx.get("staffPackMenus") if isinstance(ctx.get("staffPackMenus"), dict) else {}
+    if not pack_menus:
+        pack_menus = schema.get("staffPackMenus") if isinstance(schema.get("staffPackMenus"), dict) else {}
+    merchant_menus = {str(x) for x in (pack_menus.get("merchant_ops") or [])}
+    if "guestbook" not in merchant_menus:
+        roles = schema.get("roles") if isinstance(schema.get("roles"), dict) else {}
+        posts = roles.get("staff_posts")
+        has_merchant_gb = False
+        if isinstance(posts, list):
+            for p in posts:
+                if not isinstance(p, dict):
+                    continue
+                packs = {str(x) for x in (p.get("packs") or [])}
+                if packs & _GUESTBOOK_CLERK_PACKS:
+                    has_merchant_gb = True
+                    break
+        if not has_merchant_gb:
+            return findings
+
+    labels = ctx.get("labels") if isinstance(ctx.get("labels"), dict) else {}
+    if not labels and isinstance(schema.get("labels"), dict):
+        labels = schema.get("labels") or {}
+    staff_lead = str(labels.get("guestbookStaffPageLead") or "").strip()
+    admin_lead = str(labels.get("guestbookAdminPageLead") or "").strip()
+
+    if not staff_lead:
+        findings.append(
+            {
+                "level": "error",
+                "msg": (
+                    "staffPackMenus.merchant_ops 含 guestbook，却缺 labels.guestbookStaffPageLead；"
+                    "商家进入留言菜单会看到买家「有问题可向平台留言」导语"
+                ),
+                "where": "schema.labels.guestbookStaffPageLead",
+            }
+        )
+    elif _GUESTBOOK_BUYER_COPY.search(staff_lead) and "店铺" not in staff_lead:
+        findings.append(
+            {
+                "level": "error",
+                "msg": (
+                    f"labels.guestbookStaffPageLead 写「{staff_lead.rstrip('。')}」，"
+                    "仍是买家口径；商家应是向平台反馈店铺问题"
+                ),
+                "where": "schema.labels.guestbookStaffPageLead",
+            }
+        )
+    elif "平台" not in staff_lead and "店铺" not in staff_lead:
+        findings.append(
+            {
+                "level": "error",
+                "msg": (
+                    f"labels.guestbookStaffPageLead 写「{staff_lead.rstrip('。')}」，"
+                    "未写明向平台反馈店铺问题"
+                ),
+                "where": "schema.labels.guestbookStaffPageLead",
+            }
+        )
+
+    if not admin_lead:
+        findings.append(
+            {
+                "level": "error",
+                "msg": (
+                    "多店已挂 guestbook 与商家岗，却缺 labels.guestbookAdminPageLead；"
+                    "总管留言页不能共用买家导语"
+                ),
+                "where": "schema.labels.guestbookAdminPageLead",
+            }
+        )
+    elif _GUESTBOOK_BUYER_COPY.search(admin_lead) and "回复" not in admin_lead:
+        findings.append(
+            {
+                "level": "error",
+                "msg": (
+                    f"labels.guestbookAdminPageLead 写「{admin_lead.rstrip('。')}」，"
+                    "仍是买家口径；总管应是查看并回复买家与商家留言"
+                ),
+                "where": "schema.labels.guestbookAdminPageLead",
+            }
+        )
+    return findings
 
 
 def _order_review_role_copy_findings(ctx: dict[str, Any]) -> list[dict[str, str]]:
@@ -1338,6 +1462,7 @@ def _structural_findings(ctx: dict[str, Any]) -> list[dict[str, str]]:
     findings.extend(_marketplace_role_copy_findings(ctx))
     findings.extend(_food_role_copy_findings(ctx))
     findings.extend(_order_review_role_copy_findings(ctx))
+    findings.extend(_guestbook_role_copy_findings(ctx))
     findings.extend(_reserve_fulfill_copy_findings(ctx))
     findings.extend(_borrow_role_copy_findings(ctx))
     findings.extend(_ticket_role_copy_findings(ctx))
@@ -1542,6 +1667,36 @@ def _is_noise_finding(msg: str, ctx: dict[str, Any], *, where: str = "") -> bool
         ):
             return True
 
+    # 多店留言：买家键保留；商家向平台反馈。LLM 要「买家留言处理」=错产品模型，一律噪声
+    schema_obj = ctx.get("schema") if isinstance(ctx.get("schema"), dict) else {}
+    marketplace = bool(schema_obj.get("shopMarketplace"))
+    if marketplace and re.search(r"买家留言处理", text):
+        if re.search(r"guestbook|留言|merchant_ops|guestbookPage", text, re.I):
+            return True
+    if re.search(
+        r"guestbookPage(Title|Lead)|guestbookStaffPageLead|guestbookAdminPageLead|"
+        r"有问题可向平台留言|有问题就给平台留言|买家留言处理|留言反馈",
+        text,
+    ):
+        labels = ctx.get("labels") if isinstance(ctx.get("labels"), dict) else {}
+        staff_lead = str(labels.get("guestbookStaffPageLead") or "").strip()
+        admin_lead = str(labels.get("guestbookAdminPageLead") or "").strip()
+        # 已有 Staff/Admin 导语，或仅在抱怨买家键仍存在 → 滤掉（买家键本就该保留）
+        staff_ok = bool(
+            staff_lead
+            and ("店铺" in staff_lead or "平台" in staff_lead)
+            and not (_GUESTBOOK_BUYER_COPY.search(staff_lead) and "店铺" not in staff_lead)
+        )
+        admin_ok = bool(admin_lead and "回复" in admin_lead)
+        if (staff_ok and admin_ok) or (marketplace and staff_ok):
+            if re.search(
+                r"买家口径|不匹配|只有买家|商家打开|商家进入|买家留言处理|"
+                r"guestbookPageLead|guestbookPageTitle|补充商家|未呈现|无法呈现|"
+                r"会显示买家|向平台留言的导语",
+                text,
+            ):
+                return True
+
     # CINEMA 卖品：落点是 tradeThicken + cinema_snack 表，不是 entity/menu；
     # LLM 常误读 island capabilities 未含 tradeThicken.cinemaSnack → 假阳性挡包
     if _cinema_snack_landing_ok(ctx) and re.search(
@@ -1707,19 +1862,24 @@ async def run_qa_agent(
 
     # ok 以过滤后的 error 为准，避免模型对 warn 也打 ok=False
     errors = [f for f in findings if f.get("level") == "error"]
+    warns = [f for f in findings if f.get("level") == "warn"]
     ok = not errors
     summary = str(data.get("summary") or "").strip()
-    warn_n = len([f for f in findings if f.get("level") in ("error", "warn")])
-    if not summary:
+    warn_n = len(errors) + len(warns)
+    if not findings:
+        # 过滤后空 findings：禁止 summary 仍背着已被滤掉的 guestbook/买家留言处理 长文挡包
+        summary = "质量摘要未发现影响程序/演示的问题"
+    elif not summary:
         summary = (
             f"质量摘要完成 · 结构闸+LLM · {len(errors)} 条 error · 共 {len(findings)} 条"
             if warn_n
             else "质量摘要未发现影响程序/演示的问题"
         )
-    elif ok and warn_n == 0:
-        # 模型摘要可能仍写着旧误报；过滤后无问题则改写
+    elif ok and not warns:
+        # 模型摘要可能仍写着旧误报；过滤后无 warn/error 则改写
         if re.search(
-            r"不一致|写死|无关|未使用|未定义|残留|不建议|需修正|MyTickets|错域",
+            r"不一致|写死|无关|未使用|未定义|残留|不建议|需修正|MyTickets|错域|"
+            r"guestbookPage|买家留言处理|有问题可向平台留言|商家打开留言",
             summary,
         ):
             summary = "质量摘要未发现影响程序/演示的问题"
@@ -1737,13 +1897,19 @@ async def run_qa_agent(
         "finding_count": len(findings),
         "error_count": len(errors),
     }
+    ledger = (
+        f"质量摘要 · {len(errors)} 条 error · 共 {len(findings)} 条"
+        if errors or findings
+        else "质量摘要 · 无新增问题"
+    )
     await record_call(
         db,
         project_id=project_id,
         stage="qa_report",
         tokens=res.tokens,
         ok=True,
-        detail=format_usage_detail(res, summary[:400]),
+        # 账本只记结果头；长摘要在 QA 报告 / 交付页
+        detail=format_usage_detail(res, ledger),
     )
     write_qa_report(workspace, report)
     return report

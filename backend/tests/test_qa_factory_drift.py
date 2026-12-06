@@ -689,6 +689,106 @@ class FactoryQaDriftRegressionTests(unittest.TestCase):
         self.assertFalse(_order_review_role_copy_findings(clean))
         self.assertTrue(_fallback_qa(clean).get("ok"))
 
+    def test_marketplace_guestbook_blocks_buyer_copy_for_merchant(self) -> None:
+        """多店 merchant_ops + guestbook：缺商家留言导语或写买家口径 → error。"""
+        from app.llm.agents_qa import _fallback_qa, _guestbook_role_copy_findings
+
+        dirty = {
+            "schema": {
+                "shopMarketplace": True,
+                "staffPackMenus": {
+                    "merchant_ops": ["dashboard", "guestbook", "orders"],
+                },
+            },
+            "labels": {
+                "guestbookPageTitle": "留言反馈",
+                "guestbookPageLead": "有问题可向平台留言，我们会尽快回复。",
+                "appName": "健身商城",
+            },
+            "capabilities": ["guestbook", "order"],
+            "menus": {},
+            "menuKeys": {},
+            "entityKeys": [],
+            "staffPackMenus": {
+                "merchant_ops": ["dashboard", "guestbook", "orders"],
+            },
+            "files": {},
+            "missing_files": [],
+            "proposal": "多商家入驻留言反馈",
+            "domain": "DOM-SHOP",
+        }
+        hits = _guestbook_role_copy_findings(dirty)
+        self.assertTrue(any(f.get("level") == "error" for f in hits), hits)
+        self.assertTrue(
+            any("guestbookStaffPageLead" in str(f.get("where")) for f in hits), hits
+        )
+        self.assertFalse(_fallback_qa(dirty).get("ok"))
+
+        clean = {
+            **dirty,
+            "labels": {
+                **dirty["labels"],
+                "guestbookStaffPageLead": "向平台反馈店铺问题，管理员会尽快回复。",
+                "guestbookAdminPageLead": "查看并回复买家与商家留言。",
+            },
+        }
+        self.assertFalse(_guestbook_role_copy_findings(clean))
+        self.assertTrue(_fallback_qa(clean).get("ok"))
+
+    def test_marketplace_guestbook_llm_warn_filtered_when_staff_leads_present(self) -> None:
+        """已有商家/总管留言导语时，LLM 再报买家键/买家留言处理 → 噪声滤掉。"""
+        from app.llm.agents_qa import _filter_findings, _is_noise_finding
+
+        ctx = {
+            "labels": {
+                "guestbookPageTitle": "留言反馈",
+                "guestbookPageLead": "有问题可向平台留言，我们会尽快回复。",
+                "guestbookStaffPageLead": "向平台反馈店铺问题，管理员会尽快回复。",
+                "guestbookAdminPageLead": "查看并回复买家与商家留言。",
+            },
+            "schema": {"shopMarketplace": True},
+            "staffPackMenus": {"merchant_ops": ["guestbook"]},
+            "capabilities": ["guestbook"],
+            "entityKeys": [],
+            "menuKeys": {},
+            "traits": {},
+            "files": {},
+        }
+        msg = (
+            "staffPackMenus.merchant_ops 已挂 guestbook，但 labels 只有买家口径的 "
+            "guestbookPageTitle/guestbookPageLead（「有问题可向平台留言」），"
+            "商家打开留言页会显示买家向平台留言的导语，无法呈现「买家留言处理」。"
+        )
+        self.assertTrue(_is_noise_finding(msg, ctx, where="schema.labels.guestbookPageLead"))
+        kept = _filter_findings(
+            [{"level": "warn", "msg": msg, "where": "schema.labels.guestbookPageLead"}],
+            ctx,
+        )
+        self.assertEqual(kept, [])
+
+    def test_marketplace_guestbook_buyer_handling_demand_always_noise(self) -> None:
+        """LLM 要「买家留言处理」=错产品模型；即使缺 Staff 键也滤掉（缺键走结构闸）。"""
+        from app.llm.agents_qa import _is_noise_finding
+
+        ctx = {
+            "labels": {
+                "guestbookPageLead": "有问题可向平台留言，我们会尽快回复。",
+            },
+            "schema": {"shopMarketplace": True},
+            "staffPackMenus": {"merchant_ops": ["guestbook"]},
+            "capabilities": ["guestbook"],
+            "entityKeys": [],
+            "menuKeys": {},
+            "traits": {},
+            "files": {},
+        }
+        msg = (
+            "staffPackMenus.merchant_ops 已挂 guestbook，但 labels 只有买家口径的 "
+            "guestbookPageTitle/guestbookPageLead（「有问题可向平台留言」），"
+            "商家打开留言页会显示买家向平台留言的导语，无法呈现「买家留言处理」。"
+        )
+        self.assertTrue(_is_noise_finding(msg, ctx, where="schema.labels"))
+
     def test_cinema_snack_llm_warn_filtered_when_thicken_and_seed(self) -> None:
         """CINEMA 卖品已落点时，勿因 island capabilities/无实体菜单误报假功能（warn 挡包）。"""
         from app.llm.agents_qa import _filter_findings, _is_noise_finding

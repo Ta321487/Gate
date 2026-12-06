@@ -6,7 +6,7 @@
         <el-radio-button value="merchant">商家留言</el-radio-button>
       </el-radio-group>
     </div>
-    <p v-if="marketplace && !isSuper" class="lead">向平台管理员留言，反馈店铺问题。</p>
+    <p v-if="pageLead" class="lead">{{ pageLead }}</p>
     <section v-if="marketplace && !isSuper" ref="composerEl" class="composer">
       <el-input
         v-model="draft"
@@ -86,6 +86,17 @@ import { getSchema } from '../../utils/domainSchema.js'
 
 const marketplace = computed(() => !!getSchema()?.shopMarketplace)
 const isSuper = computed(() => localStorage.getItem('superAdmin') === 'true')
+/** 超管看管理导语，商家看 Staff 导语；勿回落到买家 guestbookPageLead */
+const pageLead = computed(() => {
+  const labels = getSchema()?.labels || {}
+  const adminLead = String(labels.guestbookAdminPageLead || '').trim()
+  const staffLead = String(labels.guestbookStaffPageLead || '').trim()
+  if (marketplace.value) {
+    if (isSuper.value) return adminLead || '查看并回复买家与商家留言。'
+    return staffLead || '向平台反馈店铺问题，管理员会尽快回复。'
+  }
+  return adminLead || staffLead || ''
+})
 /** 多店：仅平台总管可改平台回复；单店：后台办理岗可回复 */
 const canModerate = computed(() => {
   if (marketplace.value) return isSuper.value
