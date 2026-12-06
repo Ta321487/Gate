@@ -55,10 +55,7 @@ public final class DeepSeekClient {
         return m.isBlank() ? "deepseek-chat" : m;
     }
 
-    /**
-     * 学生包客服/导购对话温度（工厂口径 lively 档 0.5～0.7）。
-     * 与工厂 ``app.llm.temperature.TEMP_LIVELY_CHAT`` 对齐；勿降到 0（话术会像复读机）。
-     */
+    /** 客服/导购对话温度；过低会像复读机，建议 0.5～0.7。 */
     public static final double CHAT_TEMPERATURE = 0.7;
 
     /**

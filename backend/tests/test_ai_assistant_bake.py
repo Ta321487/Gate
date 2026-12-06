@@ -394,10 +394,17 @@ class TestAiAssistantScan(unittest.TestCase):
         }
         for skin, snippet in expected_snippets.items():
             rows = _AI_SEED_PACKS[skin]
-            self.assertEqual(len(rows), 4, skin)
+            # farm 加厚到场景导购 >4；其它皮仍 4 条热门
+            if skin == "shop_farm":
+                self.assertGreaterEqual(len(rows), 8, skin)
+            else:
+                self.assertEqual(len(rows), 4, skin)
             titles = " ".join(r[1] for r in rows)
             self.assertIn(snippet, titles, skin)
             self.assertNotIn("选购说明", titles, skin)
+        farm_titles = " ".join(r[1] for r in _AI_SEED_PACKS["shop_farm"])
+        self.assertIn("按地块选种子怎么看", farm_titles)
+        self.assertIn("备耕农具怎么配", farm_titles)
         # 动态皮与静态表一致
         for kind in ("farm", "retail", "campus", "print", "flowers", "errand", "points"):
             self.assertEqual(_shop_pack(kind), _AI_SEED_PACKS[f"shop_{kind}"])
@@ -504,13 +511,25 @@ class TestAiAssistantBake(unittest.TestCase):
         self.assertIn("INSERT INTO sys_ai_knowledge", sql)
         self.assertIn("水果", sql)
         self.assertIn("蔬菜", sql)
-        self.assertIn("粮油", sql)
-        self.assertIn("INSERT IGNORE INTO category (id, name) VALUES (1, '水果'), (2, '蔬菜'), (3, '粮油')", sql)
+        self.assertIn("粮食", sql)
+        self.assertIn("种子", sql)
+        self.assertIn("工具", sql)
+        self.assertIn(
+            "INSERT IGNORE INTO category (id, name) VALUES\n"
+            "(1, '水果'), (2, '蔬菜'), (3, '粮食'), (4, '种子'), (5, '工具');",
+            sql,
+        )
         self.assertIn("如何挑选新鲜农产品", sql)
         self.assertIn("水果保存与食用建议", sql)
         self.assertIn("叶菜与根茎保存常识", sql)
-        self.assertIn("粮油储存要点", sql)
+        self.assertIn("粮食储存要点", sql)
+        self.assertIn("按地块选种子怎么看", sql)
+        self.assertIn("肥沃保墒地块怎么配货", sql)
         self.assertIn("红富士苹果", sql)
+        self.assertIn("玉米杂交种", sql)
+        self.assertIn("小锄头", sql)
+        self.assertIn("cover_url", sql)
+        self.assertIn("/uploads/demo/", sql)
         self.assertNotIn("毕设", sql)
         self.assertNotIn("毕业设计", sql)
         self.assertNotIn("演示环境", sql)
@@ -535,7 +554,8 @@ class TestAiAssistantBake(unittest.TestCase):
         sql = (ws / "sql" / "schema.sql").read_text(encoding="utf-8")
         self.assertIn("借阅", sql)
         self.assertIn("计算机", sql)
-        self.assertNotIn("粮油", sql)
+        self.assertNotIn("粮食储存要点", sql)
+        self.assertNotIn("玉米杂交种", sql)
         # 图书有 ticket_flow：AiBizContext 须保留 TicketStore（对照商城 prune）
         biz = next((ws / "backend").rglob("AiBizContext.java")).read_text(encoding="utf-8")
         self.assertIn("TicketStore", biz)
@@ -560,6 +580,55 @@ class TestAiAssistantBake(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("ai-reply-polish:", yml)
         self.assertRegex(yml, r"ai-reply-polish:\s*\$\{AI_REPLY_POLISH:false\}")
+        float_vue = (
+            root
+            / "skeletons"
+            / "baseline"
+            / "frontend"
+            / "src"
+            / "components"
+            / "AiAssistantFloat.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn("感谢您的反馈", float_vue)
+        self.assertIn("feedbackGiven", float_vue)
+        # 表有 comment 列：满意/不满意后须可写补充说明并随 feedback 提交
+        self.assertIn("comment", float_vue)
+        self.assertIn("补充说明", float_vue)
+        self.assertNotIn("已记录满意", float_vue)
+        self.assertNotIn("已记录不满意", float_vue)
+        # 浮层常驻布局：换页/关窗须 cancel，禁止播报跟到下一页
+        self.assertIn("function stopSpeak", float_vue)
+        self.assertIn("route.fullPath", float_vue)
+        self.assertIn("speechSynthesis?.cancel", float_vue)
+        store_java = (
+            root
+            / "skeletons"
+            / "baseline"
+            / "backend"
+            / "src"
+            / "main"
+            / "java"
+            / "com"
+            / "thesis"
+            / "service"
+            / "AiAssistantStore.java"
+        ).read_text(encoding="utf-8")
+        # 图片未识别品类时显示「通用」须全库检索，禁止只查 category=通用
+        self.assertIn("isBroadKnowledgeCategory", store_java)
+        ctrl_java = (
+            root
+            / "skeletons"
+            / "baseline"
+            / "backend"
+            / "src"
+            / "main"
+            / "java"
+            / "com"
+            / "thesis"
+            / "controller"
+            / "AiAssistantController.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("askCat", ctrl_java)
 
         stores = [
             root
@@ -604,6 +673,11 @@ class TestAiAssistantBake(unittest.TestCase):
             self.assertIn("isReplyPolishEnabled", txt, path.name)
             self.assertIn("DeepSeekClient.configured() && isReplyPolishEnabled()", txt, path.name)
             self.assertIn('faq.get("content")', txt, path.name)
+            self.assertIn("FAQ_STOPWORDS", txt, path.name)
+            self.assertIn("clearMessages", txt, path.name)
+            self.assertIn("bestScore < 5", txt, path.name)
+            self.assertIn("feedbackGiven", txt, path.name)
+            self.assertIn("hasFeedback", txt, path.name)
 
         on_yml = _patch_thesis_yml(
             "thesis:\n  title: x\n",

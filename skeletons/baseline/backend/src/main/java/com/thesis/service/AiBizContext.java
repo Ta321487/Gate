@@ -105,8 +105,9 @@ public final class AiBizContext {
     }
 
     private static boolean wantCatalog(String q) {
-        // 常识/保存/挑选类走 FAQ，不抢货架摘录
-        if (containsAny(q, "如何挑选", "怎么挑", "保存", "储存", "食用建议", "常识", "种植", "技巧")) {
+        // 常识/保存/挑选类走 FAQ，不抢货架摘录；「种什么/土壤」要拉货架，勿被「种植」误拦
+        if (containsAny(q, "如何挑选", "怎么挑", "保存", "储存", "食用建议", "常识", "技巧")
+                && !containsAny(q, "种什么", "土壤", "种子", "工具", "农具", "播种", "备耕")) {
             if (!containsAny(q, "有什么", "有哪些", "库存", "在架", "上架", "买什么", "有哪")) {
                 return false;
             }
@@ -114,7 +115,8 @@ public final class AiBizContext {
         return containsAny(q,
                 "有什么", "有哪些", "库存", "分类", "商品", "图书", "菜品", "套餐", "面食", "饮品",
                 "选购", "买", "借什么", "在馆", "资料", "文件", "下载", "课件", "制度", "热销", "配件",
-                "水果", "蔬菜", "粮油", "教材", "数码", "条目", "上架", "在架");
+                "水果", "蔬菜", "粮油", "粮食", "种子", "工具", "农具", "地膜",
+                "种什么", "土壤", "播种", "备耕", "教材", "数码", "条目", "上架", "在架");
     }
 
     private static boolean wantOrder(String q) {
@@ -197,8 +199,36 @@ public final class AiBizContext {
             if (!n.isBlank()) names.add(n);
         }
 
-        Long catId = resolveCategoryId(cats, categoryHint, question);
         String kw = extractKeyword(question, names);
+        List<Map<String, Object>> list = new ArrayList<>();
+        // 选种/土壤场景：并排摘「种子」「工具」在架货，避免只回一类
+        if (containsAny(question, "种什么", "土壤", "播种", "育苗", "备耕", "地块")) {
+            appendPageItems(list, kw, findCategoryIdByName(cats, "种子"));
+            appendPageItems(list, kw, findCategoryIdByName(cats, "工具"));
+        }
+        if (list.isEmpty()) {
+            Long catId = resolveCategoryId(cats, categoryHint, question);
+            appendPageItems(list, kw, catId);
+        }
+        // 无在架条目时不写空货架摘录，避免无 Key 时顶掉 FAQ
+        if (list.isEmpty()) {
+            return;
+        }
+        sb.append("【分类】").append(String.join("、", names)).append('\n');
+        sb.append("【条目】\n");
+        int n = 0;
+        for (Map<String, Object> it : list) {
+            if (n++ >= LIMIT * 2) break;
+            sb.append("- ")
+                    .append(str(it.get("title")))
+                    .append("｜分类 ").append(str(it.get("categoryName")))
+                    .append("｜").append(ArchiveStore.stockLabel()).append(' ').append(str(it.get("stock")))
+                    .append("｜状态 ").append(str(it.get("status")))
+                    .append('\n');
+        }
+    }
+
+    private static void appendPageItems(List<Map<String, Object>> out, String kw, Long catId) {
         Map<String, Object> page;
         try {
             page = ArchiveStore.pageItems(kw, catId, null, false, 1, LIMIT, true);
@@ -211,20 +241,21 @@ public final class AiBizContext {
         }
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> list = page == null ? null : (List<Map<String, Object>>) page.get("list");
-        // 无在架条目时不写空货架摘录，避免无 Key 时顶掉 FAQ
-        if (list == null || list.isEmpty()) {
-            return;
-        }
-        sb.append("【分类】").append(String.join("、", names)).append('\n');
-        sb.append("【条目】\n");
+        if (list == null || list.isEmpty()) return;
         for (Map<String, Object> it : list) {
-            sb.append("- ")
-                    .append(str(it.get("title")))
-                    .append("｜分类 ").append(str(it.get("categoryName")))
-                    .append("｜").append(ArchiveStore.stockLabel()).append(' ').append(str(it.get("stock")))
-                    .append("｜状态 ").append(str(it.get("status")))
-                    .append('\n');
+            out.add(it);
         }
+    }
+
+    private static Long findCategoryIdByName(List<Map<String, Object>> cats, String name) {
+        if (name == null || name.isBlank()) return null;
+        for (Map<String, Object> c : cats) {
+            if (name.equals(str(c.get("name")))) {
+                Object id = c.get("id");
+                if (id instanceof Number num) return num.longValue();
+            }
+        }
+        return null;
     }
 
     private static Long resolveCategoryId(List<Map<String, Object>> cats, String hint, String question) {
@@ -235,6 +266,20 @@ public final class AiBizContext {
                 Object id = c.get("id");
                 if (id instanceof Number num) return num.longValue();
             }
+        }
+        // 场景软映射：不问死某一个土名，落到本站已有分类
+        if (containsAny(probe, "农具", "地膜", "锄", "浇水", "修枝", "工具")) {
+            Long id = findCategoryIdByName(cats, "工具");
+            if (id != null) return id;
+        }
+        if (containsAny(probe, "种什么", "种子", "播种", "育苗", "土壤", "地块")) {
+            Long id = findCategoryIdByName(cats, "种子");
+            if (id != null) return id;
+        }
+        if (containsAny(probe, "粮食", "大米", "黄豆", "粮油")) {
+            Long id = findCategoryIdByName(cats, "粮食");
+            if (id == null) id = findCategoryIdByName(cats, "粮油");
+            if (id != null) return id;
         }
         return null;
     }

@@ -161,12 +161,20 @@ public class AiAssistantStore {
         return "";
     }
 
+    /** 「通用」= 未指定品类，按全库检索；勿只查 category=通用 把水果/蔬菜 FAQ 挡掉 */
+    static boolean isBroadKnowledgeCategory(String category) {
+        if (category == null) return true;
+        String c = category.trim();
+        if (c.isEmpty()) return true;
+        return "通用".equals(c) || "全部".equals(c) || "all".equalsIgnoreCase(c);
+    }
+
     public static Map<String, Object> matchFaq(String question, String category) {
         if (!ready()) return null;
         String q = clip(question, 500).toLowerCase(Locale.ROOT);
         String cat = category == null ? "" : category.trim();
         List<Map<String, Object>> rows;
-        if (!cat.isBlank()) {
+        if (!isBroadKnowledgeCategory(cat)) {
             rows = db().query(
                     "SELECT * FROM sys_ai_knowledge WHERE enabled=1 AND category=? ORDER BY hit_count DESC, id DESC LIMIT 40",
                     (rs, i) -> knowledgeRow(rs), cat);
@@ -184,8 +192,8 @@ public class AiAssistantStore {
                 best = row;
             }
         }
-        // 必须关键词/标题有分才算命中；禁止「有分类就硬塞第一条」导致偏题
-        if (best == null || bestScore <= 0) return null;
+        // 须有实质关键词/标题分（停用词不算）；禁止「什么/怎么」硬塞偏题 FAQ
+        if (best == null || bestScore < 5) return null;
         bumpHit(((Number) best.get("id")).longValue());
         return best;
     }
@@ -210,6 +218,19 @@ public class AiAssistantStore {
         return false;
     }
 
+    /** 问答口语虚词：单独命中不算 FAQ 分，避免「夏天种什么」撞上任意含「什么」的条目 */
+    private static final java.util.Set<String> FAQ_STOPWORDS = java.util.Set.of(
+            "什么", "怎么", "如何", "怎样", "可以", "一下", "请问", "帮忙",
+            "哪个", "哪些", "还有", "这个", "那个", "一个", "吗", "呢", "啊",
+            "的", "了", "么", "请", "帮", "我想", "我想问", "问一下");
+
+    private static boolean isFaqStopword(String w) {
+        if (w == null) return true;
+        String t = w.trim().toLowerCase(Locale.ROOT);
+        if (t.length() < 2) return true;
+        return FAQ_STOPWORDS.contains(t);
+    }
+
     private static int scoreFaq(String qLower, Map<String, Object> row) {
         if (qLower == null || qLower.isBlank()) return 0;
         int score = 0;
@@ -217,15 +238,18 @@ public class AiAssistantStore {
         String content = String.valueOf(row.getOrDefault("content", "")).toLowerCase(Locale.ROOT);
         String keywords = String.valueOf(row.getOrDefault("keywords", "")).toLowerCase(Locale.ROOT);
         String category = String.valueOf(row.getOrDefault("category", "")).toLowerCase(Locale.ROOT);
-        if (!title.isBlank() && qLower.contains(title)) score += 8;
+        if (!title.isBlank() && !isFaqStopword(title) && qLower.contains(title)) score += 8;
         for (String part : keywords.split("[,，;；\\s]+")) {
             String p = part.trim();
-            if (p.length() >= 2 && qLower.contains(p)) score += 5;
+            if (!isFaqStopword(p) && qLower.contains(p)) score += 5;
         }
-        if (!category.isBlank() && qLower.contains(category)) score += 3;
-        for (String token : qLower.split("[\\s，,。？?！!、]+")) {
-            if (token.length() >= 2 && (title.contains(token) || content.contains(token) || keywords.contains(token))) {
-                score += 2;
+        if (!category.isBlank() && !isFaqStopword(category) && qLower.contains(category)) score += 3;
+        for (String token : qLower.split("[\\s，,。？?！!、》【】\\[\\]\"'“”]+")) {
+            if (isFaqStopword(token)) continue;
+            if (title.contains(token) || keywords.contains(token) || category.contains(token)) {
+                score += 3;
+            } else if (content.contains(token)) {
+                score += 1;
             }
         }
         return score;
@@ -366,6 +390,11 @@ public class AiAssistantStore {
         List<Map<String, Object>> list = db().query(
                 "SELECT * FROM sys_ai_message WHERE username=? ORDER BY id DESC LIMIT ? OFFSET ?",
                 (rs, i) -> messageRow(rs), username, size, offset);
+        for (Map<String, Object> row : list) {
+            Object idObj = row.get("id");
+            long mid = idObj instanceof Number n ? n.longValue() : 0L;
+            row.put("feedbackGiven", mid > 0 && hasFeedback(username, mid));
+        }
         out.put("list", list);
         out.put("total", t);
         out.put("page", page);
@@ -373,8 +402,35 @@ public class AiAssistantStore {
         return out;
     }
 
+    /** 清空当前登录用户的对话记录（不含知识库） */
+    public static int clearMessages(String username) {
+        if (!ready() || username == null || username.isBlank()) return 0;
+        db().update(
+                "DELETE FROM sys_ai_feedback WHERE username=? AND message_id IN (SELECT id FROM sys_ai_message WHERE username=?)",
+                username, username);
+        Integer n = db().update("DELETE FROM sys_ai_message WHERE username=?", username);
+        return n == null ? 0 : n;
+    }
+
+    static boolean hasFeedback(String username, long messageId) {
+        if (!ready() || username == null || username.isBlank() || messageId <= 0) return false;
+        Integer n = db().queryForObject(
+                "SELECT COUNT(*) FROM sys_ai_feedback WHERE username=? AND message_id=?",
+                Integer.class, username, messageId);
+        return n != null && n > 0;
+    }
+
     public static Map<String, Object> addFeedback(String username, Long messageId, boolean satisfied, String comment) {
         if (!ready()) return null;
+        Map<String, Object> m = new LinkedHashMap<>();
+        // 同一条助手回复只收一次；反复点不重复入库
+        if (messageId != null && messageId > 0 && hasFeedback(username, messageId)) {
+            m.put("id", 0L);
+            m.put("satisfied", satisfied);
+            m.put("comment", clip(comment, 255));
+            m.put("already", true);
+            return m;
+        }
         KeyHolder kh = new GeneratedKeyHolder();
         db().update(con -> {
             PreparedStatement ps = con.prepareStatement(
@@ -387,11 +443,11 @@ public class AiAssistantStore {
             ps.setString(4, clip(comment, 255));
             return ps;
         }, kh);
-        Map<String, Object> m = new LinkedHashMap<>();
         Number key = kh.getKey();
         m.put("id", key == null ? 0L : key.longValue());
         m.put("satisfied", satisfied);
         m.put("comment", clip(comment, 255));
+        m.put("already", false);
         return m;
     }
 

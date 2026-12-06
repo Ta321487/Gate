@@ -5,13 +5,20 @@
         <header class="panel-hd">
           <div class="hd-text">
             <strong>{{ pageTitle }}</strong>
-            <span class="hint">{{
-              deepseekConfigured
-                ? 'DeepSeek 优先 · 知识表作上下文'
-                : '未配置 Key · FAQ 回落'
-            }}</span>
+            <span class="hint">{{ statusHint }}</span>
           </div>
-          <button type="button" class="icon-btn" aria-label="关闭" @click="open = false">×</button>
+          <div class="hd-actions">
+            <button
+              v-if="canChat && list.length"
+              type="button"
+              class="text-btn"
+              :disabled="clearing"
+              @click="clearChat"
+            >
+              清空
+            </button>
+            <button type="button" class="icon-btn" aria-label="关闭" @click="open = false">×</button>
+          </div>
         </header>
 
         <section v-if="hot.length" class="hot">
@@ -45,8 +52,11 @@
               <div v-if="n.role === 'assistant'" class="actions">
                 <el-tag size="small" type="info">{{ n.source || 'faq' }}</el-tag>
                 <button type="button" class="link" @click="speak(n.content)">播报</button>
-                <button type="button" class="link ok" @click="feedback(n, true)">满意</button>
-                <button type="button" class="link" @click="feedback(n, false)">不满意</button>
+                <template v-if="!n.feedbackGiven">
+                  <button type="button" class="link ok" @click="feedback(n, true)">满意</button>
+                  <button type="button" class="link" @click="feedback(n, false)">不满意</button>
+                </template>
+                <span v-else class="rated">已反馈</span>
               </div>
             </div>
           </article>
@@ -104,13 +114,15 @@
 <script setup>
 /** 门户全局 AI 助手：右下角悬浮 + 小弹窗（能力与整页一致，形态跟市面客服） */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../api/http'
 import GuestLoginHint from './GuestLoginHint.vue'
 import { hasCap, schemaLabels } from '../utils/domainSchema.js'
 import { isLoggedIn } from '../utils/session.js'
 
 const OPEN_EVENT = 'thesis-open-ai-assistant'
+const route = useRoute()
 
 const enabled = computed(() => hasCap('ai_assistant'))
 const labels = computed(() => schemaLabels())
@@ -133,8 +145,16 @@ const list = ref([])
 const draft = ref('')
 const category = ref('')
 const asking = ref(false)
+const clearing = ref(false)
 const deepseekConfigured = ref(false)
+const replyPolishEnabled = ref(false)
 const scrollEl = ref(null)
+
+const statusHint = computed(() => {
+  if (!deepseekConfigured.value) return '未配置 Key · FAQ 回落'
+  if (replyPolishEnabled.value) return 'DeepSeek 优先 · 知识表作上下文'
+  return '已配 Key · 当前直出知识库'
+})
 
 function toggle() {
   open.value = !open.value
@@ -146,20 +166,36 @@ function openPanel() {
   fabUnread.value = false
 }
 
-watch(open, (v) => {
-  if (v) fabUnread.value = false
-  else if (list.value.length && list.value[list.value.length - 1]?.role === 'assistant') {
-    fabUnread.value = true
-  }
-})
-
 async function loadHot() {
   try {
     const res = await http.get('/api/ai-assistant/hot', { params: { limit: 6 } })
     hot.value = res.data?.list || []
     deepseekConfigured.value = !!res.data?.deepseekConfigured
+    replyPolishEnabled.value = !!res.data?.replyPolishEnabled
   } catch {
     hot.value = []
+  }
+}
+
+async function clearChat() {
+  if (!canChat.value || !list.value.length) return
+  try {
+    await ElMessageBox.confirm('清空当前对话记录？知识库条目不会删除。', '清空对话', {
+      type: 'warning',
+      confirmButtonText: '清空',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  clearing.value = true
+  try {
+    stopSpeak()
+    await http.delete('/api/ai-assistant/messages')
+    list.value = []
+    ElMessage.success('对话已清空')
+  } finally {
+    clearing.value = false
   }
 }
 
@@ -238,38 +274,99 @@ async function uploadAsk(option) {
   }
 }
 
+/** 浮层挂在布局上，换页不会卸载；须主动停播 */
+function stopSpeak() {
+  try {
+    window.speechSynthesis?.cancel()
+  } catch {
+    /* ignore */
+  }
+}
+
 function speak(text) {
   if (!window.speechSynthesis) {
     ElMessage.warning('当前浏览器不支持语音播报')
     return
   }
-  window.speechSynthesis.cancel()
+  stopSpeak()
   const u = new SpeechSynthesisUtterance(String(text || ''))
   u.lang = 'zh-CN'
   window.speechSynthesis.speak(u)
 }
 
+function onVisibilityChange() {
+  if (document.visibilityState === 'hidden') stopSpeak()
+}
+
 async function feedback(row, satisfied) {
-  await http.post('/api/ai-assistant/feedback', {
-    messageId: row.id,
-    satisfied,
-  })
-  ElMessage.success(satisfied ? '已记录满意' : '已记录不满意')
+  if (!row || row.feedbackGiven) return
+  let comment = ''
+  try {
+    const { value } = await ElMessageBox.prompt(
+      satisfied ? '可以说说哪里有帮助（可留空）' : '可以说说哪里不满意（可留空）',
+      '补充说明',
+      {
+        confirmButtonText: '提交',
+        cancelButtonText: '跳过说明',
+        inputPlaceholder: '选填，最多 255 字',
+        inputType: 'textarea',
+        inputValue: '',
+        distinguishCancelAndClose: true,
+        closeOnClickModal: false,
+      },
+    )
+    comment = String(value || '').trim().slice(0, 255)
+  } catch (action) {
+    // 点右上角关闭 = 取消整次反馈；「跳过说明」仍只交满意/不满意
+    if (action === 'close') return
+    comment = ''
+  }
+  row.feedbackGiven = true
+  try {
+    await http.post('/api/ai-assistant/feedback', {
+      messageId: row.id,
+      satisfied,
+      comment,
+    })
+    ElMessage.success('感谢您的反馈')
+  } catch {
+    row.feedbackGiven = false
+  }
 }
 
 watch(open, async (v) => {
-  if (!v) return
+  if (!v) {
+    stopSpeak()
+    if (list.value.length && list.value[list.value.length - 1]?.role === 'assistant') {
+      fabUnread.value = true
+    }
+    return
+  }
+  fabUnread.value = false
   await loadHot()
   await loadMessages()
   await scrollBottom()
 })
 
+// 门户布局常驻：换路由 = 离开当前页，停播报
+watch(
+  () => route.fullPath,
+  () => {
+    stopSpeak()
+  },
+)
+
 onMounted(() => {
   window.addEventListener(OPEN_EVENT, openPanel)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pagehide', stopSpeak)
   if (enabled.value) loadHot()
 })
 onUnmounted(() => {
+  stopSpeak()
   window.removeEventListener(OPEN_EVENT, openPanel)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pagehide', stopSpeak)
 })
 
 defineExpose({ openPanel })
@@ -358,6 +455,27 @@ defineExpose({ openPanel })
 .hint {
   font-size: 11px;
   color: var(--portal-muted, #64748b);
+}
+.hd-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.text-btn {
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+  color: var(--portal-muted, #64748b);
+  padding: 4px 6px;
+}
+.text-btn:hover:not(:disabled) {
+  color: var(--portal-accent, #0b6e75);
+}
+.text-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .icon-btn {
   border: none;
@@ -479,6 +597,10 @@ defineExpose({ openPanel })
 }
 .link.ok {
   color: #15803d;
+}
+.rated {
+  font-size: 12px;
+  color: var(--portal-muted, #94a3b8);
 }
 .composer {
   padding: 10px 12px 12px;

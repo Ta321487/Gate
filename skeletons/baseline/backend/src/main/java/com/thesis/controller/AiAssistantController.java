@@ -56,6 +56,7 @@ public class AiAssistantController {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("list", AiAssistantStore.hotKnowledge(n));
         out.put("deepseekConfigured", DeepSeekClient.configured());
+        out.put("replyPolishEnabled", AiAssistantStore.isReplyPolishEnabled());
         return R.ok(out);
     }
 
@@ -74,6 +75,16 @@ public class AiAssistantController {
         requireReady();
         String uid = AdminAuth.requireLogin(session);
         return R.ok(AiAssistantStore.pageMessages(uid, page, size));
+    }
+
+    @DeleteMapping("/messages")
+    public R<Map<String, Object>> clearMessages(HttpSession session) {
+        requireReady();
+        String uid = AdminAuth.requireLogin(session);
+        int n = AiAssistantStore.clearMessages(uid);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("deleted", n);
+        return R.ok(out);
     }
 
     @PostMapping("/ask")
@@ -105,12 +116,12 @@ public class AiAssistantController {
         String q = question == null || question.isBlank()
                 ? ("请介绍一下" + (cat.isBlank() ? "这类商品" : cat) + "的挑选与保存要点")
                 : question;
-        if (cat.isBlank()) {
-            cat = "通用";
-        }
-        Map<String, Object> out = AiAssistantStore.ask(uid, q, cat, appTitle);
+        // 未识别品类时用空串走全库匹配；界面仍显示「通用」（勿把检索锁死在 category=通用）
+        String askCat = cat.isBlank() ? "" : cat;
+        String showCat = cat.isBlank() ? "通用" : cat;
+        Map<String, Object> out = AiAssistantStore.ask(uid, q, askCat, appTitle);
         if (out == null) throw new BizException(ErrorCode.BAD_REQUEST, "问答失败");
-        out.put("resolvedCategory", cat);
+        out.put("resolvedCategory", showCat);
         out.put("filename", filename == null ? "" : filename);
         out.put("imageDemo", true);
         return R.ok(out);

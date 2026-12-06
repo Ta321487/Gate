@@ -3,7 +3,7 @@
     <div class="hd">
       <div>
         <h2>{{ pageTitle }}</h2>
-        <p class="muted">维护 FAQ / 科普条目；命中后供助手检索，并可作 DeepSeek 上下文。</p>
+        <p class="muted">维护 FAQ / 科普条目；分类与商品分类同字（如水果、蔬菜）。顾客上传图片未识别品类时会全库检索；写清「挑选、保存」等关键词更易命中。</p>
       </div>
       <el-button type="primary" @click="openEdit()">新增条目</el-button>
     </div>
@@ -16,7 +16,16 @@
     </el-row>
 
     <div class="toolbar">
-      <el-input v-model="category" clearable placeholder="按分类筛选" style="width: 200px" @keyup.enter="load" />
+      <el-select
+        v-model="category"
+        clearable
+        filterable
+        placeholder="按分类筛选"
+        style="width: 200px"
+        @change="load"
+      >
+        <el-option v-for="c in categoryOptions" :key="c" :label="c" :value="c" />
+      </el-select>
       <el-button @click="load">查询</el-button>
     </div>
 
@@ -53,7 +62,9 @@
     <el-dialog v-model="visible" :title="form.id ? '编辑知识' : '新增知识'" width="560px">
       <el-form label-width="80px">
         <el-form-item label="分类">
-          <el-input v-model="form.category" maxlength="64" />
+          <el-select v-model="form.category" filterable placeholder="选择分类" style="width: 100%">
+            <el-option v-for="c in categoryOptions" :key="c" :label="c" :value="c" />
+          </el-select>
         </el-form-item>
         <el-form-item label="标题">
           <el-input v-model="form.title" maxlength="128" />
@@ -90,6 +101,7 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(10)
 const category = ref('')
+const categoryOptions = ref([])
 const stats = ref({})
 const visible = ref(false)
 const saving = ref(false)
@@ -102,6 +114,33 @@ const form = reactive({
   enabled: true,
 })
 
+async function loadCategoryOptions() {
+  const names = new Set()
+  try {
+    const res = await http.get('/api/categories')
+    const rows = res.data || res || []
+    for (const c of Array.isArray(rows) ? rows : []) {
+      const n = String(c?.name || '').trim()
+      if (n) names.add(n)
+    }
+  } catch {
+    /* 无分类维时只靠知识表 */
+  }
+  try {
+    const res = await http.get('/api/ai-assistant/knowledge', {
+      params: { page: 1, size: 200 },
+    })
+    for (const row of res.data?.list || []) {
+      const n = String(row?.category || '').trim()
+      if (n) names.add(n)
+    }
+  } catch {
+    /* ignore */
+  }
+  if (!names.size) names.add('通用')
+  categoryOptions.value = [...names]
+}
+
 async function loadStats() {
   const res = await http.get('/api/ai-assistant/stats')
   stats.value = res.data || {}
@@ -113,19 +152,25 @@ async function load() {
   })
   list.value = res.data?.list || []
   total.value = res.data?.total || 0
+  for (const row of list.value) {
+    const n = String(row?.category || '').trim()
+    if (n && !categoryOptions.value.includes(n)) {
+      categoryOptions.value = [...categoryOptions.value, n]
+    }
+  }
 }
 
 function openEdit(row) {
   if (row) {
     form.id = row.id
-    form.category = row.category || '通用'
+    form.category = row.category || categoryOptions.value[0] || '通用'
     form.title = row.title || ''
     form.content = row.content || ''
     form.keywords = row.keywords || ''
     form.enabled = row.enabled !== false
   } else {
     form.id = null
-    form.category = '通用'
+    form.category = categoryOptions.value[0] || '通用'
     form.title = ''
     form.content = ''
     form.keywords = ''
@@ -168,6 +213,7 @@ async function remove(row) {
 }
 
 onMounted(async () => {
+  await loadCategoryOptions()
   await loadStats()
   await load()
 })
