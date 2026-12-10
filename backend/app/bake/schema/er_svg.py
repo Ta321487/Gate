@@ -625,6 +625,118 @@ def _layout_entities(
     return order, pos, outer
 
 
+def _thesis_hub_layout(
+    names: list[str],
+    edges: list[tuple[str, str]],
+    entity_hw: dict[str, float],
+    hub: str,
+) -> tuple[list[str], dict[str, tuple[float, float]]]:
+    """论文可交观感：枢纽实体居中，其余按业务簇摆矩形环（非正圆、非超宽蛇形）。"""
+    _ = entity_hw
+    names = list(names)
+    if hub not in names:
+        return _grid_layout(names, edges, entity_hw)
+
+    # 业务簇：同簇相邻，减少跨线
+    buckets: list[tuple[str, tuple[str, ...]]] = [
+        (
+            "catalog",
+            (
+                "category",
+                "product",
+                "cart_line",
+                "user_favorite",
+                "order_line",
+            ),
+        ),
+        (
+            "order",
+            (
+                "user_address",
+                "biz_order",
+                "order_review",
+                "user_ledger",
+            ),
+        ),
+        (
+            "social",
+            (
+                "sys_notice",
+                "sys_message",
+                "sys_guestbook",
+                "sys_dm_message",
+            ),
+        ),
+        (
+            "ai",
+            ("sys_ai_knowledge",),
+        ),
+    ]
+    used = {hub}
+    placed_groups: list[list[str]] = []
+    for _tag, keys in buckets:
+        g = [k for k in keys if k in names and k not in used]
+        if g:
+            placed_groups.append(g)
+            used.update(g)
+    rest = sorted(n for n in names if n not in used)
+    if rest:
+        placed_groups.append(rest)
+
+    # 四向锚点：上 / 右 / 左 / 下（拉开与枢纽间距，避免与顶行抢 y）
+    anchors = [
+        (0.0, -310.0),
+        (400.0, 20.0),
+        (-400.0, 20.0),
+        (0.0, 320.0),
+    ]
+    pos: dict[str, tuple[float, float]] = {hub: (0.0, 0.0)}
+    gap = 155.0
+    hgap = 145.0
+    for gi, group in enumerate(placed_groups):
+        ax, ay = anchors[gi % len(anchors)]
+        # 组内沿切向排开
+        if abs(ax) >= abs(ay):
+            # 左右簇：竖直排
+            start = ay - (len(group) - 1) * gap / 2.0
+            for i, nm in enumerate(group):
+                pos[nm] = (ax, start + i * gap)
+        else:
+            # 上下簇：水平排
+            start = ax - (len(group) - 1) * hgap / 2.0
+            for i, nm in enumerate(group):
+                pos[nm] = (start + i * hgap, ay)
+
+    order = [hub] + [n for g in placed_groups for n in g]
+    return order, pos
+
+
+def _pick_layout(
+    names: list[str],
+    edges: list[tuple[str, str]],
+    entity_hw: dict[str, float],
+) -> tuple[list[str], dict[str, tuple[float, float]], bool]:
+    """总图选布局：有明显枢纽时用论文中心簇，否则蛇形栅格。
+
+    第三返回值 ``freeze``：枢纽簇禁止后续交叉消解互换坐标（保业务分簇可读）。
+    """
+    names = list(names)
+    if len(names) < 8:
+        o, p = _grid_layout(names, edges, entity_hw)
+        return o, p, False
+    deg: dict[str, int] = {nm: 0 for nm in names}
+    for a, b in edges:
+        if a in deg and b in deg:
+            deg[a] += 1
+            deg[b] += 1
+    hub = "sys_user" if "sys_user" in deg else max(names, key=lambda n: (deg[n], n))
+    if deg.get(hub, 0) >= 4:
+        o, p = _thesis_hub_layout(names, edges, entity_hw, hub)
+        return o, p, True
+    o, p = _grid_layout(names, edges, entity_hw)
+    return o, p, False
+
+
 def _grid_layout(
     names: list[str],
     edges: list[tuple[str, str]],
@@ -1245,24 +1357,20 @@ def render_er_svg(
             )
         relations = []
     else:
-        # 总图：排除 M:N 中间表矩形；去掉无联系的悬空实体
+        # 总图：排除 M:N 中间表矩形；无外键的概念实体仍保留（如知识条目）
         tables = [t for t in tables if isinstance(t, dict) and not t.get("assoc_link")]
-        linked: set[str] = set()
-        for r in relations:
-            if isinstance(r, dict):
-                linked.add(str(r.get("left") or ""))
-                linked.add(str(r.get("right") or ""))
-        linked.discard("")
-        if linked:
-            tables = [t for t in tables if t.get("name") in linked]
-            kept = {t.get("name") for t in tables}
-            relations = [
-                r
-                for r in relations
-                if isinstance(r, dict)
-                and r.get("left") in kept
-                and r.get("right") in kept
-            ]
+        kept = {
+            str(t.get("name") or "")
+            for t in tables
+            if str(t.get("name") or "").strip()
+        }
+        relations = [
+            r
+            for r in relations
+            if isinstance(r, dict)
+            and r.get("left") in kept
+            and r.get("right") in kept
+        ]
 
     names = [t["name"] for t in tables]
     edges = [(r["left"], r["right"]) for r in relations]
@@ -1294,12 +1402,13 @@ def render_er_svg(
 
     # 总图：ELK 分层 + 几何外页；分图单实体仍居中
     outer_pairs: set[tuple[str, str]] = set()
+    freeze_entity_pos = False
     if show_attrs or n <= 1:
         order = list(names)
         entity_pos = {names[0]: (0.0, 0.0)} if names else {}
     else:
-        # 总图：蛇形栅格（样例观感：实体成排、菱形落在行列空档）
-        order, entity_pos = _grid_layout(names, edges, entity_hw)
+        # 总图：枢纽簇（论文可交）或蛇形栅格
+        order, entity_pos, freeze_entity_pos = _pick_layout(names, edges, entity_hw)
         outer_pairs = set()
 
     hull_cx, hull_cy, hull_r = _layout_hull(entity_pos)
@@ -1656,39 +1765,41 @@ def render_er_svg(
     entity_pos = min(_scale_cands, key=lambda t: t[0])[1]
     records, best_x = build(entity_pos)
 
-    for _round in range(80):
-        if best_x == 0:
-            break
-        segs = [(i, s) for i, rec in enumerate(records) for s in _rec_segs(rec)]
-        hot: list[tuple[str, str]] = []
-        for i in range(len(segs)):
-            for j in range(i + 1, len(segs)):
-                if segs[i][0] == segs[j][0]:
+    # 枢纽簇布局冻结坐标：交叉靠折线消解，不互换实体（否则业务分簇被打散）
+    if not freeze_entity_pos:
+        for _round in range(80):
+            if best_x == 0:
+                break
+            segs = [(i, s) for i, rec in enumerate(records) for s in _rec_segs(rec)]
+            hot: list[tuple[str, str]] = []
+            for i in range(len(segs)):
+                for j in range(i + 1, len(segs)):
+                    if segs[i][0] == segs[j][0]:
+                        continue
+                    if not _seg_cross_xy(segs[i][1], segs[j][1]):
+                        continue
+                    for ra, rb in ((records[segs[i][0]], records[segs[j][0]]),):
+                        for ka in ("left_id", "right_id"):
+                            for kb in ("left_id", "right_id"):
+                                a, b = str(ra[ka])[7:], str(rb[kb])[7:]
+                                if a != b and (a, b) not in hot and (b, a) not in hot:
+                                    hot.append((a, b))
+            improved = False
+            for a, b in hot[:40]:
+                if a not in entity_pos or b not in entity_pos:
                     continue
-                if not _seg_cross_xy(segs[i][1], segs[j][1]):
-                    continue
-                for ra, rb in ((records[segs[i][0]], records[segs[j][0]]),):
-                    for ka in ("left_id", "right_id"):
-                        for kb in ("left_id", "right_id"):
-                            a, b = str(ra[ka])[7:], str(rb[kb])[7:]
-                            if a != b and (a, b) not in hot and (b, a) not in hot:
-                                hot.append((a, b))
-        improved = False
-        for a, b in hot[:40]:
-            if a not in entity_pos or b not in entity_pos:
-                continue
-            cand = dict(entity_pos)
-            cand[a], cand[b] = entity_pos[b], entity_pos[a]
-            base_records = records
-            new_records, got = build(cand)
-            if got < best_x:
-                entity_pos[a], entity_pos[b] = entity_pos[b], entity_pos[a]
-                best_x = got
-                improved = True
-            else:
-                records = base_records
-        if not improved:
-            break
+                cand = dict(entity_pos)
+                cand[a], cand[b] = entity_pos[b], entity_pos[a]
+                base_records = records
+                new_records, got = build(cand)
+                if got < best_x:
+                    entity_pos[a], entity_pos[b] = entity_pos[b], entity_pos[a]
+                    best_x = got
+                    improved = True
+                else:
+                    records = base_records
+            if not improved:
+                break
 
     records, best_x = build(entity_pos)
 

@@ -421,6 +421,32 @@ class FactoryErEdgeCopy(Base):
     )
 
 
+class FactoryErRelVerb(Base):
+    """工厂级 E-R 菱形联系动词（via/子表匹配 → 短中文）。"""
+
+    __tablename__ = "factory_er_rel_verb"
+    __table_args__ = (
+        UniqueConstraint("rule_key", name="uk_er_rel_verb"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
+    via: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    right: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    left: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    via_suffix: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    right_suffix: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    via_stem: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    via_contains: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    right_contains: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    verb_zh: Mapped[str] = mapped_column(String(16), nullable=False, default="")
+    priority: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+
 class FactoryDemoAccount(Base):
     """工厂级测试账号卡（domain × role → 账号三步）。"""
 

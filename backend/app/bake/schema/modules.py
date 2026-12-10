@@ -178,6 +178,7 @@ _DOCLIB_KEYS = frozenset(
     }
 )
 _DM_KEYS = frozenset({"dm"})
+_AI_KEYS = frozenset({"ai_assistant", "ai_knowledge"})
 _ADMIN_KEYS = frozenset({"dashboard", "users", "category", "lookup_site", "lookup_type", "deadline"})
 
 # 从子菜单文案抽组名时用的词根（命中多数叶子才采用）
@@ -187,6 +188,7 @@ _BIZ_CORES: dict[str, tuple[str, ...]] = {
     "address": ("地址", "收货地址"),
     "ticket": ("申请", "报修", "工单", "待办", "跟进", "回复", "认领", "报名", "选课", "借阅", "申领"),
     "favorite": ("收藏",),
+    "ai": ("AI",),
     "slot": ("预订", "预约", "时段", "挂号"),
     "content": ("公告", "资讯"),
     "guestbook": ("留言",),
@@ -284,6 +286,8 @@ def _biz_id_for_item(key: str, label: str = "") -> str:
         return "e_sign"
     if k in _DM_KEYS:
         return "dm"
+    if k in _AI_KEYS:
+        return "ai"
     if k in _ADMIN_KEYS or k.startswith("lookup_"):
         return "admin"
     return "extra"
@@ -1417,6 +1421,15 @@ def _align_material_modules_to_menus_with_stats(
         # 只按一级模块名对齐交付；细节里的词不得决定「是否保留」一级模块（防幽灵）
         keys = _menu_keys_for_module_text(lab, menu_items)
         if not keys:
+            # 开题单独写了支付、菜单没有支付页：并进购物车细节，不要丢掉
+            if side == "user" and "支付" in lab:
+                for row in out:
+                    if "购物车" in str(row.get("label") or ""):
+                        dets = [str(d) for d in (row.get("details") or [])]
+                        if not any("支付" in d for d in dets):
+                            dets.append("在线支付")
+                        row["details"] = dets
+                        break
             dropped_labs.append(lab)
             continue
         covered.update(keys)

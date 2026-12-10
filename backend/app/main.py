@@ -45,6 +45,7 @@ async def lifespan(_app: FastAPI):
         from app.services.menu_matrix import migrate_seed_if_empty as migrate_menus
         from app.services.rule_params import migrate_seed_if_empty as migrate_rules
         from app.services.er_edge_copy import migrate_seed_if_empty as migrate_edges
+        from app.services.er_rel_verbs import migrate_seed_if_empty as migrate_er_rel
         from app.services.demo_accounts import migrate_seed_if_empty as migrate_accts
         from app.services.diagram_titles import migrate_seed_if_empty as migrate_titles
         from app.services.diagram_verbs import migrate_seed_if_empty as migrate_verbs
@@ -63,6 +64,7 @@ async def lifespan(_app: FastAPI):
             await migrate_menus(db)
             await migrate_rules(db)
             await migrate_edges(db)
+            await migrate_er_rel(db)
             await migrate_accts(db)
             await migrate_titles(db)
             await migrate_verbs(db)
@@ -78,6 +80,7 @@ async def lifespan(_app: FastAPI):
         from app.services.menu_matrix import bootstrap_from_seed as boot_mm
         from app.services.rule_params import bootstrap_from_seed as boot_rp
         from app.services.er_edge_copy import bootstrap_from_seed as boot_eec
+        from app.services.er_rel_verbs import bootstrap_from_seed as boot_erv
         from app.services.demo_accounts import bootstrap_from_seed as boot_da
         from app.services.diagram_titles import bootstrap_from_seed as boot_dt
         from app.services.diagram_verbs import bootstrap_from_seed as boot_dvb
@@ -95,6 +98,7 @@ async def lifespan(_app: FastAPI):
         boot_mm()
         boot_rp()
         boot_eec()
+        boot_erv()
         boot_da()
         boot_dt()
         boot_dvb()
@@ -145,6 +149,7 @@ _OPENAPI_TAGS = [
     {"name": "菜单矩阵", "description": "菜单矩阵"},
     {"name": "规则参数", "description": "规则参数"},
     {"name": "表关系叙事", "description": "E-R 边文案"},
+    {"name": "E-R联系动词", "description": "E-R 菱形短词"},
     {"name": "DeepSeek", "description": "大模型配置、余额与用量"},
     {"name": "Gemini", "description": "Gemini 配置"},
     {"name": "LLM", "description": "用量与调用审计"},

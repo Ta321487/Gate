@@ -119,12 +119,15 @@ export const api = {
     http.delete(`/projects/${id}`, { params: { keep_db: keepDb }, ...HEAVY_OPTS }),
   downloadUrl: (id) => `/api/projects/${id}/download`,
   getSchema: (id) => http.get(`/projects/${id}/schema`),
-  /** 论文 4.6.2/4.6.3：逻辑+物理设计正文，同源 schema.sql */
+  /** 论文 4.6.1/4.6.2/4.6.3：概念+逻辑+物理设计正文，同源 schema.sql */
   getThesisDbExport: (id, { typeParen = true } = {}) =>
     http.get(`/projects/${id}/schema/thesis-db-export`, {
       params: { type_paren: typeParen },
       timeout: 120000,
     }),
+  /** 物理设计 .docx（python-docx 真表；下载主路径） */
+  thesisDbExportDocxUrl: (id) =>
+    `/api/projects/${id}/schema/thesis-db-export.docx`,
   getEr: (id, { mode = 'total', entity, display = 'sample' } = {}) =>
     http.get(`/projects/${id}/schema/er`, {
       params: {
@@ -463,6 +466,12 @@ export const api = {
   erEdgeCopyGaps: () => http.get('/system/er-edge-copy/gaps', { timeout: 60000 }),
   erEdgeCopyUpsert: (body) => http.put('/system/er-edge-copy', body),
   erEdgeCopyDelete: (id) => http.delete(`/system/er-edge-copy/${id}`),
+  erRelVerbs: (params) => http.get('/system/er-rel-verbs', { params }),
+  erRelVerbsMeta: () => http.get('/system/er-rel-verbs/meta', { timeout: 60000 }),
+  erRelVerbsMigrate: () => http.post('/system/er-rel-verbs/migrate'),
+  erRelVerbsGaps: () => http.get('/system/er-rel-verbs/gaps', { timeout: 60000 }),
+  erRelVerbsUpsert: (body) => http.put('/system/er-rel-verbs', body),
+  erRelVerbsDelete: (id) => http.delete(`/system/er-rel-verbs/${id}`),
   demoAccounts: (params) => http.get('/system/demo-accounts', { params }),
   demoAccountsMeta: () => http.get('/system/demo-accounts/meta', { timeout: 60000 }),
   demoAccountsMigrate: () => http.post('/system/demo-accounts/migrate'),

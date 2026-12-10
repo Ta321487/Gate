@@ -194,7 +194,7 @@ class ApiSmokeIn(BaseModel):
 
 
 class ErLabelsUpdate(BaseModel):
-    """人工补 E-R / 产物页中文展示名（不改 SQL 标识符）。"""
+    """人工补 E-R / 产物页中文展示名与联系基数（不改 SQL 标识符）。"""
 
     model_config = ConfigDict(title="E-R 中文名补丁")
 
@@ -203,6 +203,10 @@ class ErLabelsUpdate(BaseModel):
         default_factory=dict, description="表名 → {列名 → 中文属性名}"
     )
     relations: dict[str, str] = Field(default_factory=dict, description="联系名 → 中文联系名")
+    relation_cards: dict[str, dict[str, str]] = Field(
+        default_factory=dict,
+        description="联系名 → {card_left, card_right}；仅 1/n/m，手改覆盖推断推荐",
+    )
 
 
 class OverridesSaveIn(BaseModel):

@@ -27,6 +27,7 @@ from app.api import system_widget_hints as _system_widget_hints
 from app.api import system_menu_matrix as _system_menu_matrix
 from app.api import system_rule_params as _system_rule_params
 from app.api import system_er_edge_copy as _system_er_edge_copy
+from app.api import system_er_rel_verbs as _system_er_rel_verbs
 from app.api import system_demo_accounts as _system_demo_accounts
 from app.api import system_diagram_titles as _system_diagram_titles
 from app.api import system_diagram_verbs as _system_diagram_verbs
@@ -45,6 +46,7 @@ for _mod in (
     _system_menu_matrix,
     _system_rule_params,
     _system_er_edge_copy,
+    _system_er_rel_verbs,
     _system_demo_accounts,
     _system_diagram_titles,
     _system_diagram_verbs,

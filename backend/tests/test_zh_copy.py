@@ -31,6 +31,19 @@ class ZhCopyTests(unittest.TestCase):
             "表4.2",
         )
 
+    def test_caption_keeps_normal_space_like_sample(self) -> None:
+        # 王丹丹样例：表4.1 用户表sys_user
+        self.assertEqual(
+            squeeze_cjk_alnum_spaces("表4.1 用户表sys_user"),
+            "表4.1 用户表sys_user",
+        )
+        self.assertEqual(
+            squeeze_cjk_alnum_spaces("表4.1用户表sys_user"),
+            "表4.1 用户表sys_user",
+        )
+        out = squeeze_cjk_alnum_spaces("表4.1 用户表sys_user")
+        self.assertNotIn("\u00a0", out)
+
 
 if __name__ == "__main__":
     unittest.main()

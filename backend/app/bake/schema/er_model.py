@@ -306,6 +306,8 @@ def _is_referenced_as_parent(tname: str, tables: list[Table]) -> bool:
 
 def is_assoc_link(t: Table, tables: list[Table]) -> bool:
     """纯 M:N 抽离中间表：恰好两父、叶子、自身列仅限行项目/时间戳。"""
+    if str(t.name or "").strip() in _ER_KEEP_AS_ENTITY:
+        return False
     parents = _fk_parents(t)
     if len(parents) != 2:
         return False
@@ -450,6 +452,7 @@ def _own_attr_columns(cols: list[Column]) -> list[Column]:
 
 # 论文概念总图不画：登录/会话/审计壳与纯 M:N 中间表矩形（物理表仍在 schema / 4.6.3）
 # 与类图 sample 壳表对齐，保证各开题概念图密度接近样例论文
+# AI 辅表（问答流水/满意度）物理仍在；概念总图只留知识条目，避免挤占 15 框
 _ER_SAMPLE_SHELL_TABLES: frozenset[str] = frozenset(
     {
         "sys_auth_session",
@@ -461,6 +464,16 @@ _ER_SAMPLE_SHELL_TABLES: frozenset[str] = frozenset(
         "sys_audit_log",
         "sys_message_template",
         "product_category",
+        "sys_ai_message",
+        "sys_ai_feedback",
+    }
+)
+
+# 交易主路径实体：虽像两父+行项目，论文要矩形（购物车/收藏记录），禁止塌成 m:n 菱形
+_ER_KEEP_AS_ENTITY: frozenset[str] = frozenset(
+    {
+        "cart_line",
+        "user_favorite",
     }
 )
 
@@ -600,7 +613,10 @@ def apply_er_display_mode(
     out["relations"] = relations
     out["tables_omitted_sample"] = omitted
     out["conceptual_entities"] = conceptual_entity_names(out)
-    return out
+    # 可见实体集合变了：弱默认按新画面重算，避免被藏表短名误杀后回不来
+    from app.bake.schema.er_labels import scrub_relation_labels
+
+    return scrub_relation_labels(out, refresh_weak=True)
 
 
 def conceptual_entity_names(model: dict) -> list[str]:
@@ -720,6 +736,9 @@ def schema_model(
             {
                 **asdict(r),
                 "label": _rel_zh(r.name, r.via, r.left, r.right, tzh, rzh),
+                # 推断值作推荐；手改盖 card_*，suggested 仍保留
+                "card_left_suggested": r.card_left,
+                "card_right_suggested": r.card_right,
             }
             for r in relations
         ],

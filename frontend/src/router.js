@@ -19,6 +19,7 @@ import WidgetHints from './views/WidgetHints.vue'
 import MenuMatrix from './views/MenuMatrix.vue'
 import RuleParams from './views/RuleParams.vue'
 import ErEdgeCopy from './views/ErEdgeCopy.vue'
+import ErRelVerbs from './views/ErRelVerbs.vue'
 import DemoAccounts from './views/DemoAccounts.vue'
 import DiagramTitles from './views/DiagramTitles.vue'
 import DiagramVerbs from './views/DiagramVerbs.vue'
@@ -55,6 +56,7 @@ const router = createRouter({
     { path: '/menu-matrix', name: 'menu-matrix', component: MenuMatrix, meta: { crumb: '菜单矩阵' } },
     { path: '/rule-params', name: 'rule-params', component: RuleParams, meta: { crumb: '规则参数' } },
     { path: '/er-edge-copy', name: 'er-edge-copy', component: ErEdgeCopy, meta: { crumb: '表关系叙事' } },
+    { path: '/er-rel-verbs', name: 'er-rel-verbs', component: ErRelVerbs, meta: { crumb: 'E-R联系动词' } },
     { path: '/demo-accounts', name: 'demo-accounts', component: DemoAccounts, meta: { crumb: '测试账号' } },
     { path: '/diagram-titles', name: 'diagram-titles', component: DiagramTitles, meta: { crumb: '论文图题' } },
     { path: '/diagram-verbs', name: 'diagram-verbs', component: DiagramVerbs, meta: { crumb: '实体动作词' } },

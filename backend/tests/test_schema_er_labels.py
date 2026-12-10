@@ -96,9 +96,11 @@ def test_looks_latin_allows_ai_faq_with_chinese():
     assert not looks_latin("AI知识")
     assert not looks_latin("FAQ条目")
     assert not looks_latin("知识库")
+    assert not looks_latin("IP地址")
     assert looks_latin("Knowledge")
     assert looks_latin("sys_user")
     assert looks_latin("AIknowledge")
+    assert looks_latin("IPAddress")
 
 
 def test_expand_user_roles_from_domain_json(tmp_path):
@@ -439,3 +441,152 @@ def test_new_trade_tables_chinese_and_linked():
         "consign_item", "consign_ledger",
     }]
     assert bad == []
+
+
+def test_notice_page_title_does_not_override_er_entity_name(tmp_path):
+    """菜单皮「农产活动」不盖论文实体名「公告」。"""
+    import json
+    from pathlib import Path
+
+    from app.bake.schema.er_labels import _labels_from_domain_schema
+
+    domain = tmp_path / "domain.schema.json"
+    domain.write_text(
+        json.dumps(
+            {
+                "domain": "DOM-SHOP",
+                "labels": {"noticePageTitle": "农产活动"},
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    tzh, _czh, _tcols, _rzh, _fk = _labels_from_domain_schema(Path(domain))
+    assert "sys_notice" not in tzh
+    model = schema_model(
+        "CREATE TABLE sys_notice (id INT PRIMARY KEY);",
+        extra_table_zh=tzh,
+    )
+    notice = next(t for t in model["tables"] if t["name"] == "sys_notice")
+    assert notice["label"] == "公告"
+
+
+def test_domain_short_entity_label_does_not_scrub_review_verb(tmp_path):
+    """域槽位「评价」不盖「订单评价」，订单→评价联系保留「评价」。"""
+    import json
+    from pathlib import Path
+
+    from app.bake.schema.er_labels import _labels_from_domain_schema
+
+    domain = tmp_path / "domain.schema.json"
+    domain.write_text(
+        json.dumps(
+            {
+                "domain": "DOM-SHOP",
+                "entities": {
+                    "orderReview": {"key": "order_review", "label": "评价"},
+                    "archive": {"key": "product", "label": "农产品"},
+                },
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    tzh, _czh, _tcols, rzh, fk = _labels_from_domain_schema(Path(domain))
+    assert tzh.get("order_review") == "订单评价"
+    sql = """
+    CREATE TABLE IF NOT EXISTS sys_user (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS biz_order (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS order_review (
+      id BIGINT PRIMARY KEY,
+      order_id BIGINT,
+      username VARCHAR(64),
+      content VARCHAR(255)
+    );
+    """
+    model = schema_model(sql, extra_table_zh=tzh, extra_rel_zh=rzh, fk_aliases=fk)
+    review = next(t for t in model["tables"] if t["name"] == "order_review")
+    assert review["label"] == "订单评价"
+    by = {(r["via"], r["right"]): r["label"] for r in model["relations"]}
+    assert by[("order_id", "order_review")] == "评价"
+
+
+def test_shop_trade_relation_verbs_readable():
+    """交易主路径联系名：加入/收藏/上架/回复，禁止「提交购物车」腔。"""
+    sql = """
+    CREATE TABLE IF NOT EXISTS sys_user (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS product (
+      id BIGINT PRIMARY KEY,
+      owner_username VARCHAR(64),
+      category_id BIGINT
+    );
+    CREATE TABLE IF NOT EXISTS category (
+      id BIGINT PRIMARY KEY
+    );
+    CREATE TABLE IF NOT EXISTS cart_line (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64),
+      item_id BIGINT,
+      qty INT
+    );
+    CREATE TABLE IF NOT EXISTS user_favorite (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64),
+      item_id BIGINT
+    );
+    CREATE TABLE IF NOT EXISTS user_address (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS biz_order (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS order_line (
+      id BIGINT PRIMARY KEY,
+      order_id BIGINT,
+      item_id BIGINT,
+      title VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS order_review (
+      id BIGINT PRIMARY KEY,
+      order_id BIGINT,
+      username VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS sys_guestbook (
+      id BIGINT PRIMARY KEY,
+      username VARCHAR(64),
+      reply_username VARCHAR(64)
+    );
+    CREATE TABLE IF NOT EXISTS sys_notice (
+      id BIGINT PRIMARY KEY,
+      publisher_username VARCHAR(64),
+      submitter_username VARCHAR(64)
+    );
+    """
+    model = schema_model(sql, fk_aliases={"item": "product", "archive": "product"})
+    by = {(r["via"], r["right"]): r["label"] for r in model["relations"]}
+    assert by[("username", "cart_line")] == "加入"
+    assert by[("username", "user_favorite")] == "收藏"
+    assert by[("username", "user_address")] == "拥有"
+    assert by[("owner_username", "product")] == "上架"
+    assert by[("reply_username", "sys_guestbook")] == "回复"
+    assert by[("submitter_username", "sys_notice")] == "提交"
+    assert by[("item_id", "cart_line")] == "加入"
+    assert by[("item_id", "order_line")] == "明细"
+    assert by[("item_id", "user_favorite")] == "收藏"
+    assert by[("order_id", "order_line")] == "包含"
+    # order_review 塌成 N:M，via=表名
+    assert by[("order_review", "sys_user")] == "评价"
+    labels = {r["label"] for r in model["relations"]}
+    assert "提交购物车" not in labels
+    assert "提交收藏记录" not in labels

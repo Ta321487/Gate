@@ -157,6 +157,7 @@ const navSections = [
       { to: '/menu-matrix', label: '菜单矩阵', desc: '岗位 × 菜单入口', match: ['menu-matrix'] },
       { to: '/rule-params', label: '规则参数', desc: '超时 / 提前量 / 倍率', match: ['rule-params'] },
       { to: '/er-edge-copy', label: '表关系叙事', desc: '表边一句人话', match: ['er-edge-copy'] },
+      { to: '/er-rel-verbs', label: 'E-R联系动词', desc: '菱形短词真源', match: ['er-rel-verbs'] },
       { to: '/demo-accounts', label: '测试账号', desc: '三端演示账号', match: ['demo-accounts'] },
       { to: '/diagram-titles', label: '论文图题', desc: '图种标题模板', match: ['diagram-titles'] },
       { to: '/diagram-verbs', label: '实体动作词', desc: '图内业务动词词源', match: ['diagram-verbs'] },

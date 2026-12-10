@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from app.bake.schema.er_zh import (  # noqa: F401
     _COL_SUFFIX_RULES,
@@ -20,10 +21,12 @@ from app.bake.schema.er_zh import (  # noqa: F401
 _LATIN_RE = re.compile(r"[A-Za-z]")
 # 中文短名里常见的技术缩写（AI知识 / FAQ条目）；剥掉后再查拉丁，避免自相矛盾
 _ALLOWED_TECH_ACRONYM_RE = re.compile(
-    r"(?<![A-Za-z])(?:AI|FAQ|API|ID|URL|OCR|TTS|SMS|QR|JWT|SQL|PPT|LLM|SSE)(?![A-Za-z])",
+    r"(?<![A-Za-z])(?:AI|FAQ|API|ID|IP|URL|OCR|TTS|SMS|QR|JWT|SQL|PPT|LLM|SSE)(?![A-Za-z])",
     re.IGNORECASE,
 )
 _ER_LABELS_REL = Path("islands") / "er_labels.json"
+# 联系基数：推断推荐 + 手改；仅允许论文常用记号
+CARD_ALLOWED = frozenset({"1", "n", "m"})
 
 
 def _camel_to_snake(name: str) -> str:
@@ -70,9 +73,8 @@ def _labels_from_domain_schema(
         return tables, cols, by_table, rels, fk_aliases
 
     labels = data.get("labels") if isinstance(data.get("labels"), dict) else {}
-    notice = str(labels.get("noticePageTitle") or "").strip()
-    if notice:
-        tables["sys_notice"] = notice
+    # 论文 E-R 实体名固定用 er_zh「公告」；noticePageTitle 只给菜单/页面皮，不盖表名
+    # entities.*.label 短名（评价/收藏）同理：不盖「订单评价」「收藏记录」
 
     # 列中文真源：词表 resolve(domain, skin)；labels 名词仅在皮维词条未迁入时兜底
     domain_id = str(data.get("domain") or "").strip()
@@ -155,10 +157,17 @@ def _labels_from_domain_schema(
         if key and label:
             base_lab = label.removesuffix("单") if label.endswith("单") else label
             for tname in name_aliases or {key}:
-                tables[tname] = label
-                tables.setdefault(f"{tname}_log", f"{base_lab}日志")
-                tables.setdefault(f"{tname}_attach", f"{base_lab}附件")
-                tables.setdefault(f"{tname}_progress", f"{base_lab}进度")
+                infra_lab = str(_INFRA_TABLE_ZH.get(tname) or "").strip()
+                # 开题槽位短名 ⊂ 词表实体名 → 留词表（评价 ↛ 盖 订单评价）
+                if infra_lab and label != infra_lab and label in infra_lab:
+                    er_lab = infra_lab
+                else:
+                    er_lab = label
+                tables[tname] = er_lab
+                stem = er_lab.removesuffix("单") if er_lab.endswith("单") else er_lab
+                tables.setdefault(f"{tname}_log", f"{stem}日志")
+                tables.setdefault(f"{tname}_attach", f"{stem}附件")
+                tables.setdefault(f"{tname}_progress", f"{stem}进度")
         scoped = by_table.setdefault(key, {}) if key else {}
         for f in ent.get("fields") or []:
             if not isinstance(f, dict):
@@ -333,54 +342,113 @@ def _role_hierarchy_relations(
     govern = _appoint_or_govern(allow_appoint)
     if admin and sub:
         out.append(
-            {
-                "name": f"{admin}:staff",
-                "left": admin,
-                "right": sub,
-                "card_left": "1",
-                "card_right": "n",
-                "via": "staff_post",
-                "label": govern,
-            }
+            _rel_row_with_suggested(
+                name=f"{admin}:staff",
+                left=admin,
+                right=sub,
+                card_left="1",
+                card_right="n",
+                via="staff_post",
+                label=govern,
+            )
         )
     if admin and portal:
         out.append(
-            {
-                "name": f"{admin}:portal",
-                "left": admin,
-                "right": portal,
-                "card_left": "1",
-                "card_right": "n",
-                "via": "role_manage",
-                "label": "管理",
-            }
+            _rel_row_with_suggested(
+                name=f"{admin}:portal",
+                left=admin,
+                right=portal,
+                card_left="1",
+                card_right="n",
+                via="role_manage",
+                label="管理",
+            )
         )
     for wname in workers:
         if admin:
             out.append(
-                {
-                    "name": f"{admin}:{wname}",
-                    "left": admin,
-                    "right": wname,
-                    "card_left": "1",
-                    "card_right": "n",
-                    "via": "staff_kind_worker",
-                    "label": govern,
-                }
+                _rel_row_with_suggested(
+                    name=f"{admin}:{wname}",
+                    left=admin,
+                    right=wname,
+                    card_left="1",
+                    card_right="n",
+                    via="staff_kind_worker",
+                    label=govern,
+                )
             )
         if sub:
             out.append(
-                {
-                    "name": f"{sub}:{wname}",
-                    "left": sub,
-                    "right": wname,
-                    "card_left": "1",
-                    "card_right": "n",
-                    "via": "dispatch_worker",
-                    "label": "派工",
-                }
+                _rel_row_with_suggested(
+                    name=f"{sub}:{wname}",
+                    left=sub,
+                    right=wname,
+                    card_left="1",
+                    card_right="n",
+                    via="dispatch_worker",
+                    label="派工",
+                )
             )
     return out
+
+
+def _rel_row_with_suggested(
+    *,
+    name: str,
+    left: str,
+    right: str,
+    card_left: str,
+    card_right: str,
+    via: str,
+    label: str,
+) -> dict:
+    return {
+        "name": name,
+        "left": left,
+        "right": right,
+        "card_left": card_left,
+        "card_right": card_right,
+        "card_left_suggested": card_left,
+        "card_right_suggested": card_right,
+        "via": via,
+        "label": label,
+    }
+
+
+def _norm_card(raw: Any) -> str:
+    s = str(raw or "").strip().lower()
+    return s if s in CARD_ALLOWED else ""
+
+
+def relation_patch_key(r: dict) -> str:
+    name = str(r.get("name") or "").strip()
+    if name:
+        return name
+    return f"{r.get('left') or ''}|{r.get('right') or ''}|{r.get('via') or ''}"
+
+
+def apply_relation_cards(model: dict, cards: dict[str, Any] | None) -> dict:
+    """手改联系基数盖到 model；键=联系 name 或 left|right|via。"""
+    if not isinstance(cards, dict) or not cards:
+        return model
+    for r in model.get("relations") or []:
+        if not isinstance(r, dict):
+            continue
+        # 首次缺 suggested 时用当前推断垫上
+        if not r.get("card_left_suggested"):
+            r["card_left_suggested"] = str(r.get("card_left") or "1")
+        if not r.get("card_right_suggested"):
+            r["card_right_suggested"] = str(r.get("card_right") or "n")
+        hit = cards.get(relation_patch_key(r)) or cards.get(str(r.get("name") or ""))
+        if not isinstance(hit, dict):
+            continue
+        cl = _norm_card(hit.get("card_left"))
+        cr = _norm_card(hit.get("card_right"))
+        if cl:
+            r["card_left"] = cl
+        if cr:
+            r["card_right"] = cr
+    return model
 
 
 def expand_user_role_entities(model: dict, domain_path: Path | None = None) -> dict:
@@ -508,97 +576,11 @@ def _col_zh(
 
 
 def _rel_zh_from_via(via: str, right: str = "", left: str = "") -> str:
-    """按外键列 + 子表定联系文案，绝不引用实体中文名。"""
-    via = via or ""
-    right = right or ""
-    left = left or ""
-    # 登记人 / 上传人：优先于「子表默认名」，避免 operator→流水被标成「归属」
-    if via == "operator":
-        return "登记"
-    if via == "uploaded_by" or via == "uploader":
-        return "上传"
-    # 角色列：publisher_username / assignee_username …
-    # assignee = 办理人，不是「指派」动作（指派/派工留给角色间联系）
-    if via.endswith("_username") and len(via) > 9:
-        stem = via[: -len("_username")]
-        role = {
-            "publisher": "发布",
-            "assignee": "办理",
-            "handler": "处理",
-            "approver": "审批",
-        }.get(stem)
-        if role:
-            return role
-    if right.endswith("_attach") or (via == "ticket_id" and right.endswith("_attach")):
-        return "附件"
-    if right.endswith("_progress") or (via == "ticket_id" and right.endswith("_progress")):
-        return "进度"
-    if via == "ticket_id" and right == "ticket_expense_line":
-        return "明细"
-    if via == "ticket_id" and right == "ticket_trip_leg":
-        return "分段"
-    if via == "ticket_id" and right == "ticket_club_member":
-        return "名册"
-    if via == "ticket_id" and right == "ticket_attach_rev":
-        return "历史"
-    if via == "task_id" and right == "checkin_spot_member":
-        return "名册"
-    if via == "category_id" or via == "type_id":
-        return "属于"
-    # 时段：档案→名额是排班；名额→预约单才是预约
-    if via == "slot_id":
-        return "配送" if left == "delivery_slot" else "预约"
-    if via == "box_id":
-        return "开盒"
-    if via == "prize_id":
-        return "奖品"
-    if via == "campaign_id" and left == "group_campaign":
-        return "参团"
-    if via == "campaign_id" and left == "vote_campaign":
-        return "参加"
-    if via == "consign_id":
-        return "入账"
-    if via == "bundle_id":
-        return "选套餐"
-    if via == "reservation_id" and right == "deliverable":
-        return "交片"
-    if via == "reservation_id" and right == "stay_log":
-        return "日志"
-    if right == "resource_slot" or (via == "item_id" and "slot" in right):
-        return "排班"
-    if via == "building_id":
-        return "包含"
-    if via == "room_id":
-        return "涉及"
-    if right.endswith("_log") or via.endswith("_log"):
-        return "记录"
-    if via.endswith("_favorite") or right.endswith("_favorite"):
-        return "收藏"
-    if via in ("cart_line",) or (via.endswith("_line") and "cart" in via):
-        return "关联"
-    if via in ("order_line",) or (via.endswith("_line") and "order" in via):
-        return "包含"
-    if via.endswith("_member"):
-        return "参加"
-    # 仅账户主体 username：按子表语义；operator 等不要走进这里
-    if via == "username":
-        by_child = {
-            "sys_notice": "发布",
-            "sys_message": "接收",
-            "sys_guestbook": "发表",
-            "sys_dm_message": "收发",
-            "user_ledger": "归属",
-        }
-        if right in by_child:
-            return by_child[right]
-        return "归属"
-    if via in ("from_username", "to_username") and right == "sys_dm_message":
-        return "发送" if via == "from_username" else "接收"
-    if via.endswith("_username"):
-        return "关联"
-    if via in ("book_id", "item_id") or via.endswith("_id"):
-        return "关联"
-    return "关联"
+    """按外键列 + 子表定联系文案；动词真源=资产台 factory_er_rel_verb。"""
+    from app.services.er_rel_verbs import resolve_er_rel_verb
+
+    zh, _score = resolve_er_rel_verb(via or "", right or "", left or "")
+    return zh or "关联"
 
 
 def _apply_verb_label(verb: str, right_entity_label: str = "") -> str:
@@ -641,8 +623,13 @@ def _rel_zh(
     via = via or ""
     right = right or ""
     right_lab = str(tzh.get(right) or "").strip()
-    # 申请人：verbs.apply；无 apply 时用实体名动作（如挂号）
+    from app.services.er_rel_verbs import SPECIFIC_SCORE, resolve_er_rel_verb
+
+    # 申请人：台内具体规则（加入/收藏）> verbs.apply > 实体名动作
     if via == "username":
+        cat_zh, cat_score = resolve_er_rel_verb(via, right, left)
+        if cat_zh and cat_score >= SPECIFIC_SCORE:
+            return cat_zh
         if right in rzh:
             verb = _apply_verb_label(str(rzh[right] or ""), right_lab)
             if verb:
@@ -653,20 +640,25 @@ def _rel_zh(
             "sys_guestbook",
             "sys_dm_message",
             "user_ledger",
+            "cart_line",
+            "user_favorite",
+            "user_address",
         }:
             verb = _apply_verb_label(right_lab, right_lab)
             if verb:
                 return verb
-    # 档案→单据
-    if via in ("book_id", "item_id") and right in rzh:
-        return _archive_ticket_rel_label(str(rzh[right] or ""), right_lab)
-    # 办理方等角色列：verbs.approve → table::assignee_username
+    # 办理方：材料 verbs.approve 优先于台内默认「办理」
     if via:
         for key in (f"{right}::{via}", f"::{via}"):
             verb = str(rzh.get(key) or "").strip()
             if verb:
                 return verb
-    return _rel_zh_from_via(via, right, left)
+    # 档案→单据
+    if via in ("book_id", "item_id") and right in rzh:
+        return _archive_ticket_rel_label(str(rzh[right] or ""), right_lab)
+    # 其余：上架/回复/进度…走资产台
+    cat_zh, _cat_score = resolve_er_rel_verb(via, right, left)
+    return cat_zh or "关联"
 
 
 def _entity_label_set(model: dict, tzh: dict[str, str] | None = None) -> set[str]:
@@ -694,18 +686,27 @@ def _entity_label_set(model: dict, tzh: dict[str, str] | None = None) -> set[str
     return out
 
 
+_WEAK_REL_LABELS = frozenset({"", "关联", "归属"})
+
+
 def scrub_relation_labels(
     model: dict,
     tzh: dict[str, str] | None = None,
     rzh: dict[str, str] | None = None,
+    *,
+    refresh_weak: bool = False,
 ) -> dict:
-    """唯一闸门：把「实体名当联系名」打回按 via/子表生成的联系词。"""
+    """唯一闸门：把「实体名当联系名」打回按 via/子表生成的联系词。
+
+    refresh_weak=True：裁切可见实体后调用——弱默认（关联/归属）按新 banned 重算，
+    不覆盖人手写的非弱联系名。
+    """
     tzh = dict(tzh or {})
     rzh = dict(rzh or {})
-    # 用模型当前实体标签补全 tzh，便于 apply 撞名时加「提交」
+    # 模型当前实体标签优先（补丁后的「订单评价」盖过域槽位短名「评价」）
     for t in model.get("tables") or []:
         if isinstance(t, dict) and t.get("name") and t.get("label"):
-            tzh.setdefault(str(t["name"]), str(t["label"]))
+            tzh[str(t["name"])] = str(t["label"])
     banned = _entity_label_set(model, tzh)
     for r in model.get("relations") or []:
         if not isinstance(r, dict):
@@ -715,7 +716,8 @@ def scrub_relation_labels(
         right = str(r.get("right") or "")
         name = str(r.get("name") or "")
         lab = str(r.get("label") or "").strip()
-        if lab and lab not in banned:
+        need = (not lab) or (lab in banned) or (refresh_weak and lab in _WEAK_REL_LABELS)
+        if not need:
             continue
         fixed = _rel_zh(name, via, left, right, tzh, rzh)
         if fixed in banned:
@@ -789,10 +791,17 @@ def count_er_gaps(gaps: dict[str, list] | None) -> int:
 
 def count_er_patch_fills(patch: dict | None) -> int:
     p = patch or {}
+    cards = p.get("relation_cards") or {}
+    n_cards = sum(
+        1
+        for v in cards.values()
+        if isinstance(v, dict) and (_norm_card(v.get("card_left")) or _norm_card(v.get("card_right")))
+    )
     return (
         len(p.get("tables") or {})
         + sum(len(v) for v in (p.get("columns") or {}).values() if isinstance(v, dict))
         + len(p.get("relations") or {})
+        + n_cards
     )
 
 
@@ -865,7 +874,32 @@ def sanitize_er_label_patch(
         if lab:
             relations_out[key] = lab
 
-    return {"tables": tables_out, "columns": columns_out, "relations": relations_out}
+    cards_out: dict[str, dict[str, str]] = {}
+    raw_cards = data.get("relation_cards") or {}
+    if isinstance(raw_cards, dict):
+        for k, v in raw_cards.items():
+            key = str(k).strip()
+            if not key or not isinstance(v, dict):
+                continue
+            if allowed_rels is not None and key not in allowed_rels:
+                continue
+            cl = _norm_card(v.get("card_left"))
+            cr = _norm_card(v.get("card_right"))
+            if not cl and not cr:
+                continue
+            row: dict[str, str] = {}
+            if cl:
+                row["card_left"] = cl
+            if cr:
+                row["card_right"] = cr
+            cards_out[key] = row
+
+    return {
+        "tables": tables_out,
+        "columns": columns_out,
+        "relations": relations_out,
+        "relation_cards": cards_out,
+    }
 
 
 def apply_er_label_patch(
@@ -874,13 +908,18 @@ def apply_er_label_patch(
     *,
     col_zh_priority: dict[str, str] | None = None,
 ) -> dict:
-    """把 {tables, columns, relations} 中文补丁盖到 schema model 上。
+    """把 {tables, columns, relations, relation_cards} 补丁盖到 schema model 上。
 
     列名优先级：col_zh_priority（词表 domain×skin 解析结果）> 工厂 COMMON > 手工/LLM 补丁。
     禁止 COMMON 全局默认盖掉皮维词条（如演艺皮 hall_note=场馆名称）。
     """
     clean = sanitize_er_label_patch(patch)
-    if not clean["tables"] and not clean["columns"] and not clean["relations"]:
+    if (
+        not clean["tables"]
+        and not clean["columns"]
+        and not clean["relations"]
+        and not clean.get("relation_cards")
+    ):
         return scrub_relation_labels(model)
     tmap = clean["tables"]
     cmap = {
@@ -919,15 +958,17 @@ def apply_er_label_patch(
         cand = rmap.get(rname) or rmap.get(f"{left}|{right}|{via}")
         if cand:
             r["label"] = cand
+    apply_relation_cards(model, clean.get("relation_cards"))
     # 联系撞实体名统一在此打回，不在上面再拦一遍
     return scrub_relation_labels(model)
 
 
 def merge_er_label_patch(*parts: dict | None, mode: str | None = None) -> dict:
-    """按顺序合并多份补丁（后者覆盖同键）；只保留纯中文标签。"""
+    """按顺序合并多份补丁（后者覆盖同键）；只保留纯中文标签 / 合法基数。"""
     tables: dict[str, str] = {}
     columns: dict[str, dict[str, str]] = {}
     relations: dict[str, str] = {}
+    relation_cards: dict[str, dict[str, str]] = {}
     last_mode = "llm"
     for part in parts:
         if not part:
@@ -939,11 +980,15 @@ def merge_er_label_patch(*parts: dict | None, mode: str | None = None) -> dict:
         for tk, cols in clean["columns"].items():
             columns.setdefault(str(tk), {}).update(cols)
         relations.update(clean["relations"])
+        for rk, card in (clean.get("relation_cards") or {}).items():
+            if isinstance(card, dict):
+                relation_cards[str(rk)] = dict(card)
     return {
         "mode": mode or last_mode,
         "tables": tables,
         "columns": columns,
         "relations": relations,
+        "relation_cards": relation_cards,
     }
 
 
@@ -963,15 +1008,17 @@ def save_er_label_patch(workspace: Path, patch: dict) -> Path:
         "tables": patch.get("tables") or {},
         "columns": patch.get("columns") or {},
         "relations": patch.get("relations") or {},
+        "relation_cards": patch.get("relation_cards") or {},
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return path
 
 
 def apply_manual_er_labels(workspace: Path, incoming: dict | None) -> dict:
-    """人工补/改中文名：写入 islands/er_labels.json，并回写 sql/schema.sql 列 COMMENT。
+    """人工补/改中文名与联系基数：写入 islands/er_labels.json，列 COMMENT 回写 SQL。
 
     列名英文标识符不动。返回最新 schema 模型与缺口统计。
+    联系名：两端实体须在当前模型表集合中（看得见才能写名）。
     """
     from app.bake.schema.er_model import build_schema_model
     from app.services.zh_lexicon import write_column_comment_in_sql
@@ -981,9 +1028,40 @@ def apply_manual_er_labels(workspace: Path, incoming: dict | None) -> dict:
     n_in = count_er_patch_fills(incoming if isinstance(incoming, dict) else {})
     n_ok = count_er_patch_fills(clean)
     if n_in > 0 and n_ok == 0:
-        raise ValueError("中文名须为纯中文短名，不能含英文或留空")
+        raise ValueError("中文名须为纯中文短名，基数仅允许 1/n/m")
     if n_ok == 0:
-        raise ValueError("没有可保存的中文名")
+        raise ValueError("没有可保存的中文名或联系类型")
+
+    # 先建一次模型，校验「联系名」对应边两端实体可见
+    probe = build_schema_model(workspace, with_er_patch=True)
+    if not probe:
+        raise FileNotFoundError("未找到 sql/schema.sql")
+    visible = {
+        str(t.get("name") or "").strip()
+        for t in (probe.get("tables") or [])
+        if isinstance(t, dict) and t.get("name")
+    }
+    by_key = {
+        relation_patch_key(r): r
+        for r in (probe.get("relations") or [])
+        if isinstance(r, dict)
+    }
+    for rkey in clean.get("relations") or {}:
+        edge = by_key.get(rkey)
+        if not edge:
+            raise ValueError(f"联系「{rkey}」不在当前图，无法写名")
+        left = str(edge.get("left") or "").strip()
+        right = str(edge.get("right") or "").strip()
+        if left not in visible or right not in visible:
+            raise ValueError(f"联系「{rkey}」两端实体不可见，不能写名")
+    for rkey in clean.get("relation_cards") or {}:
+        edge = by_key.get(rkey)
+        if not edge:
+            raise ValueError(f"联系「{rkey}」不在当前图，无法改类型")
+        left = str(edge.get("left") or "").strip()
+        right = str(edge.get("right") or "").strip()
+        if left not in visible or right not in visible:
+            raise ValueError(f"联系「{rkey}」两端实体不可见，不能改类型")
 
     merged = merge_er_label_patch(
         load_er_label_patch(workspace),

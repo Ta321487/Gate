@@ -724,6 +724,20 @@ class ModuleDiagramTests(unittest.TestCase):
             {c["label"] for c in branches["biz:archive"]["children"]},
         )
 
+    def test_ai_menus_not_under_other_bucket(self) -> None:
+        """AI 菜单按业务归组，不掉进「其它功能」。叶子仍用菜单台短名。"""
+        from app.bake.features.ai_assistant import attach_ai_assistant_menus
+        from app.bake.domain_schema import build_domain_schema
+
+        schema = build_domain_schema("农产品电商系统", "DOM-SHOP")
+        attach_ai_assistant_menus(schema, "智能导购")
+        biz = module_model(schema, layout="biz")
+        labels = self._walk_labels(biz)
+        self.assertIn("AI助手", labels)
+        self.assertIn("AI知识库", labels)
+        self.assertNotIn("其它功能", labels)
+        self.assertIn("AI", labels)
+
     def test_hotel_merges_slot_and_order(self) -> None:
         schema = self._schema("DOM-HOTEL")
         model = module_model(schema, layout="biz")

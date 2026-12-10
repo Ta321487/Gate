@@ -102,22 +102,22 @@ CREATE TABLE `reservation` (
 
 
 class ErConceptTests(unittest.TestCase):
-    def test_shop_links_collapse_to_nm(self) -> None:
+    def test_shop_cart_favorite_kept_as_entities(self) -> None:
+        """购物车/收藏是论文实体框；夹具里无 title 的 order_line 仍可塌成 m:n。"""
         m = schema_model(_SHOP_SQL)
         links = set(m.get("link_tables") or [])
-        self.assertIn("user_favorite", links)
-        self.assertIn("cart_line", links)
+        self.assertNotIn("user_favorite", links)
+        self.assertNotIn("cart_line", links)
         self.assertIn("order_line", links)
         conceptual = set(m.get("conceptual_entities") or [])
-        self.assertNotIn("user_favorite", conceptual)
-        self.assertNotIn("cart_line", conceptual)
+        self.assertIn("user_favorite", conceptual)
+        self.assertIn("cart_line", conceptual)
         self.assertNotIn("order_line", conceptual)
         self.assertIn("biz_order", conceptual)
         self.assertIn("product", conceptual)
         self.assertIn("cart", conceptual)
 
         rels = m.get("relations") or []
-        # 中间表不应再作为 right/left 矩形端点
         for r in rels:
             self.assertNotIn(r["left"], links)
             self.assertNotIn(r["right"], links)
@@ -128,17 +128,70 @@ class ErConceptTests(unittest.TestCase):
             if str(r.get("card_left")) == "n" and str(r.get("card_right")) == "m"
         ]
         vias = {r.get("via") for r in nm}
-        self.assertIn("user_favorite", vias)
-        self.assertIn("cart_line", vias)
+        self.assertNotIn("user_favorite", vias)
+        self.assertNotIn("cart_line", vias)
         self.assertIn("order_line", vias)
 
         svg = render_er_svg(m, mode="total")
-        # 总图矩形不含中间表名
-        for name in ("user_favorite", "cart_line", "order_line"):
-            self.assertNotIn(f'data-id="entity:{name}"', svg)
+        self.assertIn('data-id="entity:user_favorite"', svg)
+        self.assertIn('data-id="entity:cart_line"', svg)
+        self.assertNotIn('data-id="entity:order_line"', svg)
         self.assertIn('data-kind="rel"', svg)
         self.assertIn("data-left=", svg)
         self.assertIn("data-right=", svg)
+
+    def test_cart_favorite_not_assoc_link(self) -> None:
+        cart = Table(
+            name="cart_line",
+            columns=[
+                Column("id", "INT", pk=True),
+                Column("username", "VARCHAR(64)", fk=True, fk_table="sys_user"),
+                Column("item_id", "INT", fk=True, fk_table="product"),
+                Column("qty", "INT"),
+            ],
+        )
+        fav = Table(
+            name="user_favorite",
+            columns=[
+                Column("id", "INT", pk=True),
+                Column("username", "VARCHAR(64)", fk=True, fk_table="sys_user"),
+                Column("item_id", "INT", fk=True, fk_table="product"),
+                Column("created_at", "DATETIME"),
+            ],
+        )
+        others = [
+            Table(name="sys_user", columns=[Column("id", "INT", pk=True)]),
+            Table(name="product", columns=[Column("id", "INT", pk=True)]),
+            cart,
+            fav,
+        ]
+        self.assertFalse(is_assoc_link(cart, others))
+        self.assertFalse(is_assoc_link(fav, others))
+
+    def test_sample_hides_ai_aux_keeps_knowledge(self) -> None:
+        sql = """
+CREATE TABLE `sys_user` (`id` INT PRIMARY KEY, `username` VARCHAR(64));
+CREATE TABLE `sys_ai_knowledge` (
+  `id` INT PRIMARY KEY, `title` VARCHAR(128), `content` VARCHAR(2000)
+);
+CREATE TABLE `sys_ai_message` (
+  `id` INT PRIMARY KEY, `username` VARCHAR(64), `role` VARCHAR(16), `content` VARCHAR(4000),
+  FOREIGN KEY (`username`) REFERENCES `sys_user`(`username`)
+);
+CREATE TABLE `sys_ai_feedback` (
+  `id` INT PRIMARY KEY, `username` VARCHAR(64), `satisfied` TINYINT,
+  FOREIGN KEY (`username`) REFERENCES `sys_user`(`username`)
+);
+"""
+        m = schema_model(sql)
+        sample = apply_er_display_mode(m, "sample")
+        conceptual = set(sample.get("conceptual_entities") or [])
+        self.assertIn("sys_ai_knowledge", conceptual)
+        self.assertNotIn("sys_ai_message", conceptual)
+        self.assertNotIn("sys_ai_feedback", conceptual)
+        omitted = set(sample.get("tables_omitted_sample") or [])
+        self.assertIn("sys_ai_message", omitted)
+        self.assertIn("sys_ai_feedback", omitted)
 
     def test_cart_user_unique_is_one_to_one(self) -> None:
         m = schema_model(_SHOP_SQL)
@@ -375,9 +428,9 @@ CREATE TABLE ticket_expense_line (
         zl.bootstrap_from_seed()
         raw = {
             "domain": "DOM-CINEMA",
-            "cinemaFace": "performance",
+            "cinemaSkin": "performance",
             "labels": {
-                "cinemaFace": "performance",
+                "cinemaSkin": "performance",
                 "seatHallNoun": "场馆",
                 "seatOrgNoun": "主办方",
             },
@@ -392,9 +445,9 @@ CREATE TABLE ticket_expense_line (
         self.assertEqual(cols.get("owner_username"), "主办方账号")
         raw2 = {
             "domain": "DOM-CINEMA",
-            "cinemaFace": "cinema",
+            "cinemaSkin": "cinema",
             "labels": {
-                "cinemaFace": "cinema",
+                "cinemaSkin": "cinema",
                 "seatHallNoun": "影厅",
                 "seatOrgNoun": "影城",
             },

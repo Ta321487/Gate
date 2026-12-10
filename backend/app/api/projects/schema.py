@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import Depends, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -81,25 +81,26 @@ async def get_schema(project_id: str, db: AsyncSession = Depends(get_db)):
     model = load_schema_model(ws)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
+    # er_gap_count / table_summary 必须在 **model 之后，避免被 model 同名键盖掉
     return {
         "db_name": p.db_name,
         "path": "sql/schema.sql",
-        "er_gap_count": count_er_gaps(collect_english_gaps(model)),
-        "table_summary": schema_table_summary(model),
         **model,
+        "table_summary": schema_table_summary(model),
+        "er_gap_count": count_er_gaps(collect_english_gaps(model)),
     }
 
 
 @router.get(
     "/{project_id}/schema/thesis-db-export",
-    summary="论文库表逻辑/物理设计正文（同源）",
+    summary="论文库表概念/逻辑/物理设计正文（同源）",
 )
 async def get_thesis_db_export(
     project_id: str,
     type_paren: bool = Query(True, description="True=类型合并 varchar(64)"),
     db: AsyncSession = Depends(get_db),
 ):
-    """由 sql/schema.sql 生成可贴 Word 的逻辑设计 + 物理设计；禁止编造表/列。"""
+    """由 sql/schema.sql 生成可贴 Word 的概念设计 + 逻辑设计 + 物理设计；禁止编造表/列。"""
     from app.bake.schema.er import load_schema_model
     from app.bake.schema.schema_thesis_export import (
         assert_export_homology,
@@ -127,6 +128,55 @@ async def get_thesis_db_export(
         "path": "sql/schema.sql",
         **payload,
     }
+
+
+@router.get(
+    "/{project_id}/schema/thesis-db-export.docx",
+    summary="论文库表物理设计 Word（python-docx 真表）",
+)
+async def get_thesis_db_export_docx(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """下载物理设计 .docx：固定列宽、居中、禁折；禁止编造表/列。"""
+    from urllib.parse import quote
+
+    from app.bake.schema.er import load_schema_model
+    from app.bake.schema.schema_thesis_export import (
+        assert_export_homology,
+        render_physical_design_docx,
+        render_thesis_db_export,
+    )
+
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    ws = _workspace_or_400(p)
+    model = load_schema_model(ws)
+    if not model:
+        raise HTTPException(404, "未找到 sql/schema.sql")
+    sql_path = ws / "sql" / "schema.sql"
+    sql = sql_path.read_text(encoding="utf-8", errors="ignore") if sql_path.is_file() else ""
+    # 同源闸仍走 JSON 导出的表名清单
+    payload = render_thesis_db_export(model, db_name=str(p.db_name or ""))
+    try:
+        assert_export_homology(payload, sql=sql)
+    except AssertionError as e:
+        raise HTTPException(500, f"库表论文导出同源失败：{e}") from e
+    data = render_physical_design_docx(model, db_name=str(p.db_name or ""))
+    fname = f"{project_id}-物理设计表.docx"
+    return Response(
+        content=data,
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
+        headers={
+            "Content-Disposition": (
+                f"attachment; filename=\"thesis-phys.docx\"; "
+                f"filename*=UTF-8''{quote(fname)}"
+            )
+        },
+    )
 
 
 @router.get("/{project_id}/schema/er", summary="E-R 图模型+SVG")
@@ -185,13 +235,13 @@ async def put_er_view(
     return {"ok": True, "reset": False, **saved}
 
 
-@router.put("/{project_id}/schema/er-labels", summary="人工补 E-R 中文名")
+@router.put("/{project_id}/schema/er-labels", summary="人工补 E-R 中文名与联系类型")
 async def put_er_labels(
     project_id: str,
     body: ErLabelsUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    """保存中文名：er_labels + 回写 schema.sql 的 COMMENT；英文列名不动。"""
+    """保存中文名与联系基数：er_labels；列 COMMENT 回写 SQL。两端实体须可见才能写联系名/类型。"""
     from app.bake.schema.diagram_cache import invalidate as invalidate_diagram_cache
     from app.bake.schema.er import apply_manual_er_labels
 
@@ -208,6 +258,7 @@ async def put_er_labels(
                 "tables": body.tables,
                 "columns": body.columns,
                 "relations": body.relations,
+                "relation_cards": getattr(body, "relation_cards", None) or {},
             },
         )
     except FileNotFoundError:
@@ -216,13 +267,17 @@ async def put_er_labels(
         raise HTTPException(400, str(e)) from e
     invalidate_diagram_cache(ws, "er")
     model = result["model"]
+    from app.bake.schema.schema_thesis_export import schema_table_summary
+
+    # er_gap_count 放 **model 之后，保证与黄框同源现算值不被盖掉
     return {
         "db_name": p.db_name,
         "path": "sql/schema.sql",
-        "er_gap_count": result["er_gap_count"],
         "filled": result["filled"],
-        "message": "已保存中文名（已写入库表 COMMENT，未改英文列名）",
+        "message": "已保存中文名/联系类型（列 COMMENT 已写；未改英文列名）",
         **model,
+        "table_summary": schema_table_summary(model),
+        "er_gap_count": result["er_gap_count"],
     }
 
 
