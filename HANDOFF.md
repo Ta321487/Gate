@@ -34,7 +34,125 @@
 | 5 | **AOCI 收尾** | 本批新路径（含 `status_copy` / `dict_values` / 侧栏页 / 词表建议等）→ scope acknowledge → `aoci_maintain` | 推送后做；MCP 挂则停手重启 |
 
 **本批提交主题**（2026-11-16 拆推）：文案口径 → 资产台册 → 词表+Stripe+主题色 → 论文图材料 → 等待态 I2 → 手调/对账 UX → 本交接。轨迹以 `git log` 为准。  
-**勿提交**：根目录学生 `.docx`、`er-*.drawio` 草稿、`backend/` 下短随机名临时文件。
+**本批已拆推**（2026-12-11）：出包水位 → 皮登记/`cinemaSkin` → 登录失败提示 → 论文 E-R 动词与库表概念/物理稿 → 流程台圈名 → 商城点餐轮播 → AI 业务上下文 → 裁剪 lean 与工作台改名 → 控制台生成中/取消/冒烟分组 → 本交接。下文各会话里写的「未提交」以 `git log` 为准，代码已进这批。  
+**勿提交**：根目录学生 `.docx`、`er-*.drawio` 草稿、`backend/` 下短随机名临时文件、本机 `.cursor/permissions.json`、`agri` 笔记、`backend/ArchiveBrowse.*` 与 `cardVoice.css` 草稿。
+
+### 本会话（2026-12-10）· 演艺公告圈名与留言买家腔 ✅
+
+- **站队**：**修工厂**（潮汐仅探针）。完成态「已观影」仍靠 `status_copy` 演艺皮回写（工作区已有，重匹配才进这张单）。
+- **改**：用例一级「公告」不再收成「活动」；影院/演艺多主办方留言导语用观众/观影者与主办方，商城仍用买家。
+- **测**：`test_schema_usecases`、`test_cinema_marketplace`、`test_status_copy` 绿。`test_shop_marketplace::test_student_pack_exposes_shop_name_and_pay` 仍红（骨架是 `待{{ userLabel }}付款`，旧债）。
+- **潮汐单** `gf-20261207-111145`：代码不会改已入库 schema。原单「恢复推荐」再确认，然后生成。
+
+### 本会话（2026-12-10）· 登录凭证失败静默（注册半截去登录）✅
+
+**表态：修工厂**（探针 agri-mall；禁只擦 ZIP）。
+
+| 项 | 说明 |
+|----|------|
+| 根因 | 密码错/未注册抛 `40100`；`http.js` 无 token 对 40100 **静默**（游客足迹防踢）→ 登录页 ElMessage 全无 |
+| 改 | `AuthController` 凭证失败改 `BAD_REQUEST`；未注册文案「账号不存在，请先完成注册」；Login 草稿提示 + Register「返回登录」警告；测 `test_auth_login_credential_feedback` |
+| 当面包 | 已按老板路径落到 `…\李锐莹\agri-mall-app`（AuthController+Login+Register）；**重启后端**后验 |
+
+### 本会话（2026-12-08）· 圈名和测试步骤改读流程台 ✅
+
+- **改**：`usecase_flows.json` 每行加 `beats`（两个短圈名）和 `read`（库上的查询/返回）。用例图 `_semantic_l2_pair`、序列图读箭头、测试用例步骤都只填这两列和原来的长 `flow`。代码里的圈名分支和 `_BLUEPRINTS` 已去掉。
+- **测**：用例图 / 序列图 / 测试用例相关用例绿。全域圈名都能对上动词前缀。
+- **仍在代码里**：登录失败这类测试用例（不是菜单文案）；两个圈撞名时的补句。
+
+### 本会话（2026-12-08）· 全量探测按 Controller 分组 ✅
+
+- **做法**：冒烟结果按 Controller 拆开，抬头写条数和失败数。有失败的组排前并展开，通过的组默认收起。主流程仍单独一表。
+- **测**：`test_logout_probe_skipped_keeps_flow_logged_in` 绿（跳过行带上 controller）。
+- **你这边**：刷新工厂页面后再跑一次全量冒烟。
+
+### 本会话（2026-12-08）· 库表论文稿补概念设计 ✅
+
+- **做法**：样例论文 4.6.1 是「点名实体 → 逐条自身属性 → 联系」。工厂在原逻辑/物理稿前加概念设计，实体与逻辑设计同一批，属性去掉外键，基数和外键列来自 E-R 模型。不编图号。`order_review` 中文定为「订单评价」。为防撞名加的「提交某实体」不写进联系句。
+- **测**：`test_schema_thesis_export` 13 绿。
+- **你这边**：重启后端后，库表论文稿里多一页「概念设计」；全文下载含 4.6.1。
+
+### 本会话（2026-12-08）· 无开题也出了描述和测试用例 ✅
+
+- **做法**：68 个域加零售皮、影院/演艺，每个菜单的用例描述和测试用例都按目录题名生成，不靠成品开题。
+- **结果**：主列表冒烟、提交变更、串皮名词、没收拢的花括号，0 处。实体字段里只有图书的 ISBN。
+- **圈名**：单菜单仍用「浏览列表 / 查看详情」。流程台对应句是「转至某界面」，不能直接当圈名。
+
+### 本会话（2026-12-08）· 每个菜单的序列图都扫过 ✅
+
+- **做法**：不用成品开题。68 个域用目录题名出图，每个菜单一张序列图，外加 11 张零售皮和影院/演艺两张皮。
+- **病**：菜单是「职位浏览 / 资料浏览 / 周边浏览」时，库箭头跟着页面名走，写成「查询职位浏览 / 返回职位浏览列表」。
+- **改**：`_visible_noun` 遇到浏览、检索、查阅、大厅、目录、说明，库箭头改回实体名（岗位、交友资料）。已选菜品这种别名仍跟菜单。
+- **测**：`test_browse_menu_db_uses_entity_not_page_verb` 绿。再扫一遍，这类列表名 0 处。
+- **仍这样**：档案用例的「浏览列表 / 查看详情」是单菜单桶的固定说法。开题模块和菜单对不上时，图只保留两边都有的，再把交付了但开题没写的菜单补上。
+
+### 本会话（2026-12-08）· 皮名词不要串到别的皮 ✅
+
+- **病**：商品模块一律写成「管理农产品」；演艺完成态被状态台盖成「已观影」；票务壳挂「收货地址」；购物车被铸成「查看详情」，没写支付也挂「进行支付」。方木、潮汐只是先看见的两题。
+- **改**：用例一级跟档案名（`entities.archive.label`）。`cinemaSkin` 已写好的订单状态，状态台不再覆盖。选座订单壳不挂收货地址。购物车二级是「查看购物车 / 结算下单」；「进行支付」只在开题写了支付，或订单模块上。
+- **测**：`test_skin_noun_not_farm_or_cinema_on_other_faces`、`test_fitness_shop_usecase_uses_archive_noun_not_farm`、`test_performance_usecase_has_no_shipping_address`、`test_performance_completed_state_not_overwritten` 绿。
+- **你这边**：重启后端后重新出用例图和序列图。
+
+### 本会话（2026-12-08）· 序列图无动作词不补套话 ✅
+
+- **病**：购物车、商品管理、挂号、医生管理、已选菜品、菜品管理后半段是「查看详情 / 提交变更 / 更新状态 / 操作成功」。已选菜品的库箭头还写成购物车。
+- **改**：`phases_are_placeholder` 认出这套骨架后，没有页面或控制器上的真动作就不画写路径，停在查询和展示。材料里有动作但没有落点状态时，库箭头用该动作，不再写「更新…状态」。菜单名和实体名互不包含、且菜单不是「浏览/检索」这类页面动作时，图上跟菜单名（已选菜品）。有状态的单（确认收货、通过、受理）照旧。
+- **测**：`test_placeholder_write_not_drawn`、`test_schema_sequence` 25 绿；`test_diagram_verbs` 含在同轮 19 绿里。
+- **你这边**：重启后端后重新出序列图。已生成的图不会自己变。
+
+### 本会话（2026-12-08）· 用例图 AI 助手勿写成档案 ✅
+
+- **病**：一级「查看AI助手」，include「浏览AI助手列表 / 查看AI助手详情」。老师会说这是在管一条档案，不是在问答。
+- **改**：圈名、序列/活动相位、测例步骤都读用例流程台 `usecase_flows.diagram_phrases`（种子 `usecase_flows.json`）。用户端圈名仍是「使用AI助手问答 / 输入问题并发送 / 检索知识条目并生成答复」。序列图把这一句拆开：控制器→库「检索知识条目」，库→控制器「返回知识条目」，控制器→页面「返回答复」。管理端「维护AI知识库 / 新增或编辑… / 保存知识条目」。E-R 表名进词表种子：`sys_ai_knowledge` 知识条目、`sys_ai_message` 问答、`sys_ai_feedback` 满意度。
+- **你这边**：重启后端后重新出用例图。已生成的图不会自己变。
+
+### 本会话（2026-12-08）· 商城轮播勿用办事兜底句 ✅
+
+- **站队**：**修工厂**（农产品商城首页第 2–5 帧是「完结单据 / 少跑腿」）。
+- **真因**：`DOM-SHOP` 未写 `portalBanners`，凑满 5 帧时用了办事口径 `_DEFAULT_CAPTIONS`。
+- **修**：`shop_portal_banners` 按货皮出导语；`_shop_schema` 挂上；收口 `restamp_shop_gov_portal_captions` 把已写出的四句换成商城句。
+- **测**：`test_kind_and_eyebrow`、`test_restamp_replaces_gov_carousel_leads` 绿。已对 `gf-20261207-023948` 落盘。
+- **全域**：开了轮播的 57 个域里，只有点餐和商城会落到办事四句；其余域本来就有自己的 5 帧。点餐已挂 `food_portal_banners`。凑帧不再把办事句贴到别的域。收口 `restamp_gov_portal_captions` 按本域导语替换，不限商城。
+- **你这边**：重启后端后再跑质量摘要；这四句不应再被当成政务串台。
+
+### 本会话（2026-12-08）· 重新验收把已通过清单打回 ✅
+
+- **站队**：**修工厂**（商城探针 `gf-20261207-023948`：清单回退 12 条 + 主路径红 + Java 断 Store）。
+- **真因**：验收收口把无单据工作台改名为 `AdminDashboard`，门禁仍找 `TicketDashboard`，`files_ok` 一假，无独立探针的清单项（含「仅退款与退货退款分流」）整批从已通过变未通过。同一轮 lean 重写 binder 仍引用已裁的 `BrowseHistoryStore`。
+- **修**：`_has_files` 认改名后的工作台；未挂 `browse_history` 的交易 binder 不再写该 Store；`close_student_pack_before_gates` 在 reseal 后再抹断 Store。
+- **测**：`test_gate_files_accept_renamed_workbench`、`test_trade_binder_render_has_no_ticket_or_foreign_yml`、`test_close_reseals_after_prune`、`test_shop_prunes_blind_box_and_exam` 绿。
+- **你这边**：再点一次验收（不要为这批回退结束复审重生成）；通过后重打包，ZIP 才与工程同步。
+
+### 本会话（2026-12-07）· 出包水位：禁止薄域（≈90/10）✅
+
+- **口径**（写入 `boss-intent` / `00-factory-core`）：工厂**不能出薄域**；每个可匹配 `DOM-*` 出包约九成给老师初看，约一成学生改；长尾 `tail_*` 同标，薄则加厚或勿挂。
+- **parked**：**w**（[`docs/parked-work.md`](docs/parked-work.md)）；口令 `做禁薄域` / `做长尾加厚`。
+- **未做**：未本轮清点/加厚 `tail_meta` 各域——立口径，干活另开。
+
+### 本会话（2026-12-07）· `cinemaFace` → `cinemaSkin`（键名对齐「皮」）✅
+
+- **站队**：**修工厂**（老板未起包，直接改键；**不**留旧键读兼容）。
+- **意图**：同域双皮 id 叫 Skin，勿与账户「脸」(`accountFace`) 混称。
+- **修**：出包/读侧只认 `cinemaSkin`；基线 Seat/门户/档案 + prune 跟读；`zh_lexicon` / `order_extras` / `trade_thicken` / 用例描述跟读。旧 `cinemaFace` 全仓删光。
+- **测**：`test_cinema_marketplace` 全绿。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-07）· 皮只走登记表（全域 builder 收口）✅
+
+- **站队**：**修工厂**（方木/超新/潮汐仅回归探针，不另开旁路）。
+- **意图**：同壳换皮只加 `kind_label_packs` 族表；禁止 `builders_*` 再写 `kind ==`。
+- **修**：医院就诊字段、LIBRARY/EQUIP/ACTIVITY/EVENT、PROPERTY/IT ticket kwargs、MEDIA/BLOG/FORUM 文案键收进 [`kind_label_packs.py`](backend/app/bake/schema/kind_label_packs.py)；四建造器改查表；源码闸 `test_builders_no_product_kind_branches`；扩 `test_kind_label_packs`。
+- **测**：闸+皮包测绿；方木/超新/潮汐相关（`test_detail_attr_when` / `test_shop_farm_skin` / `test_demo_covers` / `test_schema_sequence` 潮汐 / `test_domain_skin_leak` / `test_confusion_pairs`）**121 绿**。`test_shop_marketplace::test_student_pack_exposes_shop_name_and_pay` 仍红（骨架已是 `待{{ userLabel }}付款`，字面「待买家付款」旧债，**非本轮引入**）。
+- **未提交**：要提交再说。
+
+### 本会话（2026-12-07）· 活动图「这是 AI？」只剩登录 ✅
+
+- **站队**：**修工厂**（材料序列/活动默认席 + 图面清洗；探针农产 `gf-20261102-235812`）。
+- **意图**：开了 AI 岛后，论文活动/序列须出「AI 助手问答」主路径，不能拿买家/管理员登录图糊弄。
+- **真因**：① `_leaks_code_ident` 把文案里的 `AI` 当英文标识整段抹空 → 活动图业务步全丢，只剩登录序幕；② AI 菜单曾落 `open` 难进默认三席；③ 旧 overrides 可钉纯登录；④ 工作区曾被删。
+- **修**：放行图面 `AI`/`FAQ` 等产品短词；`ai_assistant`/`ai_knowledge` 专 kind + 默认席抬分 + usecase_flows；含登录的序列/活动勾选作废回落默认；重建 `data/workspace/gf-20261102-235812` 材料真源。
+- **测**：`test_default_selection_includes_ai_assistant_when_on`、`test_sequence_activity_login_selection_falls_back` 绿。
+- **你这边**：硬刷新 → 重新打开系统活动图（勿沿用旧三席勾选）；第一张应含「开/进入 AI助手」「提问匹配」等，不是停在「进入首页」。
 
 ### 本会话（2026-12-05）· 裁剪收口单一入口（拷完再瘦）✅
 
@@ -316,8 +434,8 @@
 ### 本会话（2026-11-26）· 用例描述演艺/影院分叉 + 潮汐勾选 ✅
 
 - **站队**：**修工厂**（潮汐探针）+ 本包 Overrides 锁 4 条。
-- **为何没分叉**：`seat_shows` 落成 `open`（优先级 20）被购物车挤掉；`cart`/`orders` 模板写死「商品/发货」，**不读 `cinemaFace`**。壳/词表已分 performance≠cinema，用例描述表未接。
-- **已齐**：`usecase_descriptions` 认 `seat_shows`；按 `cinemaFace` 分叉选座/购物车/订单/评价文案与角色皮；潮汐 Overrides 勾选登录+选座+场次+订单核销。
+- **为何没分叉**：`seat_shows` 落成 `open`（优先级 20）被购物车挤掉；`cart`/`orders` 模板写死「商品/发货」，**不读 `cinemaSkin`**。壳/词表已分 performance≠cinema，用例描述表未接。
+- **已齐**：`usecase_descriptions` 认 `seat_shows`；按 `cinemaSkin` 分叉选座/购物车/订单/评价文案与角色皮；潮汐 Overrides 勾选登录+选座+场次+订单核销。
 - **测**：`test_schema_usecase_descriptions` **10 绿**。
 - **用法**：重启后端后打开用例描述表；应见观众选座 / 主办方场次·核销，无「确认、发货」。
 - **未提交**：本批；要提交再说。
@@ -668,7 +786,7 @@
 - **真因**：`userHomePath=/seats/shows` 不在游客白名单，且 `/api/seats/shows` 强制登录 → 登录页「返回首页」踢回登录。
 - **修**：`isPortalPublicPath` 收场次列表/档案详情；`portalBrandHomePath` 跟 `userHomePath`；场次列表 API 免登录（选座仍登录）。
 
-### 定稿记住 · DOM-CINEMA 演艺皮（`cinemaFace=performance`）
+### 定稿记住 · DOM-CINEMA 演艺皮（`cinemaSkin=performance`）
 
 对标大麦结构，**不要**再发明「热卖色块头图 / 猜分类图标 / 货架腔」：
 
@@ -727,7 +845,7 @@
 ### 本会话（2026-11-17）· 演艺/影院双皮接线（按 mock）✅
 
 - **站队**：**修工厂**（`DOM-CINEMA` 同域双皮；扫词开演艺皮，默认影院皮）。
-- **已做**：`cinema_product_kind` → `cinemaFace`（schema + labels）；`_cinema_schema` 双皮文案/角色/档案字段；演艺种子（单场馆/多主办方）；基线 `SeatShows`/`SeatMap` 按 mock（海报卡 + 舞台/银幕 + 底部确认条）；mock 标已接线。
+- **已做**：`cinema_product_kind` → `cinemaSkin`（schema + labels）；`_cinema_schema` 双皮文案/角色/档案字段；演艺种子（单场馆/多主办方）；基线 `SeatShows`/`SeatMap` 按 mock（海报卡 + 舞台/银幕 + 底部确认条）；mock 标已接线。
 - **测**：`pytest tests/test_cinema_marketplace.py` **19 passed**（含 CinemaFace）。
 - **口径**：演艺平台 ≠ 电影院；共用选座壳。
 - **未做**：真 bake 探针出包（等人起包）；parked **r** 全域产品脸仍立账未开工。
