@@ -300,6 +300,23 @@ class TestAiAssistantScan(unittest.TestCase):
         self.assertEqual([r[0] for r in aligned], ["甲类", "乙类", "丙类", "甲类"])
         self.assertIn("甲类怎么办", aligned[0][1])
         self.assertIn("「乙类」", aligned[1][2])
+        # 元分类「助手」不得被货架 lookup 改写成甲类
+        with_meta = rows + [
+            ("助手", "你是谁", "我是本站的智能助手", "你是谁,助手", 5)
+        ]
+        aligned_meta = align_faq_rows_to_lookup_names(with_meta, ["甲类", "乙类", "丙类"])
+        self.assertEqual(aligned_meta[-1][0], "助手")
+        self.assertIn("你是谁", aligned_meta[-1][1])
+
+        from app.bake.features.ai_assistant import _AI_SEED_PACKS
+
+        farm_aligned = align_faq_rows_to_lookup_names(
+            _AI_SEED_PACKS["shop_farm"], ["水果", "蔬菜", "粮食"]
+        )
+        farm_txt = " ".join(r[0] + r[1] + r[2] for r in farm_aligned)
+        self.assertIn("种子", farm_txt)
+        self.assertNotIn("袋装水果", farm_txt)
+        self.assertNotIn("按地块选水果", farm_txt)
 
         faq = build_ai_knowledge_seed_sql(
             "DOM-ATTEND",
@@ -319,6 +336,75 @@ class TestAiAssistantScan(unittest.TestCase):
         )
         self.assertIn("'水电'", dorm_faq)
         self.assertIn("'门窗'", dorm_faq)
+
+    def test_admin_knowledge_page_lists_messages_and_feedback(self) -> None:
+        """管理端知识库必须能点开全站对话和反馈，不能只给统计数字。"""
+        sk = get_settings().skeletons_dir / "baseline"
+        vue = (
+            sk / "frontend/src/views/admin/AiKnowledgeAdmin.vue"
+        ).read_text(encoding="utf-8")
+        ctrl = (
+            sk / "backend/src/main/java/com/thesis/controller/AiAssistantController.java"
+        ).read_text(encoding="utf-8")
+        store = (
+            sk / "backend/src/main/java/com/thesis/service/AiAssistantStore.java"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("<el-tabs", vue)
+        self.assertIn("openInbox('messages')", vue)
+        self.assertIn("openInbox('feedback')", vue)
+        self.assertIn("/api/ai-assistant/admin/messages", vue)
+        self.assertIn("/api/ai-assistant/admin/feedback", vue)
+        self.assertIn("/admin/messages", ctrl)
+        self.assertIn("/admin/feedback", ctrl)
+        self.assertIn("pageAdminMessages", store)
+        self.assertIn("pageAdminFeedback", store)
+        self.assertIn("列出商品时必须带上业务数据里的规格", store)
+        self.assertIn("keepCatalogSpecs", store)
+        self.assertIn("toBuyerReply", store)
+        self.assertIn("sanitizeUserReply", store)
+        self.assertIn("禁止把【条目】", store)
+        self.assertNotIn("请管理员", store)
+        self.assertIn("没查到对应的在售商品或说明", store)
+        self.assertNotIn("answer = bizExcerpt;", store)
+        vue_float = (sk / "frontend/src/components/AiAssistantFloat.vue").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("n.source", vue_float)
+        self.assertNotIn("deepseek+biz", vue_float)
+        biz = (
+            sk / "backend/src/main/java/com/thesis/service/AiBizContext.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("productSpecText", biz)
+        self.assertIn("lineTitleWithSpec", biz)
+        self.assertIn("｜规格", biz)
+        self.assertIn("toBuyerReply", biz)
+        self.assertIn("sanitizeUserReply", biz)
+        self.assertIn("looksLikeInternalDump", biz)
+        self.assertIn("answerMentionsSpec", biz)
+        self.assertIn("compactText", biz)
+        self.assertNotIn('answer.trim() + "\\n\\n"', biz)
+        self.assertIn("禁止再问要哪一种", store)
+        self.assertIn("appendPublicAttrs", biz)
+        self.assertIn("appendCatalogByPublicValue", biz)
+        self.assertIn("questionMentionsPublicValue", biz)
+        self.assertIn('"region", "产地"', biz)
+        self.assertIn("哪里产的", biz)
+        self.assertIn("产了什么", biz)
+        self.assertIn("优惠活动", biz)
+        self.assertIn("NoticeStore.page(1, LIMIT, true)", biz)
+        self.assertNotIn("NoticeStore.page(1, LIMIT);", biz)
+        self.assertIn('"我买了"', biz)
+        self.assertNotIn('"我买",', biz)
+        ops = (
+            sk / "backend/src/main/java/com/thesis/capability/ArchivePriceOps.java"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("productSpecEnabled || item", ops)
+        self.assertIn('item.get("isbn")', ops)
+        self.assertNotIn("FAQ_META_CATEGORIES", vue)
+        self.assertNotIn("['助手', '通用', '流程', '公告']", vue)
+        self.assertNotIn("选「助手」", vue)
+        self.assertIn("没有单独的知识分类", vue)
+        self.assertIn("/api/categories", vue)
 
     def test_farm_faq_pack_titles(self) -> None:
         from app.bake.features.ai_assistant import build_ai_knowledge_seed_sql
@@ -403,8 +489,12 @@ class TestAiAssistantScan(unittest.TestCase):
             self.assertIn(snippet, titles, skin)
             self.assertNotIn("选购说明", titles, skin)
         farm_titles = " ".join(r[1] for r in _AI_SEED_PACKS["shop_farm"])
-        self.assertIn("按地块选种子怎么看", farm_titles)
+        farm_bodies = " ".join(r[2] for r in _AI_SEED_PACKS["shop_farm"])
+        self.assertIn("袋装种子在哪个分类", farm_titles)
         self.assertIn("备耕农具怎么配", farm_titles)
+        self.assertNotIn("按地块选", farm_titles)
+        self.assertNotIn("农技站", farm_bodies)
+        self.assertNotIn("保墒", farm_bodies)
         # 动态皮与静态表一致
         for kind in ("farm", "retail", "campus", "print", "flowers", "errand", "points"):
             self.assertEqual(_shop_pack(kind), _AI_SEED_PACKS[f"shop_{kind}"])
@@ -493,6 +583,30 @@ class TestAiAssistantBake(unittest.TestCase):
         self.assertIn("OrderStore", biz_txt)
         self.assertIn("ArchiveStore", biz_txt)
         self.assertNotIn("TicketStore", biz_txt)
+        # 货架摘录须带单价与数量合计；价询/库存/订单意图词
+        self.assertIn("单价", biz_txt)
+        self.assertIn("productSpecText", biz_txt)
+        self.assertIn("规格", biz_txt)
+        self.assertIn("extractQty", biz_txt)
+        self.assertIn("多少钱", biz_txt)
+        self.assertIn("还有吗", biz_txt)
+        self.assertIn("我的订单", biz_txt)
+        # 裸品名查货架 + 会话短追问承接上文（不限数量）
+        self.assertIn("looksLikeShelfProbe", biz_txt)
+        self.assertIn("isSessionFollowUp", biz_txt)
+        self.assertIn("hasCatalogItems", biz_txt)
+        # 货架品名反查优先于虚词表；虚词表只兜底
+        self.assertIn("findMentionedTitle", biz_txt)
+        self.assertIn("appendCatalogByKeyword", biz_txt)
+        store_txt = next((ws / "backend").rglob("AiAssistantStore.java")).read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("findPriorSubstantiveUserQuestion", store_txt)
+        self.assertIn("appendRecentChatTurns", store_txt)
+        self.assertIn("looksSensitive", store_txt)
+        self.assertIn("sensitiveColumns", store_txt)
+        self.assertIn("information_schema.COLUMNS", store_txt)
+        self.assertIn("REPLY_SENSITIVE", store_txt)
         self.assertTrue(any((ws / "backend").rglob("AiAssistantController.java")))
         self.assertTrue(any((ws / "frontend").rglob("AiAssistant.vue")))
         self.assertTrue(any((ws / "frontend").rglob("AiAssistantFloat.vue")))
@@ -523,8 +637,10 @@ class TestAiAssistantBake(unittest.TestCase):
         self.assertIn("水果保存与食用建议", sql)
         self.assertIn("叶菜与根茎保存常识", sql)
         self.assertIn("粮食储存要点", sql)
-        self.assertIn("按地块选种子怎么看", sql)
-        self.assertIn("肥沃保墒地块怎么配货", sql)
+        self.assertIn("袋装种子在哪个分类", sql)
+        self.assertIn("粮作种子怎么挑", sql)
+        self.assertNotIn("农技站", sql)
+        self.assertNotIn("按地块选种子", sql)
         self.assertIn("红富士苹果", sql)
         self.assertIn("玉米杂交种", sql)
         self.assertIn("小锄头", sql)

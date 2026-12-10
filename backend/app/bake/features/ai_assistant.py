@@ -292,38 +292,37 @@ def _shop_pack(kind: str) -> list[tuple[str, str, str, str, int]]:
             ),
             _faq(
                 d,
-                "按地块选种子怎么看",
-                f"先判断地块保墒与肥力：偏黏保肥宜粮作种子，偏沙易旱宜耐旱品种。"
-                f"请到本站「{d}」分类查看在售袋装说明与播量；需要开沟松土、保墒时再到「{e}」选配套用具。"
-                f"具体以商品详情与库存为准，本站按可售商品导购，不代替农技站诊断。",
-                "种子,土壤,种什么,播种,地块,选种,夏天,夏季,春夏,种地",
+                "袋装种子在哪个分类",
+                f"买袋装种子请打开「{d}」分类，看清品种说明、规格和库存再加入购物车。"
+                f"松土、铺膜、浇水等用具在「{e}」分类按用途挑选。"
+                f"下单后可在「我的订单」查看发货进度。",
+                "种子,袋装,分类,播种,选种,种地",
                 14,
             ),
             _faq(
                 e,
                 "备耕农具怎么配",
-                f"播种前后常用开沟松土、地膜保墒与苗期浇水。"
-                f"请在「{e}」分类按用途挑选；种子请到「{d}」分类对照播量。"
+                f"开沟、地膜、浇水壶请到「{e}」分类按用途挑选，农具不在果蔬分类里。"
+                f"袋装种子请到「{d}」分类看说明与库存。"
                 f"下单后可在「我的订单」查看发货进度。",
                 "工具,农具,地膜,锄头,浇水,备耕",
                 13,
             ),
             _faq(
                 d,
-                "肥沃保墒地块怎么配货",
-                f"保墒较好的肥沃地块，粮作与大豆类种子出苗更稳，可到「{d}」看玉米、大豆等在售袋装；"
-                f"播种前松土、铺膜、定根水可到「{e}」选小锄、地膜与浇水壶。"
-                f"请以本站在架商品名称与说明为准，换地块类型时换问法即可，系统按分类与库存回答。",
-                "肥沃,保墒,黏土,黑土,土壤,种子,工具,配货",
+                "粮作种子怎么挑",
+                f"玉米、大豆等袋装在「{d}」分类，打开详情看说明与库存。"
+                f"小锄、地膜、浇水壶在「{e}」分类。"
+                f"请以在架商品名称和库存为准。",
+                "粮作,玉米,大豆,种子,工具,配货",
                 15,
             ),
             _faq(
                 d,
-                "偏沙易旱地块怎么配货",
-                f"偏沙易旱地更要选耐旱说明清楚的种子，并重视保墒：先看「{d}」分类商品说明，"
-                f"再在「{e}」选地膜与浇水用具。"
-                f"本站只导购在售货，不编造未上架品种。",
-                "沙土,易旱,干旱,土壤,种子,工具,地膜",
+                "耐旱种子怎么看",
+                f"说明里写了耐旱的袋装在「{d}」分类；地膜和浇水用具在「{e}」。"
+                f"只导购在售商品，没有的货请换关键词或留言管理员。",
+                "耐旱,干旱,种子,工具,地膜",
                 11,
             ),
         ],
@@ -2397,7 +2396,7 @@ _AI_SEED_PACKS: dict[str, list[tuple[str, str, str, str, int]]] = {
             "AI 助手能做什么",
             "可咨询本系统常见操作与已维护的知识条目；命中知识库后会据此回答。"
             "未匹配到相关知识时请换问法，或由管理员在知识库补充条目。",
-            "助手,FAQ,知识库,流程,问答",
+            "助手,FAQ,知识库,流程,问答,你是谁,能做什么",
             6,
         ),
     ],
@@ -2678,13 +2677,25 @@ def _sql_escape(s: str) -> str:
 # category / ticket_type 通用；repair_type / fault_type 为报修族（宿舍/物业/IT）
 _LOOKUP_INSERT_RE = re.compile(
     r"INSERT\s+(?:IGNORE\s+)?INTO\s+`?(category|ticket_type|repair_type|fault_type)`?\b"
-    r"[\s\S]{0,400}?VALUES\s*([\s\S]+?);",
+    r"[\s\S]{0,2000}?VALUES\s*([\s\S]+?);",
     re.IGNORECASE,
 )
 _LOOKUP_NAME_RE = re.compile(r"\(\s*\d+\s*,\s*'((?:[^']|'')*)'")
 
 # generic 皮允许的元分类（无业务 lookup 轴时）
 FAQ_META_CATEGORIES = frozenset({"通用", "流程", "公告", "助手"})
+
+
+def _assistant_identity_faq() -> tuple[str, str, str, str, int]:
+    """各皮共用：非业务「你是谁 / 能做什么」有着落，勿逼用户往水果类目里硬塞。"""
+    return _faq(
+        "助手",
+        "你是谁",
+        "我是本站的智能助手，可以回答站内商品、订单、挑选保存等已维护的问题；"
+        "与本站无关的闲聊、写诗或写代码请换与业务相关的问法。",
+        "你是谁,是谁,自我介绍,助手介绍,干什么的,能做什么,AI助手,你好",
+        5,
+    )
 
 
 def extract_lookup_names_from_sql(sql: str) -> list[str]:
@@ -2705,7 +2716,10 @@ def align_faq_rows_to_lookup_names(
     rows: list[tuple[str, str, str, str, int]],
     names: list[str],
 ) -> list[tuple[str, str, str, str, int]]:
-    """把皮模板里的分类名改写成本包 lookup 真名，并替换题干/正文/关键词中的旧名。"""
+    """把皮模板里的分类名改写成本包 lookup 真名，并替换题干/正文/关键词中的旧名。
+
+    「助手 / 通用 / 流程 / 公告」是知识元分类，不得被货架 lookup 改写成水果等。
+    """
     if not rows or not names:
         return rows
     pack_cats: list[str] = []
@@ -2713,8 +2727,17 @@ def align_faq_rows_to_lookup_names(
         if cat not in pack_cats:
             pack_cats.append(cat)
     mapping: dict[str, str] = {}
-    for i, old in enumerate(pack_cats):
-        mapping[old] = names[i] if i < len(names) else names[i % len(names)]
+    biz_i = 0
+    for old in pack_cats:
+        if old in FAQ_META_CATEGORIES:
+            mapping[old] = old
+            continue
+        if biz_i < len(names):
+            mapping[old] = names[biz_i]
+            biz_i += 1
+        else:
+            # 皮里多出来的分类（如农产「种子」「工具」）禁止循环贴到「水果」
+            mapping[old] = old
 
     def _rewrite(text: str) -> str:
         out = text or ""
@@ -2725,7 +2748,7 @@ def align_faq_rows_to_lookup_names(
 
     aligned: list[tuple[str, str, str, str, int]] = []
     for cat, title_s, content, keywords, hit in rows:
-        new_cat = mapping.get(cat, names[0])
+        new_cat = mapping.get(cat, cat if cat in FAQ_META_CATEGORIES else names[0])
         aligned.append(
             (
                 new_cat,
@@ -2771,6 +2794,11 @@ def build_ai_knowledge_seed_sql(
         names = extract_lookup_names_from_sql(sql_context)
         if names:
             rows = align_faq_rows_to_lookup_names(rows, names)
+    # 商城等业务皮原先没有「你是谁」；元分类条目在 align 之后追加，避免被货架改名
+    if not any(r[0] == "助手" and ("你是谁" in r[1] or "你是谁" in r[3]) for r in rows):
+        # generic 皮已有「AI 助手能做什么」，仍补「你是谁」便于口语命中
+        if not any("你是谁" in (r[1] + r[3]) for r in rows):
+            rows = list(rows) + [_assistant_identity_faq()]
     parts: list[str] = []
     for i, (cat, title_s, content, keywords, hit) in enumerate(rows):
         cond = (

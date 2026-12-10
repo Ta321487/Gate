@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * AI 助手岛：知识条目 + 会话消息 + 满意度。
@@ -30,9 +31,12 @@ public class AiAssistantStore {
     /** 无关问题固定婉拒 */
     private static final String REPLY_OFF_TOPIC =
             "我只能回答与本系统业务、流程或知识库相关的问题。请换一个与本平台功能有关的问法。";
+    /** 敏感字段拒答（不查业务表、不拼摘录） */
+    private static final String REPLY_SENSITIVE =
+            "不能提供账号口令、密钥、令牌或他人隐私。请只问本站业务相关问题（商品、价格、库存、订单等）。";
     /** 无 FAQ 且无业务数据：不调大模型补答 */
     private static final String REPLY_NO_FAQ =
-            "暂未匹配到相关知识或业务数据。请换个问法，或请管理员在「AI知识库」补充条目。";
+            "没查到对应的在售商品或说明。换个品名或问法再试试。";
     private static Boolean tableReady;
     /**
      * 交付默认关润色：有 Key 也只吐 FAQ/业务摘录原文。
@@ -89,6 +93,11 @@ public class AiAssistantStore {
         if (s == null) return "";
         String t = s.trim();
         return t.length() <= max ? t : t.substring(0, max);
+    }
+
+    /** 模型照抄摘录或丢掉规格时，改成导购口吻；规格空白不同不算丢失。 */
+    static String keepCatalogSpecs(String answer, String bizExcerpt) {
+        return AiBizContext.keepCatalogSpecs(answer, bizExcerpt);
     }
 
     private static Map<String, Object> knowledgeRow(ResultSet rs) throws SQLException {
@@ -198,6 +207,62 @@ public class AiAssistantStore {
         return best;
     }
 
+    /** 口令、令牌等敏感列名的匹配规则（对照当前库 COLUMN_NAME）。 */
+    private static final Pattern SENSITIVE_COL_NAME = Pattern.compile(
+            "(?i)(password|passwd|(^|_)pwd($|_)|secret|salt|token|api_?key|access_key|"
+                    + "private_key|public_key|id_card|idcard|bank_card|credit_card|"
+                    + "access_password|session_?id|jdbc)");
+
+    private static volatile List<String> sensitiveColumnCache;
+
+    /** 读取当前库中的敏感列名；读失败则视为无敏感列。 */
+    static List<String> sensitiveColumns() {
+        List<String> cached = sensitiveColumnCache;
+        if (cached != null) return cached;
+        List<String> out = new ArrayList<>();
+        try {
+            List<String> cols = db().query(
+                    "SELECT DISTINCT COLUMN_NAME FROM information_schema.COLUMNS "
+                            + "WHERE TABLE_SCHEMA=DATABASE()",
+                    (rs, i) -> rs.getString(1));
+            if (cols != null) {
+                for (String col : cols) {
+                    if (col == null || col.isBlank()) continue;
+                    if (SENSITIVE_COL_NAME.matcher(col).find()) {
+                        out.add(col.trim().toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            out = List.of();
+        }
+        sensitiveColumnCache = List.copyOf(out);
+        return sensitiveColumnCache;
+    }
+
+    /**
+     * 是否在打听敏感字段：问句命中当前库敏感列名则拒答；
+     * 若库中有 password 类列，同时把「密码」「口令」视为同义问法。
+     */
+    static boolean looksSensitive(String question) {
+        if (question == null || question.isBlank()) return false;
+        String q = question.toLowerCase(Locale.ROOT);
+        List<String> cols = sensitiveColumns();
+        boolean hasPasswordCol = false;
+        for (String col : cols) {
+            if (q.contains(col)) return true;
+            String compact = col.replace("_", "");
+            if (compact.length() >= 4 && q.contains(compact)) return true;
+            if (col.contains("password") || col.contains("passwd") || col.contains("pwd")) {
+                hasPasswordCol = true;
+            }
+        }
+        if (hasPasswordCol && (q.contains("密码") || q.contains("口令"))) {
+            return true;
+        }
+        return false;
+    }
+
     /** 明显偏离业务助手：写诗/写代码/算题/闲聊等 */
     static boolean looksOffTopic(String question) {
         if (question == null || question.isBlank()) return false;
@@ -276,12 +341,22 @@ public class AiAssistantStore {
         Map<String, Object> faq = null;
         String bizExcerpt = null;
 
-        if (looksOffTopic(q)) {
+        if (looksSensitive(q)) {
+            answer = REPLY_SENSITIVE;
+            source = "sensitive";
+        } else if (looksOffTopic(q)) {
             answer = REPLY_OFF_TOPIC;
             source = "off_topic";
         } else {
-            bizExcerpt = AiBizContext.buildExcerpt(username, q, cat);
+            String priorUser = findPriorSubstantiveUserQuestion(username, q);
+            bizExcerpt = AiBizContext.buildExcerpt(username, q, cat, priorUser);
             faq = matchFaq(q, cat);
+            // 货架已命中条目时，勿用「储存常识」FAQ 盖住价格库存（否则会说「列表没有」）
+            if (AiBizContext.hasCatalogItems(bizExcerpt)
+                    && (AiBizContext.looksLikeShelfProbe(q) || AiBizContext.isSessionFollowUp(q)
+                    || (priorUser != null && !priorUser.isBlank()))) {
+                faq = null;
+            }
             if ((bizExcerpt == null || bizExcerpt.isBlank()) && faq == null) {
                 answer = REPLY_NO_FAQ;
                 source = "fallback";
@@ -299,6 +374,14 @@ public class AiAssistantStore {
                     sys.append("只能依据下方提供的【业务数据】与【知识摘录】用简洁中文回答，");
                     sys.append("可稍作口语化改写，不得编造列表中不存在的商品/订单/工单，");
                     sys.append("不得写诗、写代码或闲聊，不得替用户下单或改状态。");
+                    sys.append("列出商品时必须带上业务数据里的规格（同名不同价的两条要写出各自规格，禁止只报品名和价格）。");
+                    sys.append("禁止把【条目】【购物车】【我的订单】等内部摘录原样贴进回答，禁止输出 available 等英文状态。");
+                    sys.append("用户问商品时根据条目里的非敏感字段回答（规格、库存、价格、产地、采摘、简介等）；");
+                    sys.append("条目没写的字段就说货架上没写这项，禁止让用户去找管理员补知识库。");
+                    sys.append("空购物车和暂无订单不要主动说。");
+                    sys.append("必须承接本会话上文已提到的商品/问题，用户短追问（数量、这个、还有吗、多少钱等）");
+                    sys.append("时不要装作不记得。用户已选定某一规格后只确认该规格、价格和库存，");
+                    sys.append("禁止再列出其它规格，禁止再问要哪一种。");
                     if (bizExcerpt != null && !bizExcerpt.isBlank()) {
                         sys.append("\n【业务数据】\n").append(clip(bizExcerpt, 2500));
                     }
@@ -309,10 +392,11 @@ public class AiAssistantStore {
                     }
                     List<Map<String, String>> msgs = new ArrayList<>();
                     msgs.add(Map.of("role", "system", "content", sys.toString()));
+                    appendRecentChatTurns(msgs, username, q);
                     msgs.add(Map.of("role", "user", "content", q));
                     String llm = DeepSeekClient.chat(msgs);
                     if (llm != null && !llm.isBlank()) {
-                        answer = llm;
+                        answer = keepCatalogSpecs(llm, bizExcerpt);
                         if (bizExcerpt != null && !bizExcerpt.isBlank() && faq != null) {
                             source = "deepseek+biz+faq";
                         } else if (bizExcerpt != null && !bizExcerpt.isBlank()) {
@@ -328,13 +412,18 @@ public class AiAssistantStore {
                         answer = String.valueOf(faq.get("content"));
                         source = "faq";
                     } else if (bizExcerpt != null && !bizExcerpt.isBlank()) {
-                        answer = bizExcerpt;
+                        answer = AiBizContext.hasCatalogItems(bizExcerpt)
+                                ? AiBizContext.toBuyerReply(bizExcerpt)
+                                : AiBizContext.softenDump(bizExcerpt);
                         source = "biz";
                     }
                 }
             }
         }
 
+        if (answer != null && !answer.isBlank()) {
+            answer = AiBizContext.sanitizeUserReply(answer, bizExcerpt);
+        }
         Map<String, Object> assistant = saveMessage(username, "assistant", answer, source, cat);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("reply", assistant);
@@ -374,6 +463,81 @@ public class AiAssistantStore {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /**
+     * 上一轮带实义的用户问句（跳过短追问），供货架摘录承接会话。
+     * 当前 user 句已在 ask 开头入库，查库时跳过与本轮相同的最新一条。
+     */
+    static String findPriorSubstantiveUserQuestion(String username, String currentQ) {
+        if (!ready() || username == null || username.isBlank()) return null;
+        List<Map<String, Object>> rows;
+        try {
+            rows = db().query(
+                    "SELECT role, content FROM sys_ai_message WHERE username=? ORDER BY id DESC LIMIT 12",
+                    (rs, i) -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("role", rs.getString("role"));
+                        m.put("content", rs.getString("content"));
+                        return m;
+                    },
+                    username);
+        } catch (Exception e) {
+            return null;
+        }
+        if (rows == null || rows.isEmpty()) return null;
+        boolean skippedCurrent = false;
+        for (Map<String, Object> row : rows) {
+            String role = String.valueOf(row.getOrDefault("role", ""));
+            String content = String.valueOf(row.getOrDefault("content", "")).trim();
+            if (!"user".equalsIgnoreCase(role) || content.isBlank()) continue;
+            if (!skippedCurrent && currentQ != null && content.equals(currentQ.trim())) {
+                skippedCurrent = true;
+                continue;
+            }
+            if (AiBizContext.isSessionFollowUp(content)) continue;
+            if (content.length() < 2) continue;
+            return clip(content, 200);
+        }
+        return null;
+    }
+
+    /** 把近期对话（不含本轮）按时间正序塞进润色消息，让模型记得上文品名。 */
+    static void appendRecentChatTurns(List<Map<String, String>> msgs, String username, String currentQ) {
+        if (msgs == null || !ready() || username == null || username.isBlank()) return;
+        List<Map<String, Object>> rows;
+        try {
+            rows = db().query(
+                    "SELECT role, content FROM sys_ai_message WHERE username=? ORDER BY id DESC LIMIT 8",
+                    (rs, i) -> {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("role", rs.getString("role"));
+                        m.put("content", rs.getString("content"));
+                        return m;
+                    },
+                    username);
+        } catch (Exception e) {
+            return;
+        }
+        if (rows == null || rows.isEmpty()) return;
+        List<Map<String, String>> chron = new ArrayList<>();
+        boolean skippedCurrent = false;
+        for (Map<String, Object> row : rows) {
+            String role = String.valueOf(row.getOrDefault("role", "")).trim().toLowerCase(Locale.ROOT);
+            String content = clip(String.valueOf(row.getOrDefault("content", "")), 800);
+            if (content.isBlank()) continue;
+            if (!"user".equals(role) && !"assistant".equals(role)) continue;
+            if (!skippedCurrent && "user".equals(role) && currentQ != null && content.equals(currentQ.trim())) {
+                skippedCurrent = true;
+                continue;
+            }
+            chron.add(0, Map.of("role", role, "content", content));
+        }
+        int maxTurns = 6;
+        if (chron.size() > maxTurns) {
+            chron = chron.subList(chron.size() - maxTurns, chron.size());
+        }
+        msgs.addAll(chron);
+    }
+
     public static Map<String, Object> pageMessages(String username, int page, int size) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("list", List.of());
@@ -399,6 +563,63 @@ public class AiAssistantStore {
         out.put("total", t);
         out.put("page", page);
         out.put("size", size);
+        return out;
+    }
+
+    /** 管理端：全站对话（不按当前登录人过滤） */
+    public static Map<String, Object> pageAdminMessages(int page, int size) {
+        Map<String, Object> out = emptyPage(page, size);
+        if (!ready()) return out;
+        int p = out.get("page") instanceof Number n ? n.intValue() : 1;
+        int s = out.get("size") instanceof Number n ? n.intValue() : 20;
+        Integer total = db().queryForObject("SELECT COUNT(*) FROM sys_ai_message", Integer.class);
+        int t = total == null ? 0 : total;
+        List<Map<String, Object>> list = db().query(
+                "SELECT * FROM sys_ai_message ORDER BY id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> messageRow(rs), s, (p - 1) * s);
+        out.put("list", list);
+        out.put("total", t);
+        return out;
+    }
+
+    /** 管理端：全站满意度反馈 */
+    public static Map<String, Object> pageAdminFeedback(int page, int size) {
+        Map<String, Object> out = emptyPage(page, size);
+        if (!ready()) return out;
+        int p = out.get("page") instanceof Number n ? n.intValue() : 1;
+        int s = out.get("size") instanceof Number n ? n.intValue() : 20;
+        Integer total = db().queryForObject("SELECT COUNT(*) FROM sys_ai_feedback", Integer.class);
+        int t = total == null ? 0 : total;
+        List<Map<String, Object>> list = db().query(
+                "SELECT f.id, f.username, f.message_id, f.satisfied, f.comment, f.created_at, "
+                        + "m.content AS message_content, m.role AS message_role "
+                        + "FROM sys_ai_feedback f LEFT JOIN sys_ai_message m ON m.id=f.message_id "
+                        + "ORDER BY f.id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("id", rs.getLong("id"));
+                    m.put("username", rs.getString("username"));
+                    m.put("messageId", rs.getObject("message_id"));
+                    m.put("satisfied", rs.getInt("satisfied") == 1);
+                    m.put("comment", rs.getString("comment"));
+                    m.put("createdAt", fmt(rs.getTimestamp("created_at")));
+                    m.put("messageContent", rs.getString("message_content"));
+                    m.put("messageRole", rs.getString("message_role"));
+                    return m;
+                }, s, (p - 1) * s);
+        out.put("list", list);
+        out.put("total", t);
+        return out;
+    }
+
+    private static Map<String, Object> emptyPage(int page, int size) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        int p = page < 1 ? 1 : page;
+        int s = size < 1 ? 20 : size;
+        out.put("list", List.of());
+        out.put("total", 0);
+        out.put("page", p);
+        out.put("size", s);
         return out;
     }
 

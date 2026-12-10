@@ -50,7 +50,6 @@
             <div class="bubble" :class="n.role === 'assistant' ? 'bot' : 'me'">
               <p class="body">{{ n.content }}</p>
               <div v-if="n.role === 'assistant'" class="actions">
-                <el-tag size="small" type="info">{{ n.source || 'faq' }}</el-tag>
                 <button type="button" class="link" @click="speak(n.content)">播报</button>
                 <template v-if="!n.feedbackGiven">
                   <button type="button" class="link ok" @click="feedback(n, true)">满意</button>
@@ -66,13 +65,20 @@
           <div class="tools">
             <label class="cat-field">
               <span class="cat-label">品类</span>
-              <el-input
+              <el-select
                 v-model="category"
                 size="small"
                 clearable
+                filterable
                 :placeholder="categoryPlaceholder"
-                maxlength="32"
-              />
+              >
+                <el-option
+                  v-for="c in categoryOptions"
+                  :key="c.id"
+                  :label="c.name"
+                  :value="c.name"
+                />
+              </el-select>
             </label>
             <el-upload :show-file-list="false" :http-request="uploadAsk" accept="image/*">
               <el-button size="small">上传图片</el-button>
@@ -127,12 +133,7 @@ const route = useRoute()
 const enabled = computed(() => hasCap('ai_assistant'))
 const labels = computed(() => schemaLabels())
 const pageTitle = computed(() => labels.value.aiAssistantPageTitle || 'AI智能助手')
-const categoryPlaceholder = computed(() => {
-  const t = pageTitle.value || ''
-  if (t.includes('农产品') || t.includes('导购')) return '品类（如水果）'
-  if (t.includes('阅读') || t.includes('图书')) return '分类（可选）'
-  return '分类（可选）'
-})
+const categoryPlaceholder = computed(() => '分类（可选）')
 const emptyHint = computed(() =>
   canChat.value ? '先提一个问题，或点上方热门。' : '登录后可对话；可先浏览热门问答。',
 )
@@ -144,6 +145,8 @@ const hot = ref([])
 const list = ref([])
 const draft = ref('')
 const category = ref('')
+/** 选项来自分类接口，与站点分类表一致 */
+const categoryOptions = ref([])
 const asking = ref(false)
 const clearing = ref(false)
 const deepseekConfigured = ref(false)
@@ -174,6 +177,20 @@ async function loadHot() {
     replyPolishEnabled.value = !!res.data?.replyPolishEnabled
   } catch {
     hot.value = []
+  }
+}
+
+async function loadCategories() {
+  try {
+    const res = await http.get('/api/categories')
+    const rows = res.data || res || []
+    categoryOptions.value = Array.isArray(rows) ? rows.filter((c) => c && c.name) : []
+    // 已选值若不在表内则清空，避免手输残留
+    if (category.value && !categoryOptions.value.some((c) => c.name === category.value)) {
+      category.value = ''
+    }
+  } catch {
+    categoryOptions.value = []
   }
 }
 
@@ -343,7 +360,7 @@ watch(open, async (v) => {
     return
   }
   fabUnread.value = false
-  await loadHot()
+  await Promise.all([loadHot(), loadCategories()])
   await loadMessages()
   await scrollBottom()
 })
@@ -360,7 +377,10 @@ onMounted(() => {
   window.addEventListener(OPEN_EVENT, openPanel)
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('pagehide', stopSpeak)
-  if (enabled.value) loadHot()
+  if (enabled.value) {
+    loadHot()
+    loadCategories()
+  }
 })
 onUnmounted(() => {
   stopSpeak()
@@ -632,10 +652,16 @@ defineExpose({ openPanel })
   font-size: 12px;
   color: var(--portal-muted, #64748b);
 }
-.cat-field :deep(.el-input__wrapper) {
+.cat-field :deep(.el-input__wrapper),
+.cat-field :deep(.el-select__wrapper) {
   box-shadow: none !important;
   background: transparent;
   padding-left: 0;
+}
+.cat-field :deep(.el-select) {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
 }
 .send-row {
   display: flex;

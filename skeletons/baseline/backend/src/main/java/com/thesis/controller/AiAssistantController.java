@@ -67,6 +67,26 @@ public class AiAssistantController {
         return R.ok(AiAssistantStore.stats());
     }
 
+    @GetMapping("/admin/messages")
+    public R<Map<String, Object>> adminMessages(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            HttpSession session) {
+        AdminAuth.requireSuperAdmin(session);
+        requireReady();
+        return R.ok(AiAssistantStore.pageAdminMessages(page, size));
+    }
+
+    @GetMapping("/admin/feedback")
+    public R<Map<String, Object>> adminFeedback(
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size,
+            HttpSession session) {
+        AdminAuth.requireSuperAdmin(session);
+        requireReady();
+        return R.ok(AiAssistantStore.pageAdminFeedback(page, size));
+    }
+
     @GetMapping("/messages")
     public R<Map<String, Object>> messages(
             @RequestParam(defaultValue = "1") int page,
