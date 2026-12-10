@@ -489,7 +489,7 @@ const FLAVORS = {
   },
 }
 
-/** 页脚短句：跟领域皮走，不另开随机轴 */
+/** 页脚短句 */
 const FOOTER_TAGS = {
   library: '馆藏服务台',
   equipment: '设备借还窗口',

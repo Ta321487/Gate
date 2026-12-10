@@ -14,8 +14,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * 门户留言：列表可读；发表需登录；删除/回复仅平台超管。
- * 多店：channel=user（买家↔平台）/ merchant（商家↔平台）。
+ * 门户留言：列表可读；发表需登录；删除与回复仅平台超管。
+ * 多店：channel=user（买家↔平台）、merchant（商家↔平台）。
  */
 @RestController
 @RequestMapping("/api/guestbook")

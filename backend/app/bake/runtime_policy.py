@@ -228,6 +228,24 @@ FIELDS: tuple[tuple[str, str, str, str, str, str], ...] = (
     ),
 )
 
+#: 交付包 lean 时仍必须写出的常量（鉴权 / 壳控制器硬引用；缺则 javac 红）。
+ALWAYS_EMIT_CONSTS: frozenset[str] = frozenset(
+    {
+        "AUTH_LOCK_MAX_ATTEMPTS",
+        "AUTH_LOCK_MINUTES",
+        "AUTH_PASSWORD_MAX_DAYS",
+        "AUTH_REMEMBER_DAYS",
+        "AUTH_PASSWORD_MIN_LENGTH",
+        "AUTH_SESSION_IDLE_MINUTES",
+        "AUTH_MAX_SESSIONS",
+        "AUTH_REQUIRE_INVITE",
+        "AUTH_REQUIRE_EMAIL_ACTIVATE",
+        "SENSITIVE_CONFIRM",
+        "COMMISSION_ENABLED",
+        "SHOP_MARKETPLACE",
+    }
+)
+
 #: 能力开关：(yml 键, Java 常量)。类型固定 boolean、默认 false；
 #: binder 字段名由 yml 键转小驼峰（测试会对骨架做机械校验）。
 FLAG_KEYS: tuple[tuple[str, str], ...] = (
@@ -336,13 +354,42 @@ def _runtime_context(domain: str, spec: dict[str, Any]) -> dict[str, Any]:
     from app.bake.catalog import DOMAINS
     from app.bake.domains import DOMAIN_CAPABILITIES
 
-    runtime = dict(spec.get("runtime") or {})
-    if not runtime:
-        runtime = dict((DOMAINS.get(domain) or {}).get("runtime") or {})
+    # 目录 runtime 作底；spec 只覆盖已写键。残缺 overlay（只写 enable_ticket）
+    # 不得冲掉本题条目表。
+    catalog_rt = dict((DOMAINS.get(domain) or {}).get("runtime") or {})
+    overlay = dict(spec.get("runtime") or {})
+    runtime = {**catalog_rt, **overlay}
     caps = set(spec.get("capabilities") or DOMAIN_CAPABILITIES.get(domain) or [])
     schema = spec.get("schema") or {}
     archive_ent = (schema.get("entities") or {}).get("archive") or {}
     return {"runtime": runtime, "caps": caps, "schema": schema, "archive_ent": archive_ent}
+
+
+#: 域目录 runtime 表位 → AppPolicy 常量。对账只认目录值，不认骨架 book/product。
+_CATALOG_TABLE_CONSTS: tuple[tuple[str, str], ...] = (
+    ("archive_category_table", "ARCHIVE_CATEGORY_TABLE"),
+    ("archive_item_table", "ARCHIVE_ITEM_TABLE"),
+    ("archive_tag_table", "ARCHIVE_TAG_TABLE"),
+    ("archive_item_tag_table", "ARCHIVE_ITEM_TAG_TABLE"),
+    ("order_cart_table", "ORDER_CART_TABLE"),
+    ("order_table", "ORDER_TABLE"),
+    ("order_line_table", "ORDER_LINE_TABLE"),
+    ("slot_table", "SLOT_TABLE"),
+    ("reservation_table", "RESERVATION_TABLE"),
+)
+
+
+def catalog_table_consts(domain: str) -> dict[str, str]:
+    """本题目录写了的表名。空目录不编造。"""
+    from app.bake.catalog import DOMAINS
+
+    rt = (DOMAINS.get(domain) or {}).get("runtime") or {}
+    out: dict[str, str] = {}
+    for key, const in _CATALOG_TABLE_CONSTS:
+        val = rt.get(key)
+        if val:
+            out[const] = str(val)
+    return out
 
 
 def collect(domain: str, spec: dict[str, Any]) -> dict[str, Any]:
@@ -363,8 +410,11 @@ def collect(domain: str, spec: dict[str, Any]) -> dict[str, Any]:
 
     # ---- 档案表位与档案侧开关 ----
     if "archive" in caps:
-        out["ARCHIVE_CATEGORY_TABLE"] = str(runtime.get("archive_category_table") or "category")
-        out["ARCHIVE_ITEM_TABLE"] = str(runtime.get("archive_item_table") or "book")
+        cat = runtime.get("archive_category_table") or "category"
+        out["ARCHIVE_CATEGORY_TABLE"] = str(cat)
+        item = runtime.get("archive_item_table")
+        if item:
+            out["ARCHIVE_ITEM_TABLE"] = str(item)
         if archive_ent.get("softDelete"):
             out["ARCHIVE_SOFT_DELETE"] = True
         if archive_ent.get("userPublish"):
@@ -492,7 +542,9 @@ def collect(domain: str, spec: dict[str, Any]) -> dict[str, Any]:
             out["POINTS_PAY_ENABLED"] = True
 
     # ---- 能力开关（caps / 域特判）----
-    if "order_review" in caps:
+    from app.bake.features.order_extras import domain_wants_order_review
+
+    if domain_wants_order_review(domain, caps):
         out["ORDER_REVIEW_ENABLED"] = True
     if "favorites" in caps:
         out["FAVORITES_ENABLED"] = True
@@ -759,16 +811,19 @@ def default_values() -> dict[str, Any]:
     return {f[1]: _literal_from_default(f[2], f[3]) for f in all_fields()}
 
 
-def render(values: dict[str, Any] | None = None) -> str:
-    """渲染 AppPolicy.java（未给出的常量回落到类内默认值）。"""
+def render(values: dict[str, Any] | None = None, *, lean: bool = False) -> str:
+    """渲染 AppPolicy.java。
+
+    - ``lean=False``（默认）：骨架全集，缺省回落默认值——供三骨架对账。
+    - ``lean=True``：只写 ``values`` 里出现的常量（交付包）；禁止把异域 false 开关塞进 ZIP。
+    """
     given = dict(values or {})
     lines = [
         f"package {POLICY_PACKAGE};",
         "",
         "/**",
-        " * 非单据业务规则与功能开关（档案表位、下拉主数据、订单/预约表等）。",
-        " * <p>按本课题需求生成；单据相关常量见 {@link TicketPolicy}，两处不要互相搬键。</p>",
-        " * <p>需要调整业务口径时改这里的常量即可。</p>",
+        " * 本课题业务规则与功能开关（档案表位、下拉、订单等）。",
+        " * <p>按本课题需求生成；需要调整业务口径时改这里的常量即可。</p>",
         " */",
         f"public final class {POLICY_CLASS} {{",
         "",
@@ -776,6 +831,8 @@ def render(values: dict[str, Any] | None = None) -> str:
     ]
     for group in ("table", "label", "numeric", "flag"):
         rows = [f for f in all_fields() if f[5] == group]
+        if lean:
+            rows = [f for f in rows if f[1] in given]
         if not rows:
             continue
         lines.append("")
@@ -794,19 +851,14 @@ def write_policy(dest: Path | str, domain: str, spec: dict[str, Any]) -> Path | 
     """把本项目的非单据策略写成 Java 类；骨架缺目录时跳过（非 Java 交付）。
 
     路径跟当前学生包根走（remap 后的 ``com.campus.*``），禁止写死 thesis 导致填岛同步空写。
+    交付包走 lean：只写本题 collect + 常驻鉴权/壳常量。
     """
-    from app.bake.java_package import java_package_of_file, resolve_student_config_java
+    from app.bake.policy_lean import write_lean_app_policy
 
     dest_p = Path(dest)
-    path = resolve_student_config_java(dest_p, POLICY_CLASS)
-    if path is None:
-        return None
-    pkg = java_package_of_file(dest_p, path)
-    text = render(collect(domain, spec))
-    if pkg != POLICY_PACKAGE:
-        text = text.replace(f"package {POLICY_PACKAGE};", f"package {pkg};", 1)
-    path.write_text(text, encoding="utf-8")
-    return path
+    merged = dict(spec)
+    merged["domain"] = domain
+    return write_lean_app_policy(dest_p, domain, merged)
 
 
 def policy_preview(domain: str, spec: dict[str, Any]) -> str:

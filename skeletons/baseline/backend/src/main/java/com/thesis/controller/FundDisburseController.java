@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 资助发放台账旁路岛：管理端登记发放与查看台账/合计。
+ * 资助发放台账旁路岛：管理端登记发放与查看台账、合计。
  * 只记发放事实，不做额度扣减（额度台账是 balance_ledger）。
  */
 @RestController

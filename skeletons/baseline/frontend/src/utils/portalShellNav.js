@@ -189,17 +189,17 @@ export function accountFaceFromDelivered(delivered = APP_DELIVERED) {
 }
 
 /** 演艺皮用观演，影院皮用观影 */
-function cinemaFaceFromDelivered(delivered = APP_DELIVERED) {
+function cinemaSkinFromDelivered(delivered = APP_DELIVERED) {
   const s = delivered?.schema || {}
-  return String(s.cinemaFace || s.labels?.cinemaFace || '').trim() || 'cinema'
+  return String(s.cinemaSkin || s.labels?.cinemaSkin || '').trim() || 'cinema'
 }
 
 /** 脸对应的短文案（标题/导语）；须学生可见口语 */
 export function accountFaceCopy(face, delivered = APP_DELIVERED) {
   const f = String(face || 'plain')
-  const showTitle = cinemaFaceFromDelivered(delivered) === 'performance' ? '我的观演' : '我的观影'
+  const showTitle = cinemaSkinFromDelivered(delivered) === 'performance' ? '我的观演' : '我的观影'
   const showLead =
-    cinemaFaceFromDelivered(delivered) === 'performance'
+    cinemaSkinFromDelivered(delivered) === 'performance'
       ? '资料与安全设置；订票相关入口也在下面。'
       : '资料与安全设置；订票相关入口也在下面。'
   const table = {

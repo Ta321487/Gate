@@ -216,7 +216,7 @@ def scrub_account_face_copy_js(text: str, face: Face) -> str:
         if fid == "showcard":
             entries.append(
                 "    showcard: {\n"
-                "      title: cinemaFaceFromDelivered(delivered) === 'performance' "
+                "      title: cinemaSkinFromDelivered(delivered) === 'performance' "
                 "? '我的观演' : '我的观影',\n"
                 "      lead: '资料与安全设置；订票相关入口也在下面。',\n"
                 "    },"
@@ -230,9 +230,9 @@ def scrub_account_face_copy_js(text: str, face: Face) -> str:
     if face == "showcard":
         new_fn = (
             "/** 演艺皮用观演，影院皮用观影 */\n"
-            "function cinemaFaceFromDelivered(delivered = APP_DELIVERED) {\n"
+            "function cinemaSkinFromDelivered(delivered = APP_DELIVERED) {\n"
             "  const s = delivered?.schema || {}\n"
-            "  return String(s.cinemaFace || s.labels?.cinemaFace || '').trim() || 'cinema'\n"
+            "  return String(s.cinemaSkin || s.labels?.cinemaSkin || '').trim() || 'cinema'\n"
             "}\n"
             "\n"
             "/** 脸对应的短文案（标题/导语）；须学生可见口语 */\n"
@@ -252,10 +252,10 @@ def scrub_account_face_copy_js(text: str, face: Face) -> str:
             "}\n"
         )
 
-    # 替换 cinemaFaceFromDelivered（若有）+ accountFaceCopy 整段
+    # 替换 cinemaSkinFromDelivered（若有）+ accountFaceCopy 整段
     pat = re.compile(
         r"(?:/\*\* 演艺皮用观演[\s\S]*?\*/\s*)?"
-        r"(?:function cinemaFaceFromDelivered[\s\S]*?\n\}\n\s*)?"
+        r"(?:function cinemaSkinFromDelivered[\s\S]*?\n\}\n\s*)?"
         r"/\*\* 脸对应的短文案[\s\S]*?\*/\s*"
         r"export function accountFaceCopy\([\s\S]*?\n\}\n",
         re.M,
@@ -271,7 +271,7 @@ def scrub_account_face_copy_js(text: str, face: Face) -> str:
         if face != "showcard":
             text = re.sub(
                 r"/\*\* 演艺皮用观演[\s\S]*?\*/\s*"
-                r"function cinemaFaceFromDelivered[\s\S]*?\n\}\n\s*",
+                r"function cinemaSkinFromDelivered[\s\S]*?\n\}\n\s*",
                 "",
                 text,
                 count=1,
@@ -305,7 +305,7 @@ def scan_account_face_leaks(text_css: str, text_js: str, face: Face) -> list[str
     if start >= 0:
         end = text_js.find("\nexport function ", start + 10)
         if end < 0:
-            end = text_js.find("\nfunction cinemaFaceFromDelivered", start + 10)
+            end = text_js.find("\nfunction cinemaSkinFromDelivered", start + 10)
         if end < 0:
             end = text_js.find("\n/** 脸对应的短文案", start + 10)
         if end < 0:

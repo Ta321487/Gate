@@ -265,7 +265,7 @@ public class MessageStore {
                 out = out.replace("{{" + key + "}}", val);
             }
         }
-        // 未替换占位符清空，避免把 {{x}} 打进学生包
+        // 未替换占位符清空，避免把 {{x}} 留在正文里
         out = out.replaceAll("\\{\\{[a-zA-Z0-9_]+\\}\\}", "");
         return out;
     }

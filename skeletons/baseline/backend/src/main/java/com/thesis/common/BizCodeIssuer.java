@@ -3,10 +3,7 @@ package com.thesis.common;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * 学生包可见业务号签发（工厂编号合同 C 层）。
- * 前缀表语义保留（CERT≠PK≠VF≠VIS）；正文统一单调序，禁止各处散落 nanoTime/Random。
- */
+
 public final class BizCodeIssuer {
 
     private static final AtomicLong SEQ = new AtomicLong(System.currentTimeMillis());

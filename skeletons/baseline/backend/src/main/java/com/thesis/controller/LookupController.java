@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-/** standalone 报修：楼栋 / 房间 / 类型下拉。 */
+/** standalone 报修：楼栋、房间、类型下拉。 */
 @RestController
 @RequestMapping("/api/lookups")
 public class LookupController {

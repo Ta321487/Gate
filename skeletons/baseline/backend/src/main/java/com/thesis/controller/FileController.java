@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
-/** 已上传文件列表。开题写到文件管理才挂菜单。 */
+
 @RestController
 public class FileController {
 

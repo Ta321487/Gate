@@ -21,6 +21,30 @@ def _read(path: Path) -> str:
     return ""
 
 
+# 无单据包收口会把工作台改名为 AdminDashboard，已写出的 gate.files 仍写 TicketDashboard。
+_WORKBENCH_FILE_ALIAS = {
+    "TicketDashboardController.java": "AdminDashboardController.java",
+    "TicketDashboard.vue": "AdminDashboard.vue",
+}
+
+
+def _contract_file_present(workspace: Path, rp: str, pkg_root: Path, java_root: Path) -> bool:
+    if (workspace / rp).exists():
+        return True
+    # 契约仍写 com/thesis/... 时，按包内相对路径查找
+    marker = "/com/thesis/"
+    if marker in f"/{rp}":
+        suffix = rp.split("com/thesis/", 1)[-1]
+        if (pkg_root / Path(suffix)).is_file():
+            return True
+        name = Path(suffix).name
+        return any(
+            str(p).replace("\\", "/").endswith("/" + suffix)
+            for p in java_root.rglob(name)
+        )
+    return False
+
+
 def _has_files(workspace: Path, rels: list[str]) -> tuple[bool, list[str]]:
     from app.bake.java_package import find_java_package_root
 
@@ -29,21 +53,12 @@ def _has_files(workspace: Path, rels: list[str]) -> tuple[bool, list[str]]:
     missing: list[str] = []
     for r in rels:
         rp = str(r).replace("\\", "/")
-        if (workspace / rp).exists():
+        if _contract_file_present(workspace, rp, pkg_root, java_root):
             continue
-        # 契约仍写 com/thesis/... 时，按包内相对路径查找
-        marker = "/com/thesis/"
-        if marker in f"/{rp}":
-            suffix = rp.split("com/thesis/", 1)[-1]
-            candidate = pkg_root / Path(suffix)
-            if candidate.is_file():
-                continue
-            hits = [
-                p
-                for p in java_root.rglob(Path(suffix).name)
-                if str(p).replace("\\", "/").endswith("/" + suffix)
-            ]
-            if hits:
+        alt = _WORKBENCH_FILE_ALIAS.get(Path(rp).name)
+        if alt:
+            alt_rp = rp[: -len(Path(rp).name)] + alt
+            if _contract_file_present(workspace, alt_rp, pkg_root, java_root):
                 continue
         missing.append(r)
     return len(missing) == 0, missing
@@ -277,9 +292,13 @@ def _checklist_feature_ok(
             fe / "views" / "admin" / "LookupTypesAdmin.vue"
         ).exists()
     if "工作台" in name:
-        return (be / "controller" / "TicketDashboardController.java").exists() and (
+        java_ok = (be / "controller" / "AdminDashboardController.java").is_file() or (
+            be / "controller" / "TicketDashboardController.java"
+        ).is_file()
+        vue_ok = (fe / "views" / "admin" / "AdminDashboard.vue").is_file() or (
             fe / "views" / "admin" / "TicketDashboard.vue"
-        ).exists()
+        ).is_file()
+        return java_ok and vue_ok
     # 报废/出入库/申购入库：须先于「物资」档案浏览分支，避免误判为 ArchiveBrowse
     if "报废" in name or "盘点" in name or "出入库" in name or "入出库" in name:
         store_ok = (be / "service" / "StockIoStore.java").exists()

@@ -1,4 +1,4 @@
-/** 档案/单据 datetime 字段：步长与 Element Plus 禁用分钟/秒 */
+/** datetime 字段：步长与 Element Plus 禁用分钟/秒 */
 
 /** @param {number|string|null|undefined} step */
 export function normalizeTimeStepMinutes(step) {

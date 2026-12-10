@@ -47,7 +47,7 @@ const props = defineProps({
   intervalMs: { type: Number, default: 5600 },
 })
 
-/** 管理端 sys_banner 为真源；仅库空时用包内 portalBanners 兜底（禁止双源拼帧） */
+
 const apiBanners = ref([])
 const raw = computed(() => {
   const baked = Array.isArray(APP_DELIVERED?.portalBanners) ? APP_DELIVERED.portalBanners : []

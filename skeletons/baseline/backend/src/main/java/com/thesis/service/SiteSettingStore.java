@@ -7,10 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 站点浅设置（sys_site_setting）。
- * 只承载名称/Logo/登录背景/脱敏/维护条；禁止把工厂 AppPolicy 键摊进本表。
- */
+
 public final class SiteSettingStore {
 
     public static final String KEY_SITE_NAME = "site_name";

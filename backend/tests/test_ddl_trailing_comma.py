@@ -6,7 +6,11 @@ import re
 import unittest
 
 from app.bake.engine_sql import domain_sql
-from app.bake.sql.ddl_edit import inject_missing_columns, map_create_table
+from app.bake.sql.ddl_edit import (
+    inject_missing_columns,
+    map_create_table,
+    sanitize_sql_escaped_newlines,
+)
 
 
 class DdlTrailingCommaTests(unittest.TestCase):
@@ -66,6 +70,13 @@ CREATE TABLE IF NOT EXISTS claim (
 """
         out = map_create_table(sql, "claim", lambda b: b)
         self.assertNotRegex(out, r",\s*\)")
+
+    def test_sanitize_literal_backslash_n(self) -> None:
+        dirty = "seller_note VARCHAR(255) DEFAULT '',\\n  buy_notice TEXT NULL,"
+        clean = sanitize_sql_escaped_newlines(dirty)
+        self.assertNotIn("\\n", clean)
+        self.assertIn("',\n  buy_notice", clean)
+        self.assertEqual(sanitize_sql_escaped_newlines("ok\nalready"), "ok\nalready")
 
 
 if __name__ == "__main__":

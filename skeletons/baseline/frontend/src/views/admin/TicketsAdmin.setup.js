@@ -123,7 +123,7 @@ function applyApprovePhrase(v) {
   audit.remark = text
   audit.phrasePick = ''
 }
-// 事件等级 → 处理时限（工程生成: ticket-level-sla-*-days 由 /api/tickets 回显）
+
 const levelSlaDays = ref('')
 const dutyNotifyOn = ref(false)
 const levelSlaHint = computed(() => labels.value.levelSlaHint || '')

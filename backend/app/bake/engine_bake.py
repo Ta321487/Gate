@@ -248,6 +248,9 @@ def _bake_project_body(
                 style=_uc_style,
                 spec=spec if isinstance(spec, dict) else None,
             )
+    from app.bake.sql.ddl_edit import sanitize_sql_escaped_newlines
+
+    sql = sanitize_sql_escaped_newlines(sql)
     _write(dest / "sql" / "schema.sql", sql)
 
     from app.bake.demo_covers import materialize_demo_uploads

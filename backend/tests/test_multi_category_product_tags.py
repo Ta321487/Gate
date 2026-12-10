@@ -233,6 +233,12 @@ class MultiCategoryProductTagsTests(unittest.TestCase):
         self.assertIn("multiCategory", browse)
         self.assertIn("categoryIds", browse)
         self.assertIn("tagNames", browse)
+        # 模板须挂 setup.js，禁止把 onCategoryChange 内联回单体 .vue（换分类不同步/踢登录会复发）
+        browse_vue_raw = (
+            BASELINE / "frontend/src/views/user/ArchiveBrowse.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn('src="./ArchiveBrowse.setup.js"', browse_vue_raw)
+        self.assertNotIn("function onCategoryChange", browse_vue_raw)
 
         # 门户 ?categoryId= 在多维包须写进 categoryIds 再查，禁止只剥 categoryId 导致空筛
         browse_js = (
@@ -246,7 +252,25 @@ class MultiCategoryProductTagsTests(unittest.TestCase):
             "if (!ids.length && categoryId.value",
             browse_js,
         )
-        self.assertIn("dropRouteCat", browse_js)
+        # 筛条改分类须写回地址栏（含换选，不只清空）
+        self.assertIn("syncCategoryQueryToRoute", browse_js)
+        self.assertIn("onCategoryChange", browse_js)
+        self.assertNotIn("dropRouteCat", browse_js)
+        # 换选分类/标签属公开浏览：禁止游客闸清选中并踢登录，否则地址栏 categoryId 卡死
+        cat_fn = browse_js.split("function onCategoryChange", 1)[1].split(
+            "function onMultiCategoryChange", 1
+        )[0]
+        self.assertIn("syncCategoryQueryToRoute", cat_fn)
+        self.assertNotIn("requireLogin", cat_fn)
+        multi_fn = browse_js.split("function onMultiCategoryChange", 1)[1].split(
+            "function onTagFilterChange", 1
+        )[0]
+        self.assertIn("syncCategoryQueryToRoute", multi_fn)
+        self.assertNotIn("requireLogin", multi_fn)
+        tag_fn = browse_js.split("function onTagFilterChange", 1)[1].split(
+            "function ", 1
+        )[0]
+        self.assertNotIn("requireLogin", tag_fn)
         home_js = (
             BASELINE / "frontend/src/views/user/PortalHome.setup.js"
         ).read_text(encoding="utf-8")

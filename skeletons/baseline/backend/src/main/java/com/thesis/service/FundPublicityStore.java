@@ -62,7 +62,7 @@ public class FundPublicityStore {
         return java.sql.Date.valueOf(base.plusDays(objectionDays));
     }
 
-    /** 申请单是否已注入异议扩展列（由 工程生成 按 ticket.allowObjectionWindow 注入）。 */
+    
     static boolean hasObjectionCols() {
         String t = ticketTable();
         if (t.isEmpty()) return false;

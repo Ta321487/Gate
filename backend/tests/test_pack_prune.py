@@ -9,12 +9,16 @@ from pathlib import Path
 
 from app.bake.pack_prune import (
     _fe_import_rels,
+    _strip_absent_store_refs,
     _strip_type_usages,
     close_student_pack_before_gates,
+    ensure_ai_assistant_routes,
+    unwire_passthrough_enrichers,
     evaluate_pack_lean_gate,
     prune_student_pack,
     reseal_student_pack_after_baseline_heal,
     scan_factory_notes_leaks,
+    scan_dangling_java_store_refs,
     scan_forbidden_island_files,
     scan_foreign_domain_comment_leaks,
     scan_missing_frontend_imports,
@@ -176,6 +180,94 @@ class PackPruneTests(unittest.TestCase):
             from_rel="views/user/ArchiveBrowse.setup.js",
         )
         self.assertIn("components/EmptyHint.vue", nested)
+
+    def test_strip_absent_same_package_store_no_import(self) -> None:
+        """AiBizContext 同包 DoclibStore/ExamStore 无 import 时也须抹掉。"""
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "com" / "campus" / "demo"
+            (root / "capability").mkdir(parents=True)
+            (root / "service").mkdir(parents=True)
+            (root / "capability" / "OrderStore.java").write_text(
+                "package com.campus.demo.capability;\npublic class OrderStore {}\n",
+                encoding="utf-8",
+            )
+            (root / "service" / "AiBizContext.java").write_text("// placeholder\n", encoding="utf-8")
+            src = """
+package com.campus.demo.service;
+import com.campus.demo.capability.OrderStore;
+import com.campus.demo.capability.CouponStore;
+public final class AiBizContext {
+  public static String buildExcerpt(String q) {
+    if (OrderStore.enabled()) return "o";
+    if (wantCatalog(q)) {
+      if (DoclibStore.enabled() && DoclibStore.ready()) return "d";
+      return "cat";
+    }
+    if (wantExam(q) && ExamStore.enabled()) {
+      appendExam();
+    }
+    if (wantCoupon(q) && CouponStore.enabled()) {
+      return "c";
+    }
+    return null;
+  }
+  private static boolean wantCatalog(String q) { return q != null; }
+  private static boolean wantExam(String q) { return false; }
+  private static boolean wantCoupon(String q) { return false; }
+  private static void appendExam() {}
+}
+"""
+            out = _strip_absent_store_refs(root, src)
+            self.assertIn("OrderStore", out)
+            self.assertIn("wantCatalog", out)
+            self.assertNotIn("DoclibStore", out)
+            self.assertNotIn("ExamStore", out)
+            self.assertNotIn("CouponStore", out)
+            self.assertNotIn("wantExam", out)
+            self.assertNotIn("appendExam", out)
+            self.assertNotIn("&& false", out)
+
+    def test_unpruned_aibiz_copy_is_p3lean_red_then_rewired(self) -> None:
+        """基线整份 AiBizContext 覆进瘦包：p3lean 须红，prune 须按盘上 Store 抹掉。"""
+        src = BASELINE_JAVA / "service/AiBizContext.java"
+        if not src.is_file():
+            self.skipTest("AiBizContext baseline missing")
+        with tempfile.TemporaryDirectory() as td:
+            dest = Path(td) / "ws"
+            java_dst = dest / "backend/src/main/java/com/demo/shop"
+            (java_dst / "capability").mkdir(parents=True)
+            (java_dst / "service").mkdir(parents=True)
+            for rel in (
+                "capability/OrderStore.java",
+                "capability/ArchiveStore.java",
+            ):
+                piece = BASELINE_JAVA / rel
+                if piece.is_file():
+                    shutil.copy2(piece, java_dst / rel)
+            shutil.copy2(src, java_dst / "service/AiBizContext.java")
+            spec = {
+                "domain": "DOM-SHOP",
+                "capabilities": ["archive", "order_lines", "ai_assistant"],
+            }
+            dangling = scan_dangling_java_store_refs(dest)
+            self.assertTrue(
+                any("CouponStore" in h for h in dangling), dangling
+            )
+            lean = evaluate_pack_lean_gate(dest, spec)
+            self.assertFalse(lean["ok"])
+            self.assertTrue(
+                any("CouponStore" in h for h in lean["detail"]["dangling_stores"])
+            )
+            prune_student_pack(dest, spec)
+            biz = (java_dst / "service/AiBizContext.java").read_text(encoding="utf-8")
+            self.assertNotIn("CouponStore", biz)
+            self.assertNotIn("DoclibStore", biz)
+            self.assertNotIn("TicketStore", biz)
+            self.assertNotIn("ExamStore", biz)
+            self.assertEqual(
+                [h for h in scan_dangling_java_store_refs(dest) if "AiBizContext" in h],
+                [],
+            )
 
     def test_strip_coupon_and_roster_ternary(self) -> None:
         loyalty = """
@@ -801,15 +893,57 @@ class PackPruneTests(unittest.TestCase):
             "const y = 2;\n"
             "<!-- bake 注入 -->\n"
             "<div/>\n"
+            "/** 页脚短句：跟领域皮走 */\n"
+            "// 避免把 {{x}} 打进学生包\n"
+            "/* 填岛冲掉后店长看不到；档案/单据；同真源 */\n"
+            "/** 招聘/房源等开题写了分享；市面不摆工具台 */\n"
+            "/* 见 docs/vue-split-batch.md；基线 Vite；双通道；一个包 */\n"
+            "/* 管理端为真源；禁止双源拼帧；工程生成；MyBatis 叠层 */\n"
+            "// keep: baked banners are fine in comments\n"
+            "const z = 3;\n"
         )
         out = scrub_factory_notes_from_source(src)
         self.assertNotIn("开题", out)
         self.assertNotIn("§3", out)
-        self.assertNotIn("bake", out)
+        self.assertNotIn("bake 注入", out)
+        self.assertNotIn("领域皮", out)
+        self.assertNotIn("学生包", out)
+        self.assertNotIn("填岛", out)
+        self.assertNotIn("同真源", out)
+        self.assertNotIn("档案/单据", out)
+        self.assertNotIn("vue-split-batch", out)
+        self.assertNotIn("招聘/房源", out)
+        self.assertNotIn("为真源", out)
+        self.assertNotIn("双源", out)
+        self.assertNotIn("工程生成", out)
+        self.assertNotIn("叠层", out)
+        self.assertIn("// keep: baked banners are fine in comments", out)
         self.assertIn("export const X = 1;", out)
         self.assertIn("// 正常说明", out)
         self.assertIn("http://example.com/path", out)
         self.assertIn("const y = 2;", out)
+        self.assertIn("const z = 3;", out)
+
+    def test_scrub_factory_notes_covers_frontend_root_plugin(self) -> None:
+        """frontend/vue-script-setup-src.js 在 src 外，也须抹并被门禁扫到。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            fe = dest / "frontend"
+            fe.mkdir(parents=True)
+            plugin = fe / "vue-script-setup-src.js"
+            plugin.write_text(
+                "/** 学生包 / 基线 Vite；见 docs/vue-split-batch.md */\n"
+                "export function vueScriptSetupSrc() { return {} }\n",
+                encoding="utf-8",
+            )
+            (fe / "src").mkdir(parents=True)
+            self.assertIn("fe:vue-script-setup-src.js", scan_factory_notes_leaks(dest))
+            touched = scrub_factory_notes_in_workspace(dest)
+            self.assertIn("fe:vue-script-setup-src.js", touched)
+            self.assertEqual(scan_factory_notes_leaks(dest), [])
+            body = plugin.read_text(encoding="utf-8")
+            self.assertNotIn("学生包", body)
+            self.assertIn("vueScriptSetupSrc", body)
 
     def test_prune_shell_chrome_drops_side_rail_for_storefront(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1104,6 +1238,44 @@ class PackPruneFactorySelfGateTests(unittest.TestCase):
             [],
             "基线 FE 不得含工厂注记注释（应改骨架或扩 ALWAYS 前先抹干净）："
             + ", ".join(hits[:12]),
+        )
+
+    def test_baseline_java_and_fe_root_have_no_factory_notes(self) -> None:
+        """Java 骨架 + frontend 根级 Vite 插件也禁脏注记（不靠出包才抹）。"""
+        from app.bake.pack_prune import scan_skeleton_factory_notes
+
+        java_root = REPO / "skeletons/baseline/backend/src/main/java"
+        if not java_root.is_dir():
+            self.skipTest("baseline java missing")
+        java_hits = scan_skeleton_factory_notes(java_root, {".java"})
+        self.assertEqual(
+            java_hits,
+            [],
+            "基线 Java 不得含工厂注记注释：" + ", ".join(java_hits[:12]),
+        )
+        plugin = REPO / "skeletons/baseline/frontend/vue-script-setup-src.js"
+        if plugin.is_file():
+            raw = plugin.read_text(encoding="utf-8")
+            self.assertEqual(
+                scrub_factory_notes_from_source(raw),
+                raw,
+                "frontend/vue-script-setup-src.js 不得含工厂注记注释",
+            )
+
+    def test_persistence_overlays_have_no_factory_notes(self) -> None:
+        from app.bake.pack_prune import scan_skeleton_factory_notes
+
+        hits: list[str] = []
+        for name in ("persistence-mybatis", "persistence-jpa"):
+            root = REPO / "skeletons/overlays" / name
+            if not root.is_dir():
+                continue
+            for rel in scan_skeleton_factory_notes(root, {".java", ".js", ".vue", ".ts", ".css"}):
+                hits.append(f"{name}:{rel}")
+        self.assertEqual(
+            hits,
+            [],
+            "持久层叠层不得含工厂注记注释：" + ", ".join(hits[:16]),
         )
 
     def test_three_chain_stores_controllers_are_prune_registered(self) -> None:
@@ -1630,10 +1802,83 @@ class PackPruneFactorySelfGateTests(unittest.TestCase):
                 '"shell_nav_style":"marketplace","theme":"shop-lime"}',
                 encoding="utf-8",
             )
+            java = dest / "backend/src/main/java/com/campus/demo/config"
+            java.mkdir(parents=True)
+            (java / "DomainRuntimeBinder.java").write_text(
+                "package com.campus.demo.config;\n"
+                "import com.campus.demo.capability.BrowseHistoryStore;\n"
+                "public class DomainRuntimeBinder {\n"
+                "  void run() { BrowseHistoryStore.configure(false, 20); }\n"
+                "}\n",
+                encoding="utf-8",
+            )
             stats = close_student_pack_before_gates(dest)
             self.assertIn("reseal", stats)
             self.assertIn("layout_healed", stats["reseal"])
             self.assertIn("surface_notes", stats["reseal"])
+            binder = (java / "DomainRuntimeBinder.java").read_text(encoding="utf-8")
+            self.assertNotIn("BrowseHistoryStore", binder)
+
+    def test_unwire_passthrough_enrichers_drops_dead_wires(self) -> None:
+        """enrichers 列表不得挂 return baseRoutes 空壳。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            fe = Path(tmp) / "frontend" / "src"
+            (fe / "router").mkdir(parents=True)
+            (fe / "router" / "index.js").write_text(
+                "function withBlogFriendLinkRoutes(baseRoutes) {\n"
+                "  return baseRoutes\n"
+                "}\n"
+                "function withFavoritesRoutes(baseRoutes) {\n"
+                "  const routes = cloneRoutes(baseRoutes)\n"
+                "  return routes\n"
+                "}\n"
+                "const enrichers = [\n"
+                "    withBlogFriendLinkRoutes,\n"
+                "    withFavoritesRoutes,\n"
+                "]\n",
+                encoding="utf-8",
+            )
+            deleted: list[str] = []
+            self.assertTrue(unwire_passthrough_enrichers(fe, deleted))
+            text = (fe / "router" / "index.js").read_text(encoding="utf-8")
+            self.assertNotIn("withBlogFriendLinkRoutes,", text)
+            self.assertIn("withFavoritesRoutes,", text)
+            self.assertTrue(any("unwire:withBlogFriendLinkRoutes" in x for x in deleted))
+
+    def test_ensure_ai_assistant_routes_unstubs_and_wires(self) -> None:
+        """盘上有 AiKnowledgeAdmin 时，不得留下 withAiAssistantRoutes 空壳。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            fe = Path(tmp) / "frontend" / "src"
+            (fe / "views" / "admin").mkdir(parents=True)
+            (fe / "views").mkdir(parents=True, exist_ok=True)
+            (fe / "router").mkdir(parents=True)
+            (fe / "views" / "admin" / "AiKnowledgeAdmin.vue").write_text(
+                "<template></template>\n", encoding="utf-8"
+            )
+            (fe / "views" / "AiAssistant.vue").write_text(
+                "<template></template>\n", encoding="utf-8"
+            )
+            (fe / "router" / "index.js").write_text(
+                "function withAiAssistantRoutes(baseRoutes) {\n"
+                "  return baseRoutes\n"
+                "}\n"
+                "function withFavoritesRoutes(baseRoutes) { return baseRoutes }\n"
+                "const enrichers = [\n"
+                "    withFavoritesRoutes,\n"
+                "]\n",
+                encoding="utf-8",
+            )
+            deleted: list[str] = []
+            self.assertTrue(ensure_ai_assistant_routes(fe, deleted))
+            text = (fe / "router" / "index.js").read_text(encoding="utf-8")
+            self.assertIn("path: 'ai-knowledge'", text)
+            self.assertIn("AiKnowledgeAdmin.vue", text)
+            self.assertIn("withAiAssistantRoutes,", text)
+            self.assertNotIn(
+                "function withAiAssistantRoutes(baseRoutes) {\n  return baseRoutes\n}",
+                text,
+            )
+            self.assertIn("heal:router.ai-knowledge", deleted)
 
     def test_echarts_npm_subpath_not_missing_fe_import(self) -> None:
         """DashboardCharts 的 echarts/core 是 npm 子路径，不得报 fe:components/echarts。"""

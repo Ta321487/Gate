@@ -90,6 +90,24 @@ class ArchiveItemDetailShopTests(unittest.TestCase):
         self.assertIn("categoryNames", chunk)
         self.assertIn("if (cat) return cat", chunk)
 
+    def test_guest_detail_does_not_touch_browse_history(self) -> None:
+        """游客逛 /archive/item/:id 不得 POST 足迹（否则 40100 整页踢登录）。"""
+        text = DETAIL.read_text(encoding="utf-8")
+        i = text.find("touchBrowseHistory(")
+        self.assertGreater(i, 0)
+        chunk = text[max(0, i - 160) : i + 20]
+        self.assertIn("isLoggedIn()", chunk)
+        http = (
+            REPO
+            / "skeletons/baseline/frontend/src/api/http.js"
+        ).read_text(encoding="utf-8")
+        # 无 token 遇 40100 不 kickToLogin
+        unauth = http.split("isUnauthorizedPayload(body)", 1)[1].split(
+            "notifyFail(body.message", 1
+        )[0]
+        self.assertIn("localStorage.getItem('token')", unauth)
+        self.assertIn("kickToLogin", unauth)
+
     def test_favorite_state_synced_and_soft_toggle(self) -> None:
         """进页须 syncFavored；开态用 aid-fav.is-on，禁 warning 实心与加购抢主色。"""
         text = DETAIL.read_text(encoding="utf-8")

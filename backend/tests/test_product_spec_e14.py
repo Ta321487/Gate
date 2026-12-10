@@ -149,6 +149,13 @@ class ProductSpecE14Tests(unittest.TestCase):
         self.assertIn("configureProductSpec", store)
         self.assertIn("productSpecText", store)
         self.assertIn("lineTitleWithSpec", store)
+        ops = (
+            BASELINE
+            / "backend/src/main/java/com/thesis/capability/ArchivePriceOps.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn('item.get("isbn")', ops)
+        self.assertIn("specNote", ops)
+        self.assertNotIn("productSpecEnabled || item", ops)
         self.assertIn("specNote", store)
         order = (
             BASELINE
@@ -164,9 +171,12 @@ class ProductSpecE14Tests(unittest.TestCase):
         fe = (
             BASELINE / "frontend/src/views/user/ArchiveBrowse.vue"
         ).read_text(encoding="utf-8")
-        self.assertIn("product_spec", fe)
-        self.assertIn("productSpecText", fe)
-        self.assertIn("productSpecLabel", fe)
+        fe_js = (
+            BASELINE / "frontend/src/views/user/ArchiveBrowse.setup.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("product_spec", fe + fe_js)
+        self.assertIn("productSpecText", fe + fe_js)
+        self.assertIn("productSpecLabel", fe + fe_js)
 
 
 if __name__ == "__main__":

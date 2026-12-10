@@ -61,7 +61,7 @@ const claimText = computed(
     appName,
 )
 
-/** 管理端 sys_banner 为真源；仅库空时用包内 portalBanners 兜底（与 PortalCarousel 同源） */
+
 const apiBanners = ref([])
 const banners = computed(() => {
   const baked = Array.isArray(APP_DELIVERED?.portalBanners) ? APP_DELIVERED.portalBanners : []
@@ -361,7 +361,7 @@ function goCategory(cat) {
 
 function isPerformanceFace() {
   const s = getSchema() || {}
-  return String(s.cinemaFace || s.labels?.cinemaFace || '').trim() === 'performance'
+  return String(s.cinemaSkin || s.labels?.cinemaSkin || '').trim() === 'performance'
 }
 
 function goProduct(item) {

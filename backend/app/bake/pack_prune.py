@@ -33,11 +33,13 @@ class Island:
 _WORKBENCH_KEEP_JAVA: frozenset[str] = frozenset(
     {
         "controller/TicketDashboardController.java",
+        "controller/AdminDashboardController.java",
     }
 )
 _WORKBENCH_KEEP_VUE: frozenset[str] = frozenset(
     {
         "views/admin/TicketDashboard.vue",
+        "views/admin/AdminDashboard.vue",
         "components/DashboardCharts.vue",
     }
 )
@@ -176,16 +178,41 @@ def scan_baseline_factory_notes(fe_src: Path) -> list[str]:
     return sorted(set(hits))
 
 
+def scan_skeleton_factory_notes(root: Path, suffixes: set[str]) -> list[str]:
+    """任意骨架树注释仍含工厂注记 → 相对路径。"""
+    root = Path(root)
+    if not root.is_dir():
+        return []
+    hits: list[str] = []
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in suffixes:
+            continue
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if scrub_factory_notes_from_source(raw) != raw:
+            try:
+                hits.append(path.relative_to(root).as_posix())
+            except ValueError:
+                hits.append(path.name)
+    return sorted(set(hits))
+
+
 def _is_workbench_keep(rel: str, *, kind: str) -> bool:
     rel_n = rel.replace("\\", "/").lstrip("./")
     if kind == "java":
-        return rel_n in _WORKBENCH_KEEP_JAVA or rel_n.endswith(
-            "/TicketDashboardController.java"
+        return (
+            rel_n in _WORKBENCH_KEEP_JAVA
+            or rel_n.endswith("/TicketDashboardController.java")
+            or rel_n.endswith("/AdminDashboardController.java")
         )
     if rel_n in _WORKBENCH_KEEP_VUE:
         return True
-    return rel_n.endswith("/TicketDashboard.vue") or rel_n.endswith(
-        "/DashboardCharts.vue"
+    return (
+        rel_n.endswith("/TicketDashboard.vue")
+        or rel_n.endswith("/AdminDashboard.vue")
+        or rel_n.endswith("/DashboardCharts.vue")
     )
 
 
@@ -961,6 +988,54 @@ def _replace_type_calls(text: str, type_name: str, method: str, replacement: str
     return text
 
 
+def _collapse_and_false_guards(text: str) -> str:
+    """``if (wantX(q) && false)`` / ``if (false && …)`` → ``if (false)``，交给删块。"""
+    for _ in range(12):
+        nxt = re.sub(
+            r"\bif\s*\(\s*((?:[^()]|\([^()]*\))+?)\s*&&\s*false\s*\)",
+            "if (false)",
+            text,
+        )
+        nxt = re.sub(
+            r"\bif\s*\(\s*false\s*&&\s*((?:[^()]|\([^()]*\))+?)\s*\)",
+            "if (false)",
+            nxt,
+        )
+        if nxt == text:
+            break
+        text = nxt
+    return text
+
+
+def _remove_unreferenced_private_static_methods(text: str) -> str:
+    """删掉正文里已无引用的 private static 方法（AiBizContext 死岛 want*/append*）。"""
+    # method sig … name( … ) {
+    sig = re.compile(
+        r"(?m)^([ \t]*)private static [^\n]*?\b([A-Za-z_]\w*)\s*\([^;]*?\)\s*\{"
+    )
+    changed = True
+    while changed:
+        changed = False
+        for m in list(sig.finditer(text)):
+            name = m.group(2)
+            # 定义处 + 可能的调用；仅定义则删
+            if len(re.findall(rf"\b{re.escape(name)}\b", text)) > 1:
+                continue
+            end = _skip_balanced(text, m.end() - 1, "{", "}")
+            if end < 0:
+                continue
+            # 吃掉方法前空行
+            start = m.start()
+            while start > 0 and text[start - 1] in " \t":
+                start -= 1
+            if start > 0 and text[start - 1] == "\n":
+                start -= 1
+            text = text[:start] + text[end:]
+            changed = True
+            break
+    return text
+
+
 def _remove_balanced_if_false(text: str) -> str:
     """删掉 if (false …) 整块；else { body } 保留 body；else if 降级为 if。
 
@@ -1335,6 +1410,8 @@ def _strip_type_usages(text: str, type_name: str) -> str:
     text = re.sub(r"\bif\s*\(\s*null\s*\)", "if (false)", text)
     text = re.sub(r"\bif\s*\(\s*false\s*\)\s*[^;{\n]+;", "", text)
 
+    # AiBizContext：Store.enabled()→false 后常见 if (wantX(q) && false) —— 须收成 if (false) 再删块
+    text = _collapse_and_false_guards(text)
     text = _remove_balanced_if_false(text)
     # if(false) 体删完后，残留的 if (x) null; 再清一轮
     text = _remove_if_null_stmts(text)
@@ -1809,16 +1886,176 @@ def heal_missing_frontend_imports_from_baseline(workspace: Path) -> list[str]:
 
 
 def _strip_absent_store_refs(java_root: Path, text: str) -> str:
-    """回补工作台后：盘上已无的 Store 类型引用须抹掉，否则 javac/Spring 起不来。"""
+    """回补工作台后：盘上已无的 Store 类型引用须抹掉，否则 javac/Spring 起不来。
+
+    同包引用（如 AiBizContext 里的 DoclibStore / ExamStore）往往无 import，
+    只扫 import 会漏抹 → 未挂岛包 javac「找不到符号」。
+    """
+    names: list[str] = []
+    seen: set[str] = set()
+
+    def _add(tname: str) -> None:
+        if tname in seen:
+            return
+        seen.add(tname)
+        names.append(tname)
+
     for m in re.finditer(
         r"import\s+[\w.]+\.(?:capability|service)\.(\w+)\s*;", text
     ):
-        tname = m.group(1)
+        _add(m.group(1))
+    # 同包 / 无 import：正文里的 *Store 标识
+    for m in re.finditer(r"\b([A-Z][A-Za-z0-9]*Store)\b", text):
+        _add(m.group(1))
+
+    for tname in names:
         if (java_root / "capability" / f"{tname}.java").is_file():
             continue
         if (java_root / "service" / f"{tname}.java").is_file():
             continue
         text = _strip_type_usages(text, tname)
+    # 再收一刀：&& false 守卫 + 无引用 private static（交源码勿留考试/投票空壳）
+    if "class AiBizContext" in text:
+        text = _collapse_and_false_guards(text)
+        text = _remove_balanced_if_false(text)
+        text = _remove_unreferenced_private_static_methods(text)
+        # 岛段注释（办理票/预约/券/考试…）块已删时勿留标题；货架勿再写「文库」
+        text = re.sub(
+            r"(?m)^[ \t]*// ——[^\n]*(?:借阅|报修|请假|预约|券|考试|问卷|投票|选座|时间银行|电子签|文库)[^\n]*\n(?:[ \t]*\n)?",
+            "",
+            text,
+        )
+        text = text.replace("货架 / 文库", "货架")
+        text = text.replace("积分 / 券", "积分")
+        # Doclib if/else 剥完后：wantCatalog 块常留空行，收成单句
+        text = re.sub(
+            r"if \(wantCatalog\(q\)\) \{\s*appendCatalog\(sb, q, hint\);\s*\}",
+            "if (wantCatalog(q)) {\n                appendCatalog(sb, q, hint);\n            }",
+            text,
+        )
+        text = _scrub_aibiz_foreign_intent_strings(java_root, text)
+        text = re.sub(r"\n{3,}", "\n\n", text)
+    return text
+
+
+def _rewire_absent_store_refs(java_root: Path) -> list[str]:
+    """按盘上真实 Store 文件再抹一遍引用（防基线整份 AiBizContext 覆写瘦包）。"""
+    if not java_root or not java_root.is_dir():
+        return []
+    touched: list[str] = []
+    for java in java_root.rglob("*.java"):
+        raw = java.read_text(encoding="utf-8")
+        new = _strip_absent_store_refs(java_root, raw)
+        if new != raw:
+            java.write_text(new, encoding="utf-8")
+            touched.append(java.relative_to(java_root).as_posix())
+    return touched
+
+
+_STORE_USE_RE = re.compile(
+    r"import\s+[\w.]+\.(?:capability|service)\.([A-Z][A-Za-z0-9]*Store)\s*;"
+    r"|\b([A-Z][A-Za-z0-9]*Store)\s*[\.(]"
+)
+
+
+def scan_dangling_java_store_refs(workspace: Path) -> list[str]:
+    """javac 级：正文仍调用/import 盘上没有的 *Store。"""
+    java_root = _java_root(Path(workspace))
+    if not java_root:
+        return []
+    hits: list[str] = []
+    for java in java_root.rglob("*.java"):
+        text = java.read_text(encoding="utf-8")
+        names: set[str] = set()
+        for m in _STORE_USE_RE.finditer(text):
+            names.add(m.group(1) or m.group(2))
+        rel = java.relative_to(java_root).as_posix()
+        for tname in sorted(names):
+            if (java_root / "capability" / f"{tname}.java").is_file():
+                continue
+            if (java_root / "service" / f"{tname}.java").is_file():
+                continue
+            hits.append(f"java:{rel}:{tname}")
+    return hits
+
+
+# 未挂对应岛时，AiBizContext 意图词里勿留邻域串台（交源码老师一眼能问）
+_AIBIZ_INTENT_NOISE: dict[str, tuple[str, ...]] = {
+    "DoclibStore": (
+        "资料",
+        "文件",
+        "下载",
+        "课件",
+        "制度",
+        "文库",
+        "模板",
+    ),
+    "TicketStore": (
+        "图书",
+        "借什么",
+        "在馆",
+        "借阅",
+        "续借",
+        "归还",
+        "请假",
+        "销假",
+        "假条",
+        "报修",
+        "工单",
+        "逾期",
+    ),
+    "SlotStore": ("预约", "订场", "车位", "会议室", "时段"),
+    "SeatStore": ("选座", "场次", "影票", "座位"),
+    "ExamStore": ("考试", "试卷", "答题", "成绩", "错题"),
+    "SurveyStore": ("问卷", "调研"),
+    "VoteStore": ("投票", "选举", "评选"),
+    "TimebankStore": ("时间银行", "志愿时", "服务时长"),
+    "ESignStore": ("电子签", "签章", "签署"),
+    "CouponStore": ("优惠券", "代金券", "领券", "我的券"),
+}
+
+
+def _scrub_aibiz_foreign_intent_strings(java_root: Path, text: str) -> str:
+    """从 containsAny / 字符串列表里拿掉未挂岛邻域词（保留农产/商城通用词）。"""
+    drop: list[str] = []
+    for store, words in _AIBIZ_INTENT_NOISE.items():
+        if (java_root / "capability" / f"{store}.java").is_file():
+            continue
+        if (java_root / "service" / f"{store}.java").is_file():
+            continue
+        drop.extend(words)
+    # 农产货架（种子/工具）勿留餐饮/图书意图词
+    sql_blob = ""
+    cur = java_root
+    for _ in range(10):
+        cand = cur / "sql"
+        if cand.is_dir():
+            for sp in cand.glob("*.sql"):
+                try:
+                    sql_blob += sp.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    pass
+            break
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    if ("种子" in sql_blob and "工具" in sql_blob) or ("水果" in sql_blob and "蔬菜" in sql_blob):
+        drop.extend(("面食", "饮品", "菜品", "套餐", "图书", "借什么", "在馆"))
+    # 去重保序
+    seen: set[str] = set()
+    words_u: list[str] = []
+    for w in drop:
+        if w not in seen:
+            seen.add(w)
+            words_u.append(w)
+    for w in words_u:
+        text = re.sub(rf',\s*"{re.escape(w)}"', "", text)
+        text = re.sub(rf'"{re.escape(w)}"\s*,\s*', "", text)
+        text = re.sub(rf'"{re.escape(w)}"', "", text)
+    # 清理 containsAny 空参残余：containsAny(q, ) / 连续逗号
+    text = re.sub(r",\s*,", ",", text)
+    text = re.sub(r"containsAny\((\w+),\s*\)", r"containsAny(\1)", text)
+    text = re.sub(r"containsAny\((\w+),\s*,", r"containsAny(\1,", text)
     return text
 
 
@@ -1834,25 +2071,51 @@ def ensure_workbench_keep_from_baseline(workspace: Path) -> list[str]:
 
     fe = _fe_src(workspace)
     if fe and sk_fe.is_dir():
+        has_admin_dash = (fe / "views/admin/AdminDashboard.vue").is_file()
         for rel in sorted(_WORKBENCH_KEEP_VUE):
+            # 无单据 lean 已改名为 AdminDashboard：勿再回拷 TicketDashboard
+            if has_admin_dash and rel.endswith("TicketDashboard.vue"):
+                continue
             src = sk_fe / rel
             dst = fe / rel
             if dst.is_file() or not src.is_file():
                 continue
+            # 基线没有 AdminDashboard.vue：缺则从 TicketDashboard 回补并改名
+            if rel.endswith("AdminDashboard.vue") and not src.is_file():
+                src = sk_fe / "views/admin/TicketDashboard.vue"
+                if not src.is_file():
+                    continue
             dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dst)
+            if rel.endswith("AdminDashboard.vue"):
+                raw = src.read_text(encoding="utf-8").replace(
+                    "TicketDashboard", "AdminDashboard"
+                )
+                dst.write_text(raw, encoding="utf-8")
+            else:
+                shutil.copy2(src, dst)
             touched.append(f"fe:{rel}")
 
     java_root = _java_root(workspace)
     java_base = workspace / "backend" / "src" / "main" / "java"
     if java_root and java_base.is_dir() and sk_java.is_dir():
         pkg = ".".join(java_root.relative_to(java_base).as_posix().split("/"))
+        has_admin_ctrl = (java_root / "controller/AdminDashboardController.java").is_file()
         for rel in sorted(_WORKBENCH_KEEP_JAVA):
+            if has_admin_ctrl and rel.endswith("TicketDashboardController.java"):
+                continue
             src = sk_java / rel
             dst = java_root / rel
-            if dst.is_file() or not src.is_file():
+            if dst.is_file():
+                continue
+            if rel.endswith("AdminDashboardController.java") and not src.is_file():
+                src = sk_java / "controller/TicketDashboardController.java"
+            if not src.is_file():
                 continue
             raw = src.read_text(encoding="utf-8").replace("com.thesis", pkg)
+            if rel.endswith("AdminDashboardController.java"):
+                raw = raw.replace(
+                    "TicketDashboardController", "AdminDashboardController"
+                )
             # 基线仍 import TicketStore 等；本包未挂岛时必须先剥离再落盘
             raw = _strip_absent_store_refs(java_root, raw)
             dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1997,6 +2260,350 @@ def _scrub_router_vue_imports(router_text: str, vue_rels: set[str]) -> str:
     text = re.sub(r"\[\s*,", "[", text)
     text = re.sub(r",\s*\]", "]", text)
     return _cleanup_router_holes(text)
+
+
+_ARCHIVE_ITEM_ROUTE_INJECT = """
+    if (has('archive') && !has('archive/item/:id')) {
+      const archIdx = kids.findIndex((c) => c.path === 'archive')
+      kids.splice(archIdx >= 0 ? archIdx + 1 : kids.length, 0, {
+        path: 'archive/item/:id',
+        component: () => import('../views/user/ArchiveItemDetail.vue'),
+      })
+    }
+"""
+
+
+def ensure_archive_item_detail_route(fe: Path, deleted: list[str] | None = None) -> bool:
+    """盘上仍有 ArchiveItemDetail.vue 时，路由器必须能进 /archive/item/:id。
+
+    精简包若只留了列表路由、漏掉详情，门户点商品会落到 404「商品已下架」。
+    """
+    fe = Path(fe)
+    detail = fe / "views" / "user" / "ArchiveItemDetail.vue"
+    router = fe / "router" / "index.js"
+    if not detail.is_file() or not router.is_file():
+        return False
+    text = router.read_text(encoding="utf-8")
+    if "archive/item/:id" in text:
+        return False
+    marker = "    const style = String(APP_DELIVERED?.portalHomeStyle || '').trim()"
+    if marker not in text:
+        return False
+    new = text.replace(marker, _ARCHIVE_ITEM_ROUTE_INJECT + "\n" + marker, 1)
+    if new == text or "archive/item/:id" not in new:
+        return False
+    router.write_text(new, encoding="utf-8")
+    if deleted is not None:
+        deleted.append("heal:router.archive/item/:id")
+    return True
+
+
+_ACCOUNT_CENTER_FN = """
+/** 账户向入口短页：头像「我的」落地，避免下拉平铺一长串 */
+function withAccountCenterRoutes(baseRoutes) {
+  const routes = cloneRoutes(baseRoutes)
+  const kids = routes.find((r) => r.path === '/')?.children
+  if (kids && !kids.some((c) => c.path === 'account')) {
+    const profileIdx = kids.findIndex((c) => c.path === 'profile')
+    const at = profileIdx >= 0 ? profileIdx : kids.length
+    kids.splice(at, 0, {
+      path: 'account',
+      component: () => import('../views/user/AccountCenter.vue'),
+    })
+  }
+  return routes
+}
+
+"""
+
+
+def ensure_account_center_route(fe: Path, deleted: list[str] | None = None) -> bool:
+    """盘上仍有 AccountCenter.vue 时，路由器必须挂 /account。
+
+    漏挂会落到商城 404「商品已下架」，答辩点「我的账户」即翻车。
+    """
+    fe = Path(fe)
+    page = fe / "views" / "user" / "AccountCenter.vue"
+    router = fe / "router" / "index.js"
+    if not page.is_file() or not router.is_file():
+        return False
+    text = router.read_text(encoding="utf-8")
+    if "AccountCenter.vue" in text and "path: 'account'" in text:
+        return False
+    new = text
+    if "function withAccountCenterRoutes" not in new:
+        for marker in ("function withGroupBuyRoutes", "function withPurchaseGateRoutes", "function withFavoritesRoutes"):
+            if marker in new:
+                new = new.replace(marker, _ACCOUNT_CENTER_FN + marker, 1)
+                break
+        else:
+            return False
+    if "withAccountCenterRoutes," not in new:
+        for needle in (
+            "withFavoritesRoutes,\n",
+            "withDmRoutes,\n",
+            "withOrderReviewRoutes,\n",
+            "withBlindBoxRoutes,\n",
+        ):
+            if needle in new:
+                new = new.replace(needle, needle + "    withAccountCenterRoutes,\n", 1)
+                break
+        else:
+            return False
+    if new == text:
+        return False
+    if "AccountCenter.vue" not in new:
+        return False
+    router.write_text(new, encoding="utf-8")
+    if deleted is not None:
+        deleted.append("heal:router.account")
+    return True
+
+
+# 盘上有 AI 页时不允许留下「return baseRoutes」空壳，否则 /admin/ai-knowledge 落成商城 404
+_AI_ASSISTANT_FN = """
+/** AI 助手：对话页 + 管理端知识库（有页则挂，勿 hasCap 空壳漏路由） */
+function withAiAssistantRoutes(baseRoutes) {
+  const routes = cloneRoutes(baseRoutes)
+  const portal = routes.find((r) => r.path === '/')
+  const kids = portal?.children
+  if (kids && !kids.some((c) => c.path === 'ai-assistant')) {
+    const noticeIdx = kids.findIndex((c) => c.path === 'notices')
+    const at = noticeIdx >= 0 ? noticeIdx : kids.length
+    kids.splice(at, 0, {
+      path: 'ai-assistant',
+      component: () => import('../views/AiAssistant.vue'),
+    })
+  }
+  const admin = routes.find((r) => r.path === '/admin')
+  const adminKids = admin?.children
+  if (adminKids && !adminKids.some((c) => c.path === 'ai-knowledge')) {
+    const noticeIdx = adminKids.findIndex((c) => c.path === 'notices')
+    const at = noticeIdx >= 0 ? noticeIdx : adminKids.length
+    adminKids.splice(at, 0, {
+      path: 'ai-knowledge',
+      component: () => import('../views/admin/AiKnowledgeAdmin.vue'),
+    })
+  }
+  return routes
+}
+
+"""
+
+_AI_ASSISTANT_STUB = """function withAiAssistantRoutes(baseRoutes) {
+  return baseRoutes
+}
+"""
+
+
+def ensure_ai_assistant_routes(fe: Path, deleted: list[str] | None = None) -> bool:
+    """盘上仍有 AI 知识库/对话页时，路由器必须挂 /admin/ai-knowledge（及门户 ai-assistant）。
+
+    漏挂或 enricher 被掏成 return baseRoutes，会落到商城 404「商品已下架」。
+    """
+    fe = Path(fe)
+    admin_page = fe / "views" / "admin" / "AiKnowledgeAdmin.vue"
+    portal_page = fe / "views" / "AiAssistant.vue"
+    router = fe / "router" / "index.js"
+    if not router.is_file():
+        return False
+    if not admin_page.is_file() and not portal_page.is_file():
+        return False
+    text = router.read_text(encoding="utf-8")
+    has_path = "path: 'ai-knowledge'" in text and "AiKnowledgeAdmin.vue" in text
+    stubbed = _AI_ASSISTANT_STUB in text or (
+        "function withAiAssistantRoutes" in text
+        and "AiKnowledgeAdmin.vue" not in text
+        and "path: 'ai-knowledge'" not in text
+    )
+    wired = "withAiAssistantRoutes," in text
+    if has_path and wired and not stubbed:
+        return False
+    new = text
+    if stubbed and "function withAiAssistantRoutes" in new:
+        if _AI_ASSISTANT_STUB in new:
+            new = new.replace(_AI_ASSISTANT_STUB, _AI_ASSISTANT_FN.lstrip("\n"), 1)
+        else:
+            new2, n = re.subn(
+                r"function withAiAssistantRoutes\(baseRoutes\) \{\s*return baseRoutes\s*\}\s*",
+                _AI_ASSISTANT_FN.lstrip("\n"),
+                new,
+                count=1,
+            )
+            if n:
+                new = new2
+            else:
+                return False
+    elif "function withAiAssistantRoutes" not in new:
+        for marker in (
+            "function withSurveyRoutes",
+            "function withGroupBuyRoutes",
+            "function withFavoritesRoutes",
+        ):
+            if marker in new:
+                new = new.replace(marker, _AI_ASSISTANT_FN + marker, 1)
+                break
+        else:
+            return False
+    if "withAiAssistantRoutes," not in new:
+        for needle in (
+            "withAccountCenterRoutes,\n",
+            "withFavoritesRoutes,\n",
+            "withDmRoutes,\n",
+            "withOrderReviewRoutes,\n",
+            "withBlindBoxRoutes,\n",
+        ):
+            if needle in new:
+                new = new.replace(needle, needle + "    withAiAssistantRoutes,\n", 1)
+                break
+        else:
+            return False
+    if new == text:
+        return False
+    if "AiKnowledgeAdmin.vue" not in new and admin_page.is_file():
+        return False
+    router.write_text(new, encoding="utf-8")
+    if deleted is not None:
+        deleted.append("heal:router.ai-knowledge")
+    return True
+
+
+
+
+
+def _extract_router_fn(router_text: str, name: str) -> str | None:
+    """抽出 ``function name(baseRoutes) { ... }`` 整段（含结尾换行）。"""
+    m = re.search(
+        rf"function\s+{re.escape(name)}\s*\(\s*baseRoutes\s*\)\s*\{{",
+        router_text,
+    )
+    if not m:
+        return None
+    brace = router_text.find("{", m.start())
+    if brace < 0:
+        return None
+    end = _skip_balanced(router_text, brace, "{", "}")
+    if end < 0:
+        return None
+    while end < len(router_text) and router_text[end] in "\r\n":
+        end += 1
+    return router_text[m.start() : end]
+
+
+def _is_passthrough_enricher_fn(router_text: str, name: str) -> bool:
+    body = _extract_router_fn(router_text, name)
+    if not body:
+        return False
+    return bool(
+        re.search(
+            rf"function\s+{re.escape(name)}\s*\(\s*baseRoutes\s*\)\s*"
+            r"\{\s*return\s+baseRoutes\s*;?\s*\}",
+            body,
+            flags=re.S,
+        )
+    )
+
+
+def unwire_passthrough_enrichers(fe: Path, deleted: list[str] | None = None) -> bool:
+    """enrichers 列表里不得留下「return baseRoutes」空壳名——接线等于没接，还掩盖漏挂。"""
+    fe = Path(fe)
+    router = fe / "router" / "index.js"
+    if not router.is_file():
+        return False
+    text = router.read_text(encoding="utf-8")
+    em = re.search(r"const enrichers\s*=\s*\[([\s\S]*?)\]", text)
+    if not em:
+        return False
+    names = re.findall(r"(with\w+Routes)", em.group(1))
+    to_drop = [n for n in names if _is_passthrough_enricher_fn(text, n)]
+    if not to_drop:
+        return False
+    new = text
+    for name in to_drop:
+        new = re.sub(rf"(?m)^\s*{re.escape(name)}\s*,\s*\n", "", new)
+        new = re.sub(rf",\s*{re.escape(name)}\b", "", new)
+    if new == text:
+        return False
+    router.write_text(new, encoding="utf-8")
+    if deleted is not None:
+        for name in to_drop:
+            deleted.append(f"heal:router.unwire:{name}")
+    return True
+
+
+def heal_page_present_stub_enrichers(
+    dest: Path, deleted: list[str] | None = None
+) -> bool:
+    """岛页仍在盘上、但 enricher 被掏成空壳 → 从基线路由回填函数体并接线。
+
+    对应翻车类：救火瘦路由 / prune 误 stub 后，Vue 还在、入口 404「商品已下架」。
+    """
+    dest = Path(dest)
+    fe = _fe_src(dest)
+    if not fe:
+        return False
+    router = fe / "router" / "index.js"
+    if not router.is_file():
+        return False
+    repo = Path(__file__).resolve().parents[3]  # backend/app/bake → repo
+    baseline = repo / "skeletons" / "baseline" / "frontend" / "src" / "router" / "index.js"
+    if not baseline.is_file():
+        return False
+    base_text = baseline.read_text(encoding="utf-8")
+    text = router.read_text(encoding="utf-8")
+    new = text
+    healed: list[str] = []
+    for island in _ISLANDS:
+        if not island.router_enrichers or not island.vue_files:
+            continue
+        page_hit = False
+        for rel in island.vue_files:
+            if (fe / rel.replace("\\", "/")).is_file():
+                page_hit = True
+                break
+        if not page_hit:
+            continue
+        for name in island.router_enrichers:
+            if not _is_passthrough_enricher_fn(new, name):
+                # 函数体已实装：仍可能漏接线
+                if f"{name}," not in new:
+                    for needle in (
+                        "withFavoritesRoutes,\n",
+                        "withDmRoutes,\n",
+                        "withAccountCenterRoutes,\n",
+                        "withGuestbookRoutes,\n",
+                    ):
+                        if needle in new:
+                            new = new.replace(needle, needle + f"    {name},\n", 1)
+                            healed.append(f"wire:{name}")
+                            break
+                continue
+            fn = _extract_router_fn(base_text, name)
+            if not fn:
+                continue
+            stub = _extract_router_fn(new, name)
+            if not stub:
+                continue
+            new = new.replace(stub, fn, 1)
+            if f"{name}," not in new:
+                for needle in (
+                    "withFavoritesRoutes,\n",
+                    "withDmRoutes,\n",
+                    "withAccountCenterRoutes,\n",
+                    "withGuestbookRoutes,\n",
+                ):
+                    if needle in new:
+                        new = new.replace(needle, needle + f"    {name},\n", 1)
+                        break
+            healed.append(name)
+    if new == text or not healed:
+        return False
+    router.write_text(new, encoding="utf-8")
+    if deleted is not None:
+        for name in healed:
+            deleted.append(f"heal:router.enricher:{name}")
+    return True
+
 
 
 def _invite_wanted(spec: dict[str, Any]) -> bool:
@@ -2492,11 +3099,14 @@ def _prune_schema_gate(
 
 # 学生包注释禁工厂注记（骨架可留；bake 后抹掉）。代码标识符不在此列。
 _FACTORY_NOTE_MARKERS = re.compile(
-    r"(?:开题|§\s*\d|bake|工厂|AOCI|aoci|能力岛|扫词|软皮|域组|"
+    r"(?:开题|§\s*\d|\bbake\b|工厂|AOCI|aoci|能力岛|扫词|软皮|领域皮|域组|"
     r"门禁|pack_prune|GROUP_PRIMARY|schemaMenus|毕设工厂|说明书腔|"
     r"对标站|本期不做|不在本期|DOM-[A-Z]{2,}|\.md\]|"
     r"domain-group-ui|opening-feature|crosscut-delivery|"
-    r"工厂口径|graduate_factory|TEMP_LIVELY|app\.llm|毕设港|只缓解|修工厂)",
+    r"工厂口径|graduate_factory|TEMP_LIVELY|app\.llm|毕设港|只缓解|修工厂|"
+    r"学生包|填岛|同真源|为真源|备选真源|双源|编号合同|工程生成|叠层|"
+    r"档案/单据|vue-split-batch|基线\s*Vite|"
+    r"招聘/房源|市面不摆|一个包|双通道)",
     re.I,
 )
 
@@ -2614,6 +3224,19 @@ def _scrub_tree_factory_notes(root: Path, suffixes: set[str]) -> list[str]:
     return touched
 
 
+def _frontend_root_note_files(workspace: Path) -> list[Path]:
+    """frontend/src 之外仍进包、须抹注记的根级脚本（如 Vite 插件）。"""
+    fe_root = Path(workspace) / "frontend"
+    if not fe_root.is_dir():
+        return []
+    out: list[Path] = []
+    for name in ("vue-script-setup-src.js",):
+        p = fe_root / name
+        if p.is_file():
+            out.append(p)
+    return out
+
+
 def scrub_factory_notes_in_workspace(workspace: Path) -> list[str]:
     """抹学生包前端/Java 源码里的工厂注记注释；返回 ``fe:…`` / ``java:…`` 路径。
 
@@ -2626,6 +3249,15 @@ def scrub_factory_notes_in_workspace(workspace: Path) -> list[str]:
     if fe:
         for rel in _scrub_tree_factory_notes(fe, {".vue", ".js", ".css", ".ts"}):
             touched.append(f"fe:{rel}")
+    for path in _frontend_root_note_files(workspace):
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new = scrub_factory_notes_from_source(raw)
+        if new != raw:
+            path.write_text(new, encoding="utf-8")
+            touched.append(f"fe:{path.name}")
     java_root = _java_root(workspace)
     if java_root:
         for rel in _scrub_tree_factory_notes(java_root, {".java"}):
@@ -3016,6 +3648,11 @@ def scrub_pack_surfaces(
     from app.bake.pack_themes import scrub_pack_themes
 
     notes.extend(scrub_pack_themes(workspace, spec))
+
+    # AppPolicy / DomainRuntimeBinder：只留本题常量与挂载字段（老师翻 ZIP 问穿）
+    from app.bake.policy_lean import lean_policy_surface
+
+    notes.extend(lean_policy_surface(workspace, spec))
     return notes
 
 
@@ -3062,6 +3699,15 @@ def close_student_pack_before_gates(
     """
     prune_stats = prune_student_pack(workspace, spec)
     reseal = reseal_student_pack_after_baseline_heal(workspace, spec)
+    # reseal 的 lean 会整文件重写 DomainRuntimeBinder，必须在那之后再抹断 Store
+    java_root = _java_root(Path(workspace))
+    if java_root:
+        for rel in _rewire_absent_store_refs(java_root):
+            reseal.setdefault("surface_notes", []).append(f"rewire-store:{rel}")
+    from app.bake.portal_banners import restamp_gov_portal_captions
+
+    for rel in restamp_gov_portal_captions(Path(workspace), spec):
+        reseal.setdefault("surface_notes", []).append(f"portal-caption:{rel}")
     out = dict(prune_stats)
     out["reseal"] = reseal
     # 表面再剪记入 deleted，便于日志
@@ -3209,6 +3855,22 @@ def prune_student_pack(dest: Path, spec: dict[str, Any] | None = None) -> dict[s
     if import_healed:
         deleted.extend(f"heal:{x}" for x in import_healed)
 
+    # 详情页源码在、路由却被精简漏掉 → 补 /archive/item/:id，禁点进「商品已下架」404
+    if fe and ensure_archive_item_detail_route(fe, deleted):
+        pass
+    # 账户中心页在、路由漏挂 → 补 /account（同会落成商城 404 皮）
+    if fe and ensure_account_center_route(fe, deleted):
+        pass
+    # AI 知识库页在、enricher 空壳或未接线 → 补 /admin/ai-knowledge
+    if fe and ensure_ai_assistant_routes(fe, deleted):
+        pass
+    # 有页却空壳 / 接线却空壳：整类收口，勿等下一条 404 截图
+    if fe and heal_page_present_stub_enrichers(dest, deleted):
+        pass
+    if fe and unwire_passthrough_enrichers(fe, deleted):
+        pass
+
+
     # 收藏/足迹/购物车 FE↔BE 传参风格拧了 → 统一回写（防 POST method not supported）
     from app.bake.api_style import heal_api_style_alignment
 
@@ -3223,6 +3885,11 @@ def prune_student_pack(dest: Path, spec: dict[str, Any] | None = None) -> dict[s
     for n in surface_notes:
         if n.startswith("fe:") or n.startswith("java:") or "brand" in n:
             notes_scrubbed.append(n)
+
+    # 基线整份覆写 AiBizContext 后，岛名单 strip 已跑过也仍会 javac 红
+    if java_root:
+        for rel in _rewire_absent_store_refs(java_root):
+            deleted.append(f"rewire-store:{rel}")
 
     return {
         "domain": domain,
@@ -3330,6 +3997,13 @@ def scan_factory_notes_leaks(workspace: Path) -> list[str]:
                 except ValueError:
                     rel = path.name
                 hits.append(f"{prefix}:{rel}")
+    for path in _frontend_root_note_files(workspace):
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if scrub_factory_notes_from_source(raw) != raw:
+            hits.append(f"fe:{path.name}")
     return sorted(set(hits))
 
 
@@ -3361,7 +4035,7 @@ def scan_shell_chrome_leaks(
 def evaluate_pack_lean_gate(
     workspace: Path, spec: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """p3lean：未挂岛无残留 + 无工厂注记 + 无异域注释 + 无骨架品牌残留 + 无断引用 + 壳件对齐 + 无死依赖 + 库名/单启动类 + README 无假表 + 详情主脸无异域 + 账户脸无异域 + 无异域行业肤。"""
+    """p3lean：未挂岛无残留 + 无工厂注记 + 无异域注释 + 无骨架品牌残留 + 无断引用 + 壳件对齐 + 无死依赖 + 库名/单启动类 + README 无假表 + 详情主脸无异域 + 账户脸无异域 + 无异域行业肤 + AppPolicy/Binder 策略面。"""
     from app.bake.account_face_prune import scan_account_face_leaks_in_workspace
     from app.bake.archive_detail_prune import scan_archive_detail_leaks_in_workspace
     from app.bake.pack_deps import (
@@ -3371,6 +4045,7 @@ def evaluate_pack_lean_gate(
     )
     from app.bake.api_style import scan_api_style_fe_be_mismatch
     from app.bake.pack_themes import scan_foreign_theme_leaks
+    from app.bake.policy_lean import scan_policy_lean_leaks
 
     hits = scan_forbidden_island_files(workspace, spec)
     notes = scan_factory_notes_leaks(workspace)
@@ -3386,6 +4061,8 @@ def evaluate_pack_lean_gate(
     themes = scan_foreign_theme_leaks(workspace, spec)
     api_style = scan_api_style_fe_be_mismatch(workspace)
     archive_price = scan_archive_price_filter_fe_be_mismatch(workspace)
+    policy_lean = scan_policy_lean_leaks(workspace, spec)
+    dangling_stores = scan_dangling_java_store_refs(workspace)
     ok = (
         not hits
         and not notes
@@ -3401,6 +4078,8 @@ def evaluate_pack_lean_gate(
         and not themes
         and not api_style
         and not archive_price
+        and not policy_lean
+        and not dangling_stores
     )
     def _count(label: str, items: list[str]) -> None:
         """列表摘要只报件数；完整路径只进 detail，由「查看全文」弹层列。"""
@@ -3426,6 +4105,8 @@ def evaluate_pack_lean_gate(
         _count("异域行业肤", foreign)
     _count("接口风格拧了", api_style)
     _count("档案价筛前后端拧了", archive_price)
+    _count("策略面异域/死字段", policy_lean)
+    _count("Java 断 Store", dangling_stores)
     desc = "；".join(parts) if parts else "交付包洁净"
     return {
         "ok": ok,
@@ -3446,6 +4127,8 @@ def evaluate_pack_lean_gate(
             "foreign_themes": list(themes),
             "api_style": list(api_style),
             "archive_price": list(archive_price),
+            "policy_lean": list(policy_lean),
+            "dangling_stores": list(dangling_stores),
             "count": len(hits)
             + len(notes)
             + len(foreign_notes)
@@ -3459,6 +4142,8 @@ def evaluate_pack_lean_gate(
             + len(account_face)
             + len(themes)
             + len(api_style)
-            + len(archive_price),
+            + len(archive_price)
+            + len(policy_lean)
+            + len(dangling_stores),
         },
     }

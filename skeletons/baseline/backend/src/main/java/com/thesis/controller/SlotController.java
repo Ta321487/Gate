@@ -408,7 +408,7 @@ public class SlotController {
         }
     }
 
-    /** 会议室：门禁密码 / 录屏 / 视频链接 / 召开中 / 纪要附件 */
+    
     @PostMapping("/reservations/{id}/meeting")
     public R<?> patchMeeting(
             @PathVariable long id,

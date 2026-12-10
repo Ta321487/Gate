@@ -190,11 +190,12 @@ public final class ArchiveStore {
         return ArchivePriceOps.stockShortageTitled(title, remain);
     }
 
-    /** 单据文案见 domain-ticket-copy.json；无单据域也会有 stockLabel */
+    /**
+     * 库存口径默认「库存」；有单据时由 TicketCopy 覆盖。
+     * 此处不读单据资源文件，避免无单据包留下已删资源名。
+     */
     private static void loadStockLabelFromResource() {
-        Map<String, Object> root = DomainResourceJson.loadObjectMap("domain-ticket-copy.json");
-        String lab = DomainResourceJson.str(root, "stockLabel", "");
-        if (!lab.isBlank()) STOCK_LABEL = lab;
+        // no-op：保留调用点，标签缺省见 STOCK_LABEL / configureStockLabel
     }
 
     /** 换表（新领域薄落地时调用一次） */

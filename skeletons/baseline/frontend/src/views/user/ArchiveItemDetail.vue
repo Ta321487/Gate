@@ -150,11 +150,11 @@ const goodRate = ref(null)
 
 /** 选座购票：勿套商城数量+加购；主 CTA 进座位图 */
 const seatOn = computed(() => hasCap('seat_select') || hasTrait('seatSelect'))
-const cinemaFace = computed(() => {
+const cinemaSkin = computed(() => {
   const s = getSchema() || {}
-  return String(s.cinemaFace || labels.cinemaFace || 'cinema').trim() || 'cinema'
+  return String(s.cinemaSkin || labels.cinemaSkin || 'cinema').trim() || 'cinema'
 })
-const isPerformance = computed(() => cinemaFace.value === 'performance')
+const isPerformance = computed(() => cinemaSkin.value === 'performance')
 const orderOn = computed(() => hasCap('order_lines'))
 const mallOrderOn = computed(() => orderOn.value && !seatOn.value)
 const slotOn = computed(() => hasCap('slot_reserve') && !mallOrderOn.value && !seatOn.value)
@@ -530,7 +530,8 @@ async function load() {
     row.value = res.data || null
     if (row.value?.id) {
       const jobs = [loadReviews(row.value.id), loadNoticeBodies(), syncFavored(row.value.id)]
-      if (hasCap('browse_history')) {
+      // 足迹须登录；游客逛详情禁止 POST，否则 40100 被拦截器踢去登录页
+      if (hasCap('browse_history') && isLoggedIn()) {
         jobs.push(touchBrowseHistory(row.value.id).catch(() => {}))
       }
       await Promise.all(jobs)

@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 房源成交台账旁路岛：管理端登记成交与查看台账/总额。
+ * 房源成交台账旁路岛：管理端登记成交与查看台账、总额。
  * 只记成交事实，不接管交易与支付。
  */
 @RestController

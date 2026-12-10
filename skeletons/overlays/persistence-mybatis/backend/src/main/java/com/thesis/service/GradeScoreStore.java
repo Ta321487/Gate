@@ -10,9 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 教务成绩登记（MyBatis 叠层）：已有 grade_score 表上的录入、课内名次。不开新功能模块。
- */
+
 public class GradeScoreStore {
 
     private static boolean enabled;

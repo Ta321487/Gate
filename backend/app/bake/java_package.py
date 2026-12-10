@@ -132,12 +132,13 @@ def resolve_student_config_java(workspace: Path, class_name: str) -> Path | None
     name = class_name if class_name.endswith(".java") else f"{class_name}.java"
     root = find_java_package_root(workspace)
     candidate = root / "config" / name
-    if candidate.parent.is_dir():
+    if candidate.is_file() or candidate.parent.is_dir():
         return candidate
     thesis = java_root / "com" / "thesis" / "config" / name
-    if thesis.parent.is_dir():
+    if thesis.is_file() or thesis.parent.is_dir():
         return thesis
-    return None
+    hits = sorted(java_root.rglob(name))
+    return hits[0] if hits else None
 
 
 def java_package_of_file(workspace: Path, java_file: Path) -> str:

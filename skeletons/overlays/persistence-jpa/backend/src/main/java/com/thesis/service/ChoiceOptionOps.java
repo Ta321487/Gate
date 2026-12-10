@@ -7,7 +7,7 @@ import com.thesis.config.JpaDb;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 试卷/问卷选项：子表一行一项，API 仍收发 optionsJson 数组（JPA 叠层）。 */
+
 final class ChoiceOptionOps {
 
     private static final ObjectMapper JSON = new ObjectMapper();

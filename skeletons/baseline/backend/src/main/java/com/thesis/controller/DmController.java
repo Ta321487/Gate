@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 一对一私信：会话列表 / 消息拉取 / 发送 / 已读 / 删除会话；登录用户仅读写自己相关消息。
+ * 一对一私信：会话列表、消息拉取、发送、已读、删除会话；登录用户仅读写自己相关消息。
  */
 @RestController
 @RequestMapping("/api/dm")

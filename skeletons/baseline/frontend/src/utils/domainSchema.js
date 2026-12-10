@@ -85,8 +85,7 @@ export const SUPER_ONLY_FALLBACK_KEYS = new Set([
 
 /**
  * 按端取菜单：在 schema 基础上按能力补入口（消息 / 收藏 / 客服 / 评价）。
- * 用户端不灌「首页」枢纽——默认进业务页（档案/单据），避免落地只有两张卡片。
- * 管理端同样按能力补 dm / 评价，避免填岛冲掉后店长看不到客服。
+ * 用户端不强制落「首页」；管理端同样按能力补客服 / 评价入口。
  */
 export function schemaMenus(side = 'admin') {
   const menus = getSchema().menus || {}
@@ -95,7 +94,7 @@ export function schemaMenus(side = 'admin') {
   const keys = new Set(list.map((m) => m.key))
   const caps = new Set(getSchema().capabilities || [])
   const labs = schemaLabels()
-  // 仅认 dmShopCs：多店市集与店铺客服选人分开；文案与 AppPolicy.DM_SHOP_CS 同真源
+  // 仅认 dmShopCs：多店市集与店铺客服选人分开
   const shopCs = !!getSchema().dmShopCs
 
   function insertBefore(key, item, befores) {

@@ -1,7 +1,7 @@
 <template>
   <div
     class="seat-map-page"
-    :data-cinema-face="cinemaFace"
+    :data-cinema-skin="cinemaSkin"
     :class="{ 'face-performance': isPerformance }"
   >
     <el-button text class="back" @click="$router.push('/seats/shows')">← 返回场次</el-button>
@@ -141,10 +141,10 @@ const router = useRouter()
 const schema = computed(() => getSchema() || {})
 const labels = computed(() => schema.value.labels || {})
 const thicken = computed(() => schema.value.tradeThicken || {})
-const cinemaFace = computed(() =>
-  String(schema.value.cinemaFace || labels.value.cinemaFace || 'cinema').trim() || 'cinema',
+const cinemaSkin = computed(() =>
+  String(schema.value.cinemaSkin || labels.value.cinemaSkin || 'cinema').trim() || 'cinema',
 )
-const isPerformance = computed(() => cinemaFace.value === 'performance')
+const isPerformance = computed(() => cinemaSkin.value === 'performance')
 const stageLabel = computed(
   () => labels.value.seatStageLabel || (isPerformance.value ? '舞台' : '银幕'),
 )

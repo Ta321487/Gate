@@ -85,7 +85,7 @@ public final class TicketStore {
     static int peerTimeoutRejectHours = 0;
     /** 进行中的「调剂志愿」上限；≤0 不限 */
     static int maxAdjustWishes = 0;
-    /** 审核通过签发通行码（非真门禁） */
+    
     static boolean issuePassCode = false;
     /** 核销审批通过时扣减时长账户 */
     static boolean timebankRedeem = false;
@@ -2306,7 +2306,7 @@ public final class TicketStore {
         return bizFinePerDay;
     }
 
-    /** 兼容：无处理人（门禁自检等） */
+    
     public static Map<String, Object> approve(long ticketId, boolean pass, String remark) {
         return TicketApproveOps.approve(ticketId, pass, remark, null, true, null);
     }

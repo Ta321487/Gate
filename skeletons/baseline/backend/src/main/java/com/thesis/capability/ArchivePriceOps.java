@@ -93,11 +93,11 @@ final class ArchivePriceOps {
         }
     }
 
+    /** 与管理端「规格」列同一口径：specNote 优先，否则 isbn。不跟 productSpecEnabled 闸——isbn 标成规格时开关常关。 */
     static String productSpecText(Map<String, Object> item) {
-        if (!ArchiveStore.productSpecEnabled || item == null) return "";
-        if (ArchiveStore.usesDedicatedSpecNote()) {
-            return ArchiveStore.str(item.get("specNote")).trim();
-        }
+        if (item == null) return "";
+        String note = ArchiveStore.str(item.get("specNote")).trim();
+        if (!note.isBlank()) return note;
         return ArchiveStore.str(item.get("isbn")).trim();
     }
 

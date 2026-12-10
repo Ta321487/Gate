@@ -20,7 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 通用单据 API：/api/tickets（借阅 / 报修等均走此路径；LIBRARY 另保留 /api/borrows 兼容） */
+/** 通用单据 API：api/tickets（借阅、报修等均走此路径；LIBRARY 另保留 api/borrows 兼容） */
 @RestController
 @RequestMapping("/api/tickets")
 public class TicketController {

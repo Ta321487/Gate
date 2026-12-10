@@ -171,3 +171,15 @@ def map_create_table(
 def valid_ident(name: str | None) -> bool:
     s = (name or "").strip()
     return bool(s and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", s))
+
+
+def sanitize_sql_escaped_newlines(sql: str) -> str:
+    """把误写入的字面量 \\n 还原成真实换行。
+
+    事故：补列/叠层若把 Python 转义写成两个字符 ``\\`` + ``n``，
+    mysql 客户端会报 ``Unknown command '\\n'``，整库导入失败。
+    只改「逗号/引号后紧跟字面量 \\n」这种 DDL 断行形态，不动字符串内容里的真实换行。
+    """
+    if not sql or "\\n" not in sql:
+        return sql
+    return re.sub(r"([,'\")\]])\s*\\n(\s+)", r"\1\n\2", sql)

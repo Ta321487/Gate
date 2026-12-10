@@ -24,7 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 薄领域工作台（archive / standalone / LIBRARY）。
+ * 薄领域工作台（archive、standalone、LIBRARY）。
  * 工作台角标接口；按角色收窄「处理中」计数。
  */
 @RestController

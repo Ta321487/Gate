@@ -62,7 +62,7 @@
               class="btn-login"
               type="primary"
               round
-              @click="$router.push({ path: '/login', query: { redirect: $route.fullPath } })"
+              @click="goLogin"
             >登录</el-button>
             <el-button class="btn-reg" round @click="$router.push('/register')">注册</el-button>
           </template>
@@ -165,6 +165,10 @@ let offProfileDisplay
 onMounted(() => {
   offProfileDisplay = onProfileDisplayChange(({ nickname: n, avatarUrl: a }) => {
     nickname.value = n || ''
+function goLogin() {
+  router.push(loginRouteLocation(route.fullPath))
+}
+
     avatarUrl.value = a || ''
   })
   const k = 'gf_pv_bumped'

@@ -2018,23 +2018,46 @@ function shopLabel(row) {
   if (!row) return ''
   return String(row.shopName || row.shop_name || '').trim()
 }
-function onCategoryChange() {
-  if (isGuest.value) {
-    categoryId.value = null
-    requireLogin(router)
-    return
+/** 筛条分类 ↔ 地址栏 categoryId / categoryIds，与门户深链同一套。 */
+function syncCategoryQueryToRoute() {
+  const q = { ...route.query }
+  if (multiCategory.value) {
+    const ids = Array.isArray(categoryIds.value)
+      ? categoryIds.value.filter((x) => x != null && String(x).trim() !== '')
+      : []
+    if (!ids.length) {
+      delete q.categoryId
+      delete q.categoryIds
+    } else if (ids.length === 1) {
+      q.categoryId = String(ids[0])
+      delete q.categoryIds
+    } else {
+      delete q.categoryId
+      q.categoryIds = ids.join(',')
+    }
+  } else if (categoryId.value == null || categoryId.value === '') {
+    delete q.categoryId
+    delete q.categoryIds
+  } else {
+    q.categoryId = String(categoryId.value)
+    delete q.categoryIds
   }
+  const prev = route.query || {}
+  const same =
+    String(prev.categoryId ?? '') === String(q.categoryId ?? '')
+    && String(prev.categoryIds ?? '') === String(q.categoryIds ?? '')
+  if (same) return
+  router.replace({ path: route.path, query: q })
+}
+
+function onCategoryChange() {
+  // 分类筛条跟门户深链同一套公开浏览：未登录也可换选，并写回 categoryId（勿踢登录、勿清掉选中）
   page.value = 1
+  syncCategoryQueryToRoute()
   load()
   refreshFollowStatus()
 }
 function onMultiCategoryChange() {
-  if (isGuest.value) {
-    categoryIds.value = []
-    categoryId.value = null
-    requireLogin(router)
-    return
-  }
   // 与筛条勾选对齐；清空时勿残留门户深链的单值 categoryId
   if (!categoryIds.value?.length) {
     categoryId.value = null
@@ -2043,31 +2066,13 @@ function onMultiCategoryChange() {
   } else {
     categoryId.value = null
   }
-  const q = { ...route.query }
-  let dropRouteCat = false
-  if (!categoryIds.value?.length) {
-    if (q.categoryId != null) {
-      delete q.categoryId
-      dropRouteCat = true
-    }
-    if (q.categoryIds != null) {
-      delete q.categoryIds
-      dropRouteCat = true
-    }
-  }
   page.value = 1
-  if (dropRouteCat) {
-    router.replace({ path: route.path, query: q })
-  }
+  syncCategoryQueryToRoute()
   load()
   refreshFollowStatus()
 }
 function onTagFilterChange() {
-  if (isGuest.value) {
-    tagIds.value = []
-    requireLogin(router)
-    return
-  }
+  // 标签筛同属公开浏览条件，未登录可筛
   page.value = 1
   load()
 }
@@ -2132,7 +2137,7 @@ async function loadThread(itemId) {
 
 function isPerformanceFace() {
   const s = getSchema() || {}
-  return String(s.cinemaFace || s.labels?.cinemaFace || '').trim() === 'performance'
+  return String(s.cinemaSkin || s.labels?.cinemaSkin || '').trim() === 'performance'
 }
 
 /** 交易/商城/借用/预约/内容/报名主路径进独立详情页，避免抽屉交差 */

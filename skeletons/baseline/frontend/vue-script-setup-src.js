@@ -1,6 +1,6 @@
 /**
- * 学生包 / 基线 Vite：把 `<script setup src="./X.setup.js">` 内联成合法 `<script setup>`。
- * Vue 官方禁止 setup+src（会报 ambiguous）；拆分页范式见 docs/vue-split-batch.md。
+ * Vite 插件：把 `<script setup src="./X.setup.js">` 内联成合法 `<script setup>`。
+ * Vue 官方禁止 setup+src（会报 ambiguous）。
  * 须在 @vitejs/plugin-vue 之前注册。
  */
 import fs from 'node:fs'

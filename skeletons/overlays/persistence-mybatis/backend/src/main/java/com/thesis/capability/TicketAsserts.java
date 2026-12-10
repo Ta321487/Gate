@@ -14,7 +14,7 @@ final class TicketAsserts {
 
     private TicketAsserts() {}
 
-    /** MyBatis 叠层统一走 Mapper；不得回退 JDBC 直连入口。 */
+    
     private static TicketMapper mapper() {
         return MybatisSupport.mapper(TicketMapper.class);
     }

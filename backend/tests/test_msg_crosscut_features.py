@@ -257,6 +257,23 @@ class MsgCrosscutFeatureTests(unittest.TestCase):
         self.assertTrue(domain_wants_portal_banners("DOM-FOOD"))
         self.assertTrue(domain_wants_portal_banners("DOM-CINEMA"))
 
+    def test_gov_pad_not_used_outside_its_own_sentences(self) -> None:
+        """办事四句不得再拿去给没写轮播的域凑帧；点餐有自己的菜品句。"""
+        from app.bake.portal_banners import _GOV_PAD_LEADS, _caption_seeds, _expand_captions
+        from app.bake.schema.builders_slot import _food_schema
+
+        food = _food_schema("社会餐厅点餐系统", "")
+        leads = " ".join(b.get("lead") or "" for b in food.get("portalBanners") or [])
+        self.assertIn("选菜", leads)
+        self.assertTrue(_GOV_PAD_LEADS.isdisjoint(b.get("lead") for b in food["portalBanners"]))
+
+        bare = _expand_captions(
+            _caption_seeds({"title": "图书借阅", "labels": {"authLead": "检索图书并借阅。"}}, domain="DOM-LIBRARY"),
+            5,
+            domain="DOM-LIBRARY",
+        )
+        self.assertTrue(_GOV_PAD_LEADS.isdisjoint(c.get("lead") for c in bare))
+
 
 if __name__ == "__main__":
     unittest.main()

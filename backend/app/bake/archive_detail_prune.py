@@ -376,11 +376,11 @@ const noticeText = computed(() => {
 
 """
     return """const seatOn = computed(() => hasCap('seat_select') || hasTrait('seatSelect'))
-const cinemaFace = computed(() => {
+const cinemaSkin = computed(() => {
   const s = getSchema() || {}
-  return String(s.cinemaFace || labels.cinemaFace || 'cinema').trim() || 'cinema'
+  return String(s.cinemaSkin || labels.cinemaSkin || 'cinema').trim() || 'cinema'
 })
-const isPerformance = computed(() => cinemaFace.value === 'performance')
+const isPerformance = computed(() => cinemaSkin.value === 'performance')
 const orderOn = computed(() => hasCap('order_lines'))
 const mallOrderOn = computed(() => orderOn.value && !seatOn.value)
 const favOn = computed(() => hasCap('favorites'))
@@ -1035,25 +1035,45 @@ def scrub_archive_item_detail_vue(
     return text
 
 
+def _baseline_archive_item_detail() -> Path | None:
+    """仓库骨架全脸详情；精简包若已瘦成旧稿，须从此重剪。"""
+    here = Path(__file__).resolve()
+    # backend/app/bake → repo root
+    root = here.parents[3]
+    p = root / "skeletons" / "baseline" / "frontend" / "src" / "views" / "user" / "ArchiveItemDetail.vue"
+    return p if p.is_file() else None
+
+
 def prune_archive_item_detail_in_fe(
     fe_src: Path, caps: set[str] | list[str] | None
 ) -> str | None:
-    """剪 frontend/src 下详情页；成功返回相对 fe 路径，否则 None。"""
+    """剪 frontend/src 下详情页；成功返回相对 fe 路径，否则 None。
+
+    以基线全脸为底再按主脸剪，避免学生包里残留「半截旧详情」被 scrub 幂等跳过。
+    """
     if not fe_src or not Path(fe_src).is_dir():
         return None
     path = Path(fe_src) / "views" / "user" / "ArchiveItemDetail.vue"
     if not path.is_file():
         return None
     face = resolve_archive_detail_face(caps)
-    raw = path.read_text(encoding="utf-8")
+    base = _baseline_archive_item_detail()
+    raw_pack = path.read_text(encoding="utf-8")
+    # 缺 buybox / 明显短于基线 → 当旧稿，强制从基线重剪
+    raw = raw_pack
+    if base is not None:
+        base_text = base.read_text(encoding="utf-8")
+        if "aid-buybox" not in raw_pack or len(raw_pack) < int(len(base_text) * 0.55):
+            raw = base_text
     new = scrub_archive_item_detail_vue(raw, face, caps)
-    if new != raw:
+    if new != raw_pack:
         path.write_text(new, encoding="utf-8", newline="\n")
         return DETAIL_REL
     # 已是目标脸或无可写变更时：仍回报路径便于统计；泄漏由 scan 把关
     if scan_archive_detail_face_leaks(new, face, caps):
         path.write_text(new, encoding="utf-8", newline="\n")
     return DETAIL_REL if path.is_file() else None
+
 
 
 def scan_archive_detail_leaks_in_workspace(

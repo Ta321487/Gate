@@ -1,7 +1,7 @@
 <template>
   <div
     class="seat-shows"
-    :data-cinema-face="cinemaFace"
+    :data-cinema-skin="cinemaSkin"
     :data-trade-surface="tradeSurface || 'cards'"
     :class="{ 'trade-showtime': tradeSurface === 'showtime', 'face-performance': isPerformance }"
   >
@@ -220,10 +220,10 @@ const weekStart = ref(startOfWeek(new Date()))
 const schema = computed(() => getSchema() || {})
 const labels = computed(() => schema.value.labels || {})
 const thicken = computed(() => schema.value.tradeThicken || {})
-const cinemaFace = computed(() =>
-  String(schema.value.cinemaFace || labels.value.cinemaFace || 'cinema').trim() || 'cinema',
+const cinemaSkin = computed(() =>
+  String(schema.value.cinemaSkin || labels.value.cinemaSkin || 'cinema').trim() || 'cinema',
 )
-const isPerformance = computed(() => cinemaFace.value === 'performance')
+const isPerformance = computed(() => cinemaSkin.value === 'performance')
 const title = computed(() => labels.value.seatShowsTitle || '场次选座')
 const soldOutLabel = computed(() => labels.value.showSoldOutLabel || '已售罄')
 const soldOutHint = computed(() => labels.value.showSoldOutHint || '')

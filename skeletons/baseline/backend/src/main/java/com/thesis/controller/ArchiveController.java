@@ -21,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 通用档案 API：/api/archive（设备 / 物资等；LIBRARY 另保留 /api/books） */
+/** 通用档案 API：api/archive（设备、物资等；LIBRARY 另保留 api/books） */
 @RestController
 @RequestMapping("/api/archive")
 public class ArchiveController {

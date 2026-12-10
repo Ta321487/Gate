@@ -11,7 +11,7 @@ public interface SeatMapper {
     @Select("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='cinema_seat'")
     Integer countTable();
 
-    /** 列名对齐 DOM-CINEMA.sql（author=票价、isbn=影厅名）。 */
+    
     @Select("SELECT id, title, author, isbn, category_id AS categoryId, stock, status, "
             + "cover_url AS coverUrl, seat_rows AS seatRows, seat_cols AS seatCols, "
             + "DATE_FORMAT(start_at, '%Y-%m-%d %H:%i:%s') AS startAt "
