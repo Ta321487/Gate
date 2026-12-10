@@ -98,6 +98,15 @@ class StatusCopyUnit(unittest.TestCase):
         states = (schema.get("entities") or {}).get("order", {}).get("states") or {}
         self.assertEqual(states.get("pending"), "待付款")
 
+    def test_performance_completed_state_not_overwritten(self) -> None:
+        from app.bake.domain_schema import build_domain_schema
+
+        schema = build_domain_schema("潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text="演出场次 选座购票")
+        states = (schema.get("entities") or {}).get("order", {}).get("states") or {}
+        self.assertEqual(states.get("completed"), "已观演")
+        label = schema["statusCopy"]["order"]["completed"]["label"]
+        self.assertEqual(label, "已观演")
+
     def test_empty_rows_fallback_seed(self) -> None:
         hit = sc.resolve_status("DOM-SHOP", "order", "shipped", rows=[])
         self.assertEqual(hit["label"], "已发货")

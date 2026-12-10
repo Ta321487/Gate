@@ -37,7 +37,7 @@
 | 层 | 何时用 | 主落点 | 禁止 |
 |----|--------|--------|------|
 | **A 软货架** | 商城等同壳换分类 / 文案 / SKU / 多店名 | `backend/app/bake/shop_retail_niches.py` | 在 `builders_slot` 写 `niche ==` |
-| **B 同壳标签** | 预约 / 内容 / 医院等换眉标·角色名·名词 | `schema/kind_label_packs.py`；CRM 深皮 → `schema/deep_skin_overrides.py` | builder 内 `if kind == 新皮` |
+| **B 同壳标签** | 预约 / 内容 / 医院等换眉标·角色名·名词 | `schema/kind_label_packs.py`；CRM 深皮 → `schema/deep_skin_overrides.py` | builder 内 `if kind == 新皮`（**已非法**：皮分支只进本表；源码闸 `test_builders_no_product_kind_branches`） |
 | **C 换表/种子** | 同域种子 SQL 形态随场景变（EQUIP 分类物、EVENT 场景等） | `sql/domain_scene_seed.py`、`event_scene_seed.py`、`content_scene_overlays` / `reserve_scene_overlays`；各域 seed blob | 只改 rules 不改 seed（或反过来） |
 | **结构皮（跟进族等）** | 档案字段 / 菜单 / banner 覆盖包随挂靠叙事变深 | `schema/*_followup_presets.py`、`deep_skin_overrides.py`；辅 `ticket_copy_text.py` | 只改一个 builder、其它可见面仍旧题腔 |
 | **考试 / 内容专项** | 题库党建/安全等；论坛影视等 `_apply_*_skin` | `features/exam.py`（`exam_skin`）；`features/content_thicken.py` | 新开 DOM 冒充换皮 |

@@ -128,12 +128,14 @@ def lexicon_skin_for_bake(
     proposal_text: str = "",
     schema: dict[str, Any] | None = None,
 ) -> str:
-    """bake/出图用的皮 id：优先 schema.cinemaFace，否则开题扫（仅工厂侧参数）。"""
+    """bake/出图用的皮 id：优先 schema.cinemaSkin，否则开题扫（仅工厂侧参数）。"""
     if isinstance(schema, dict):
-        face = _norm(str(schema.get("cinemaFace") or ""))
-        if not face:
-            labels = schema.get("labels") if isinstance(schema.get("labels"), dict) else {}
-            face = _norm(str(labels.get("cinemaFace") or ""))
+        try:
+            from app.bake.scene_scan import cinema_skin_from_schema
+
+            face = _norm(cinema_skin_from_schema(schema))
+        except Exception:  # noqa: BLE001
+            face = ""
         if face:
             return face
     if _norm(domain) == "DOM-CINEMA":

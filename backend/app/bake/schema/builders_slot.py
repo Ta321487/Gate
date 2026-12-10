@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from app.bake.portal_banners import food_portal_banners, shop_portal_banners
 from app.bake.schema.shells import (
+    _with_portal_banners,
     order_shell_schema,
     slot_shell_schema,
 )
@@ -333,7 +335,10 @@ def _shop_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
                 "cancelled": "已取消",
             }
         # 多店默认会再扫入 dm/favorites/order_review；此处先占位文案，菜单由 attach_accept 收束
-    return schema
+    return _with_portal_banners(
+        schema,
+        shop_portal_banners(pk, notice_title=notice_title),
+    )
 
 
 def _food_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
@@ -405,7 +410,10 @@ def _food_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
         labels["ordersAdminLead"] = "查看全店订单与退单，必要时介入处理。"
         labels["ordersStaffLead"] = "处理本店接单、出餐与配送状态。"
     schema["labels"] = labels
-    return schema
+    return _with_portal_banners(
+        schema,
+        food_portal_banners(canteen=canteen),
+    )
 
 
 def cinema_seat_noun_labels(*, face: str, marketplace: bool = False) -> dict[str, str]:
@@ -567,6 +575,7 @@ def _cinema_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             notice_body=notice_body,
             notice_page_title=notice_page,
             soft_delete=marketplace,
+            with_addresses=False,
             order_states={
                 # 多主办方开演示支付：pending=待付款；单店无收银台仍用待取票
                 "pending": "待付款" if marketplace else "待取票",
@@ -604,11 +613,11 @@ def _cinema_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
     ents = dict(schema.get("entities") or {})
     ents["order"] = order
     schema["entities"] = ents
-    schema["cinemaFace"] = face
+    schema["cinemaSkin"] = face
     if marketplace:
         schema["demoPay"] = True
     labels = dict(schema.get("labels") or {})
-    labels["cinemaFace"] = face
+    labels["cinemaSkin"] = face
     labels["orderFulfillHint"] = fulfill_hint
     labels["orderShipFieldLabel"] = ship_field
     labels["orderFulfillColumnLabel"] = "选座备注"
@@ -676,6 +685,10 @@ def _cinema_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             "管理端仅登录（无注册）",
         ]
         labels["usersAdminLead"] = f"管理{audience}账号，审核主办方入驻申请。"
+        labels["guestbookAdminPageTitle"] = "留言管理"
+        labels["guestbookAdminPageLead"] = f"查看并回复{audience}与主办方留言。"
+        labels["guestbookStaffPageTitle"] = "留言反馈"
+        labels["guestbookStaffPageLead"] = "向平台反馈本方场次问题，管理员会尽快回复。"
         ticket_word = "票务" if performance else "影票"
         labels["ordersAdminLead"] = f"查看全平台{ticket_word}订单与退票，必要时介入处理。"
         labels["ordersStaffLead"] = "处理本方场次出票、核销与售后退票。"
@@ -784,45 +797,8 @@ def _hospital_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
         p["done"],
     )
     menu_u, points_mid = p["menu_u"], p["points_mid"]
-    if kind == "window":
-        visit_lab, symptom_lab = "业务类型", "办事说明"
-        visit_opts = [
-            {"label": "初办", "value": "初办"},
-            {"label": "续办", "value": "续办"},
-            {"label": "咨询", "value": "咨询"},
-        ]
-        default_visit = "初办"
-    elif kind == "visit":
-        visit_lab, symptom_lab = "探视类型", "探视说明"
-        visit_opts = [
-            {"label": "普通探视", "value": "普通探视"},
-            {"label": "陪护", "value": "陪护"},
-            {"label": "日间探访", "value": "日间探访"},
-        ]
-        default_visit = "普通探视"
-    elif kind == "vaccine":
-        visit_lab, symptom_lab = "针次", "接种备注"
-        visit_opts = [
-            {"label": "首针", "value": "首针"},
-            {"label": "第二针", "value": "第二针"},
-            {"label": "第三针", "value": "第三针"},
-            {"label": "加强针", "value": "加强针"},
-        ]
-        default_visit = "首针"
-    elif kind == "pet":
-        visit_lab, symptom_lab = "初诊/复诊", "病情简述"
-        visit_opts = [
-            {"label": "初诊", "value": "初诊"},
-            {"label": "复诊", "value": "复诊"},
-        ]
-        default_visit = "初诊"
-    else:
-        visit_lab, symptom_lab = "初诊/复诊", "症状简述"
-        visit_opts = [
-            {"label": "初诊", "value": "初诊"},
-            {"label": "复诊", "value": "复诊"},
-        ]
-        default_visit = "初诊"
+    visit_lab, symptom_lab = p["visit_lab"], p["symptom_lab"]
+    visit_opts, default_visit = p["visit_opts"], p["default_visit"]
     schema = slot_shell_schema(
         title,
         domain="DOM-HOSPITAL",

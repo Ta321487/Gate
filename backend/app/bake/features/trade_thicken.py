@@ -1223,9 +1223,9 @@ def apply_trade_thicken_to_spec(spec: dict[str, Any], proposal_text: str = "") -
 
     # —— T-11：影院/演艺卖品 + SHOP 包装费 ——
     if domain == "DOM-CINEMA":
-        from app.bake.scene_scan import cinema_product_kind
+        from app.bake.scene_scan import cinema_product_kind, cinema_skin_from_schema
 
-        face = str(schema.get("cinemaFace") or "").strip() or cinema_product_kind(
+        face = cinema_skin_from_schema(schema) or cinema_product_kind(
             str(spec.get("title") or ""), body
         )
         if face == "performance":

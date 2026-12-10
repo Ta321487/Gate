@@ -1085,6 +1085,21 @@ def cinema_product_kind(title: str, body: str = "") -> str:
     return "cinema"
 
 
+def cinema_skin_from_schema(schema: dict | None) -> str:
+    """演艺/影院**皮** id：``performance`` | ``cinema``；未标返回空串。
+
+    真源 ``schema.cinemaSkin``（及 labels 同键）。
+    """
+    if not isinstance(schema, dict):
+        return ""
+    labels = schema.get("labels") if isinstance(schema.get("labels"), dict) else {}
+    for bag in (schema, labels):
+        v = str(bag.get("cinemaSkin") or "").strip()
+        if v in ("performance", "cinema"):
+            return v
+    return ""
+
+
 def shop_catalog_kind(title: str, body: str = "") -> str:
     """SQL 种子 / AI FAQ 分类键。
 

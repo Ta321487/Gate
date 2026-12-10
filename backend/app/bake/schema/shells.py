@@ -855,6 +855,7 @@ def order_shell_schema(
     notice_page_title: str,
     order_states: dict[str, str] | None = None,
     soft_delete: bool = False,
+    with_addresses: bool = True,
 ) -> dict[str, Any]:
     app = product_name_from_title(title)
     states = order_states or {
@@ -903,7 +904,11 @@ def order_shell_schema(
                 {"key": "archive", "label": archive_menu_user},
                 {"key": "cart", "label": cart_label},
                 {"key": "my_orders", "label": my_orders_label},
-                {"key": "addresses", "label": "收货地址"},
+                *(
+                    [{"key": "addresses", "label": "收货地址"}]
+                    if with_addresses
+                    else []
+                ),
                 {"key": "guestbook", "label": "留言"},
                 {"key": "content", "label": "公告"},
                 {"key": "profile", "label": "个人资料"},

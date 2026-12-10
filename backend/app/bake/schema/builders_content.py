@@ -50,7 +50,7 @@ def _media_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
                 {"key": "category", "label": cat_lab, "type": "select"},
                 {"key": "stock", "label": "可点播", "type": "number"},
             ],
-            archive_menu_admin=f"{plural}管理" if kind == "coursevod" else "片单管理",
+            archive_menu_admin=p["archive_menu_admin"],
             archive_menu_user=menu_u,
             users_menu="用户管理",
             auth_eyebrow=brow,
@@ -142,40 +142,17 @@ def _music_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
 def _forum_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
     """论坛：校园 BBS 默认；表白墙 / 社区分档。"""
     from app.bake.scene_scan import forum_product_kind, scene_for
+    from app.bake.schema.kind_label_packs import forum_label_pack
 
     kind = forum_product_kind(title, proposal_text)
-    community = scene_for("DOM-FORUM", title, proposal_text) == "community" or kind == "community"
-    wall = kind == "wall"
-    if wall:
-        brow, lead = (
-            "表白墙",
-            "验证码登录；在表白墙/树洞发帖，跟帖回复经版主审核后展示。",
-        )
-        banner_lead = "表白、树洞、寻物墙分类浏览；文明发言。"
-        notice = "请文明发言；回复经版主审核后展示。禁止人身攻击与广告。"
-        notice_t = "表白墙公约"
-    elif community:
-        brow, lead = (
-            "兴趣社区",
-            "验证码登录；在邻里版块发帖，跟帖回复经版主审核后展示。",
-        )
-        banner_lead = "邻里互助、二手闲置、活动通知分类浏览。"
-        notice = "请文明发帖；广告与人身攻击帖将被下架。"
-        notice_t = "社区公约"
-    else:
-        brow, lead = (
-            "校园论坛",
-            "验证码登录；在校园版块发帖，跟帖回复经版主审核后展示。",
-        )
-        banner_lead = "学习交流、校园生活、二手信息分类浏览。"
-        notice = "请文明讨论；回复经版主审核后展示。"
-        notice_t = "社区公约"
+    scene_community = scene_for("DOM-FORUM", title, proposal_text) == "community"
+    fp = forum_label_pack(kind, scene_community=scene_community)
     schema = _with_portal_banners(
         archive_ticket_schema(
             title,
             domain="DOM-FORUM",
             user_role_id="user",
-            user_label="居民" if community and not wall else "师生",
+            user_label=fp["user_label"],
             admin_label="站长（总管）",
             subadmin_label="版主",
             archive_key="post",
@@ -208,12 +185,12 @@ def _forum_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             archive_menu_admin="主帖管理",
             archive_menu_user="帖子检索",
             users_menu="用户管理",
-            auth_eyebrow=brow,
-            auth_lead=lead,
+            auth_eyebrow=fp["eyebrow"],
+            auth_lead=fp["lead"],
             auth_points=["验证码登录", "发帖与检索", "富文本回复与楼中楼"],
             register_hint="注册后可发帖并回复",
-            notice_title=notice_t,
-            notice_body=notice,
+            notice_title=fp["notice_title"],
+            notice_body=fp["notice"],
             notice_page_title="站内公告",
             notice_page_lead="版规、维护窗口与活动通知，点击条目阅读全文。",
             my_tickets_label="我的回复",
@@ -229,7 +206,7 @@ def _forum_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             approve_ends_flow=True,
         ),
         [
-            {"title": "热门板块", "lead": banner_lead},
+            {"title": "热门板块", "lead": fp["banner_lead"]},
             {"title": "发帖讨论", "lead": "登录后发布主帖，跟帖回复支持引用。"},
             {"title": "站内公告", "lead": "版规与活动通知见公告栏。"},
             {"title": "我的帖子", "lead": "登录后管理本人发帖与回复进度。"},
@@ -296,7 +273,7 @@ def _blog_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             + (["在线投稿"] if user_publish else []),
             register_hint=f"注册后可浏览{article_lab}并收藏"
             + ("、投稿" if user_publish else ""),
-            notice_title="投稿须知" if kind == "press" or user_publish else "阅读须知",
+            notice_title="投稿须知" if user_publish else bp["notice_title"],
             notice_body=notice,
             notice_page_title="站点公告",
             notice_page_lead="上新与征稿通知，点击条目阅读全文。",

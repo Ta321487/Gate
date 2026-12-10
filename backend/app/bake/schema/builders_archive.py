@@ -14,68 +14,23 @@ from app.bake.schema.shells import (
 def _library_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
     """图书借阅默认；档案馆卷宗 / 漂流换字段与菜单皮。"""
     from app.bake.scene_scan import library_product_kind
+    from app.bake.schema.kind_label_packs import library_label_pack
 
     kind = library_product_kind(title, proposal_text)
-    if kind == "archive":
-        arch_lab, title_lab, author_lab, isbn_lab = "卷宗", "卷宗题名", "责任者", "档号"
-        pub_lab, call_lab, stock_lab = "形成单位", "保管号", "可借份数"
-        user_lab, admin_lab, sub_lab = "查阅人", "档案馆长（总管）", "档案员"
-        ticket_lab, apply = "借阅单", "申请借阅"
-        brow, lead = "档案借阅", "验证码登录；检索卷宗档案并申请借阅，馆员审核后领取归还。"
-        points = ["验证码登录", "开放注册", "卷宗借阅与归还"]
-        menus_arch_a, menus_arch_u = "卷宗管理", "卷宗检索"
-        users_menu, notice = "查阅人管理", "馆内公告"
-        banners = [
-            {"title": "卷宗检索", "lead": "按题名、责任者或档号检索，在线提交借阅。"},
-            {"title": "借阅须知", "lead": "按馆规办理；逾期请及时归还。"},
-            {"title": "开放时间", "lead": "工作日开放；临时调整见馆内公告。"},
-            {"title": "我的借阅", "lead": "登录后查看借阅进度与到期提醒。"},
-            {"title": "分类浏览", "lead": "按档案分类定位卷宗。"},
-        ]
-        seeds = {
-            "noticeTitle": "开放查阅通知",
-            "noticeBody": "系统已就绪，欢迎检索卷宗并提交借阅申请。",
-        }
-    elif kind == "drift":
-        arch_lab, title_lab, author_lab, isbn_lab = "图书", "书名", "作者", "漂流编号"
-        pub_lab, call_lab, stock_lab = "投放点", "索书号", "可借"
-        user_lab, admin_lab, sub_lab = "读者", "漂流站长（总管）", "站务员"
-        ticket_lab, apply = "漂流借阅单", "申请借阅"
-        brow, lead = "图书漂流", "验证码登录；检索漂流图书并申请借阅，站务审核后领取归还。"
-        points = ["验证码登录", "开放注册", "漂流借阅与归还"]
-        menus_arch_a, menus_arch_u = "漂流图书", "漂流检索"
-        users_menu, notice = "读者管理", "漂流公告"
-        banners = [
-            {"title": "漂流书架", "lead": "按书名或漂流编号检索，在线申请借阅。"},
-            {"title": "漂流须知", "lead": "读完请按时归还，方便下一位同学。"},
-            {"title": "投放点", "lead": "各楼栋漂流架位置见公告。"},
-            {"title": "我的借阅", "lead": "登录后查看借阅进度。"},
-            {"title": "新书投放", "lead": "最新漂流图书上架。"},
-        ]
-        seeds = {
-            "noticeTitle": "漂流开放通知",
-            "noticeBody": "欢迎取阅漂流图书并提交借阅登记。",
-        }
-    else:
-        arch_lab, title_lab, author_lab, isbn_lab = "图书", "书名", "作者", "ISBN"
-        pub_lab, call_lab, stock_lab = "出版社", "索书号", "库存"
-        user_lab, admin_lab, sub_lab = "读者", "馆长（总管）", "馆员"
-        ticket_lab, apply = "借阅单", "申请借阅"
-        brow, lead = "欢迎使用", "验证码登录，开放注册；读者可检索图书并申请借阅。"
-        points = ["验证码登录", "开放注册", "借阅申请与归还"]
-        menus_arch_a, menus_arch_u = "图书管理", "图书检索"
-        users_menu, notice = "读者管理", "馆内公告"
-        banners = [
-            {"title": "开架阅览", "lead": "按书名、作者或 ISBN 检索，在线提交借阅。"},
-            {"title": "借阅须知", "lead": "每人同时最多借阅 5 本，请按时归还。"},
-            {"title": "开放时间", "lead": "工作日开放；临时调整见馆内公告。"},
-            {"title": "我的书架", "lead": "登录后查看借阅进度与到期提醒。"},
-            {"title": "新书上架", "lead": "分类浏览最新到馆图书。"},
-        ]
-        seeds = {
-            "noticeTitle": "开放借阅通知",
-            "noticeBody": "系统已就绪，欢迎检索图书并提交借阅申请。",
-        }
+    p = library_label_pack(kind)
+    arch_lab, title_lab, author_lab, isbn_lab = (
+        p["arch_lab"],
+        p["title_lab"],
+        p["author_lab"],
+        p["isbn_lab"],
+    )
+    pub_lab, call_lab, stock_lab = p["pub_lab"], p["call_lab"], p["stock_lab"]
+    user_lab, admin_lab, sub_lab = p["user_lab"], p["admin_lab"], p["sub_lab"]
+    ticket_lab, apply = p["ticket_lab"], p["apply"]
+    brow, lead, points = p["brow"], p["lead"], p["points"]
+    menus_arch_a, menus_arch_u = p["menus_arch_a"], p["menus_arch_u"]
+    users_menu, notice = p["users_menu"], p["notice"]
+    banners, seeds = p["banners"], p["seeds"]
     return {
         "version": 1,
         "title": title,
@@ -163,64 +118,33 @@ def _library_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
 def _equip_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
     """实验室默认；轻资产/演出/体育/影像/乐器/教具/户外/中性器材换皮（同壳）。
 
-    具名档用 packs；枚举盖不住的开题走 gear，眉题由 ``equip_gear_noun`` 从题名抠。
+    具名档用 kind_label_packs.equip_label_pack；gear 眉题由 ``equip_gear_noun`` 从题名抠。
     """
     from app.bake.scene_scan import equip_gear_noun, equip_product_kind
+    from app.bake.schema.kind_label_packs import equip_label_pack
 
-    # arch, title, author, isbn, train, owner, admin, sub, brow, lead_noun, menu, notice_page, banner_title, banner_lead
-    packs: dict[str, tuple[str, str, str, str, str, str, str, str, str, str, str, str, str, str]] = {
-        "light": (
-            "物品", "物品名称", "提供方", "物品编号", "需押金", "保管人",
-            "后勤主管（总管）", "物资管理员", "校园轻资产", "共享物品",
-            "物品", "后勤公告", "共享物品", "雨伞、充电宝、门禁卡等分类检索，在线提交租借。",
-        ),
-        "costume": (
-            "物品", "物品名称", "所属单位", "道具编号", "需试装", "保管人",
-            "艺术团主管（总管）", "道具管理员", "演出道具", "服装道具",
-            "道具", "艺术团公告", "服装道具", "按剧目或品类检索服装、道具与舞台器材。",
-        ),
-        "sports": (
-            "器材", "器材名称", "品牌/规格", "器材编号", "需培训", "保管人",
-            "体育部主管（总管）", "器材管理员", "体育器材", "体育器材",
-            "器材", "体育部公告", "体育器材", "球类与运动器材分类检索，在线提交借用。",
-        ),
-        "media": (
-            "设备", "设备名称", "品牌/型号", "设备编号", "需培训", "保管人",
-            "传媒中心主管（总管）", "器材管理员", "影像设备", "摄影摄像设备",
-            "设备", "传媒公告", "影像设备", "相机、摄像机与多媒体设备分类检索借用。",
-        ),
-        "music": (
-            "乐器", "乐器名称", "品牌/规格", "乐器编号", "需培训", "保管人",
-            "音乐系主管（总管）", "乐器管理员", "乐器租借", "乐器",
-            "乐器", "音乐系公告", "乐器库", "弦乐、管乐与打击乐分类检索，在线申请借用。",
-        ),
-        "teach": (
-            "教具", "教具名称", "规格说明", "教具编号", "需培训", "保管人",
-            "教务主管（总管）", "教具管理员", "教学教具", "教学教具",
-            "教具", "教务公告", "教具库", "模型、挂图与演示教具分类检索借用。",
-        ),
-        "outdoor": (
-            "装备", "装备名称", "规格说明", "装备编号", "需培训", "保管人",
-            "团委主管（总管）", "装备管理员", "户外拓展", "户外拓展装备",
-            "装备", "团委公告", "拓展装备", "帐篷、登山与拓展器材分类检索借用。",
-        ),
-        "gear": (
-            "器材", "器材名称", "品牌/型号", "器材编号", "需培训", "保管人",
-            "设备主管（总管）", "器材管理员", "器材借用", "器材",
-            "器材", "设备公告", "器材库", "检索可借器材、查看库存，在线提交借用申请。",
-        ),
-        "lab": (
-            "设备", "设备名称", "品牌/型号", "资产编号", "需培训", "责任人",
-            "实验室主管（总管）", "器材管理员", "实验室设备", "实验室设备",
-            "设备", "实验室公告", "实验室器材", "检索设备、查看库存，在线提交借用申请。",
-        ),
-    }
     kind = equip_product_kind(title, proposal_text)
-    (
-        arch_lab, title_lab, author_lab, isbn_lab, train_lab, owner_lab,
-        admin_lab, sub_lab, brow, lead_noun, menu, notice_page, ban_t, ban_lead,
-    ) = packs.get(kind) or packs["lab"]
-    if kind == "gear":
+    p = equip_label_pack(kind)
+    arch_lab = p["arch_lab"]
+    title_lab = p["title_lab"]
+    author_lab = p["author_lab"]
+    isbn_lab = p["isbn_lab"]
+    train_lab = p["train_lab"]
+    owner_lab = p["owner_lab"]
+    admin_lab = p["admin_lab"]
+    sub_lab = p["sub_lab"]
+    brow = p["brow"]
+    lead_noun = p["lead_noun"]
+    menu = p["menu"]
+    notice_page = p["notice_page"]
+    ban_t = p["ban_t"]
+    ban_lead = p["ban_lead"]
+    loan_word = p["loan_word"]
+    notice_title = p["notice_title"]
+    notice_body = p["notice_body"]
+    notice_lead = p["notice_lead"]
+    ban_notice = p["ban_notice"]
+    if p.get("dynamic_gear_noun"):
         noun = equip_gear_noun(title, proposal_text)
         brow = noun
         lead_noun = noun
@@ -232,24 +156,9 @@ def _equip_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             arch_lab, title_lab, isbn_lab, menu = "装备", "装备名称", "装备编号", "装备"
         elif noun.endswith("设备"):
             arch_lab, title_lab, isbn_lab, menu = "设备", "设备名称", "设备编号", "设备"
-    loan_word = "租借" if kind in ("light", "costume", "music") else "借用"
     lead = f"验证码登录；检索{lead_noun}并申请{loan_word}，管理员审核后领用。"
     points = ["验证码登录", f"{menu}检索", f"{loan_word}申请与归还"]
-    if kind == "lab":
-        notice_title, notice_body = "设备借用须知", "请按需申请、按时归还；逾期将登记催还。"
-        notice_lead = "借用须知、开放时段与临时通知，点击条目阅读全文。"
-    elif kind == "costume":
-        notice_title = "租借须知"
-        notice_body = "请爱护服装道具、按时归还；损坏须登记说明。"
-        notice_lead = "租借须知、排练档期与临时通知，点击条目阅读全文。"
-    elif loan_word == "租借":
-        notice_title, notice_body = "租借须知", "请按需申请、按时归还；逾期将登记催还。"
-        notice_lead = "租借须知、开放时段与临时通知，点击条目阅读全文。"
-    else:
-        notice_title, notice_body = "借用须知", "请按需申请、按时归还；逾期将登记催还。"
-        notice_lead = "借用须知、开放时段与临时通知，点击条目阅读全文。"
     register_hint = f"注册后可申请{loan_word}{lead_noun}"
-    ban_notice = "借用须知" if kind == "lab" else notice_title
     banners = [
         {"title": ban_t, "lead": ban_lead},
         {"title": ban_notice, "lead": notice_body},
@@ -509,53 +418,35 @@ def _event_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
         _std_archive_fields,
         followup_domain_schema,
     )
+    from app.bake.schema.kind_label_packs import event_label_pack
     from app.bake.scene_scan import event_product_kind, event_self_report, scene_event_parts
 
     scene = scene_event_parts(title, proposal_text)
     kind = event_product_kind(title, proposal_text)
+    ep = event_label_pack(kind)
 
     def _build(base_overrides: dict[str, Any]) -> dict[str, Any]:
         ov = dict(base_overrides)
         if event_self_report(title, proposal_text):
             ov.update(_event_self_report_overrides())
         schema = followup_domain_schema(title, "DOM-EVENT", overrides=ov, proposal_text=proposal_text)
-        return _event_apply_incident_skin(schema, scene) if kind == "incident" else schema
+        if ep.get("apply_incident_skin"):
+            return _event_apply_incident_skin(schema, scene)
+        return schema
 
-    if kind == "household":
-        return _build(
-            {
-                "user_label": "帮扶干部",
-                "admin_label": "帮扶主管（总管）",
-                "subadmin_label": "监测员",
-                "archive_label": "帮扶户",
-                "archive_plural": "帮扶户",
-                "archive_fields": _std_archive_fields(
-                    "户主姓名",
-                    "责任网格",
-                    "住址/风险摘要",
-                    "帮扶阶段",
-                    ["待核查", "监测中", "帮扶中", "已巩固"],
-                    "风险分类",
-                    "可上报",
-                ),
-                "archive_menu_admin": "帮扶户档案",
-                "archive_menu_user": "帮扶户列表",
-                "auth_eyebrow": "防返贫监测",
-                "auth_lead": "验证码登录；维护帮扶户档案并走访上报，异常由监测员确认处置（无资金直发）。",
-                "auth_points": ["验证码登录", "帮扶户档案", "走访打卡", "异常上报"],
-                "notice_page_title": "帮扶公告",
-                "notice_title": "监测须知",
-                "notice_body": "请如实登记入户走访与风险要素；异常请及时上报。",
-                "banners": [
-                    {"title": "帮扶户档案", "lead": "按风险分类浏览帮扶对象，维护住址与摘要。"},
-                    {"title": "走访打卡", "lead": "入户走访或随访打卡，查看今日未走访。"},
-                    {"title": "异常上报", "lead": "返贫风险等线索提交上报，办结可追溯。"},
-                    {"title": "帮扶公告", "lead": "监测规范与通知见公告栏。"},
-                    {"title": "我的上报", "lead": "登录后查看上报进度与记录。"},
-                    {"title": "分类管理", "lead": "按风险分类筛选重点户。"},
-                ],
-            }
-        )
+    if ep.get("overrides"):
+        ov = dict(ep["overrides"])
+        if ov.pop("_household_archive_fields", False):
+            ov["archive_fields"] = _std_archive_fields(
+                "户主姓名",
+                "责任网格",
+                "住址/风险摘要",
+                "帮扶阶段",
+                ["待核查", "监测中", "帮扶中", "已巩固"],
+                "风险分类",
+                "可上报",
+            )
+        return _build(ov)
     if scene == "campus":
         return _build(
             {
@@ -1443,125 +1334,27 @@ def _parcel_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
 
 def _activity_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
     from app.bake.scene_scan import activity_product_kind
+    from app.bake.schema.kind_label_packs import activity_label_pack
 
     kind = activity_product_kind(title, proposal_text)
-    # default：社团/志愿/讲座
-    arch_title, arch_author, arch_isbn = "活动名称", "主办方", "地点"
-    arch_noun, stock_lab = "活动", "剩余名额"
-    brow = "活动报名"
-    user, admin, sub = "报名者", "活动主管（总管）", "活动助理"
-    apply_v, ticket_lab = "报名", "报名单"
-    lead = "验证码登录；浏览活动并报名；系统检测时段冲突与报名截止；到场口令签到；结束未签到记爽约。"
-    points = ["验证码登录", "活动检索", "报名、冲突检测、口令签到与爽约"]
-    reg = "注册后可报名校园活动"
-    notice_t = "报名须知"
-    notice = "请如实填写资料；名额有限；时段冲突或已截止将无法提交；到场请向主办方索取签到码；活动结束后未签到将记为爽约。"
-    notice_page = "活动公告"
-    menu_a, menu_u = "活动管理", "活动检索"
-    banners = [
-        {"title": "热门活动", "lead": "社团、志愿、讲座分类浏览，在线报名。"},
-        {"title": "到场签到", "lead": "到场向主办方索取签到码完成核验；时段重叠将无法重复报名。"},
-        {"title": "活动公告", "lead": "变更与须知见公告栏。"},
-        {"title": "我的日程", "lead": "登录后查看已报名活动与时段安排。"},
-        {"title": "志愿时长", "lead": "志愿类活动可登记服务时长。"},
-    ]
-    if kind == "cert":
-        arch_title, arch_author, arch_isbn = "报考/培训项目", "主办方/考点", "考点/说明"
-        arch_noun, stock_lab = "报考项目", "剩余名额"
-        brow = "防暴恐培训" if any(x in (title or "") for x in ("防暴恐", "反恐")) else "证书报考"
-        user, admin, sub = "报考人", "培训主管（总管）", "报名助理"
-        apply_v, ticket_lab = "报名", "报名单"
-        lead = "验证码登录；浏览培训与证书报考项目并报名；系统检测时段冲突与报名截止。"
-        points = ["验证码登录", "项目检索", "名额报名与审核"]
-        reg = "注册后可报名培训班与证书报考"
-        notice_t = "报考须知"
-        notice = "请如实填写报考信息；名额有限；时段冲突或已截止将无法提交。"
-        notice_page = "培训公告"
-        menu_a, menu_u = "项目管理", "项目检索"
-        banners = [
-            {"title": "培训项目", "lead": "防暴恐/安全培训、证书报考与四六级名额分类浏览。"},
-            {"title": "在线报名", "lead": "提交报名申请，审核通过后占名额。"},
-            {"title": "培训公告", "lead": "考点变更与须知见公告栏。"},
-            {"title": "我的报名", "lead": "登录后查看报考进度。"},
-            {"title": "名额说明", "lead": "名额有限，请在截止前完成报名。"},
-        ]
-    elif kind == "ticket":
-        arch_title, arch_author, arch_isbn = "场次/演出名称", "主办方", "场馆/须知"
-        arch_noun, stock_lab = "场次", "剩余票额"
-        brow = "歌剧票务" if any(x in (title or "") for x in ("歌剧", "剧场")) else "票务报名"
-        user, admin, sub = "观众", "票务主管（总管）", "票务助理"
-        apply_v, ticket_lab = "领票报名", "领票单"
-        lead = "验证码登录；浏览演出/歌剧场次并领票报名；系统检测时段冲突与报名截止。"
-        points = ["验证码登录", "场次检索", "领票报名与审核"]
-        reg = "注册后可领票报名"
-        notice_t = "领票须知"
-        notice = "请如实填写联系方式；票额有限；时段冲突或已截止将无法提交。"
-        notice_page = "票务公告"
-        menu_a, menu_u = "场次管理", "场次检索"
-        banners = [
-            {"title": "场次目录", "lead": "歌剧、演出与景区场次分类浏览，在线领票。"},
-            {"title": "领票报名", "lead": "提交领票申请，审核通过后占票额。"},
-            {"title": "票务公告", "lead": "场次变更与须知见公告栏。"},
-            {"title": "我的领票", "lead": "登录后查看领票进度。"},
-            {"title": "到场核验", "lead": "到场可向主办方索取签到码完成核验。"},
-        ]
-    elif kind == "blood":
-        arch_title, arch_author, arch_isbn = "场次名称", "主办单位", "地点/注意事项"
-        arch_noun, stock_lab = "场次", "剩余名额"
-        brow = "献血管理"
-        user, admin, sub = "报名者", "场次主管（总管）", "场次助理"
-        apply_v, ticket_lab = "报名", "报名单"
-        lead = "验证码登录；浏览献血场次并报名；系统检测时段冲突与报名截止。"
-        points = ["验证码登录", "场次检索", "报名与审核"]
-        reg = "注册后可报名献血场次"
-        notice_t = "报名须知"
-        notice = "请如实填写资料与身体状况说明；名额有限；时段冲突或已截止将无法提交。"
-        notice_page = "场次公告"
-        menu_a, menu_u = "场次管理", "场次检索"
-        banners = [
-            {"title": "献血场次", "lead": "献血与开放日场次分类浏览。"},
-            {"title": "在线报名", "lead": "提交报名申请，审核通过后占名额。"},
-            {"title": "场次公告", "lead": "时间地点变更见公告栏。"},
-            {"title": "我的报名", "lead": "登录后查看报名进度。"},
-            {"title": "到场核验", "lead": "到场可向主办方索取签到码。"},
-        ]
-    elif kind == "camp":
-        arch_title, arch_author, arch_isbn = "项目名称", "主办方", "集合地点/行程"
-        arch_noun, stock_lab = "项目", "剩余名额"
-        brow = "研学赛事"
-        user, admin, sub = "报名者", "项目主管（总管）", "项目助理"
-        apply_v, ticket_lab = "报名", "报名单"
-        lead = "验证码登录；浏览研学、夏令营与赛事项目并报名；系统检测时段冲突与报名截止。"
-        points = ["验证码登录", "项目检索", "报名与审核"]
-        reg = "注册后可报名研学与赛事项目"
-        notice_t = "报名须知"
-        notice = "请如实填写资料；名额有限；时段冲突或已截止将无法提交；到场请向主办方索取签到码。"
-        notice_page = "项目公告"
-        menu_a, menu_u = "项目管理", "项目检索"
-        banners = [
-            {"title": "研学赛事", "lead": "研学、夏令营与赛事项目分类浏览。"},
-            {"title": "在线报名", "lead": "提交报名申请，审核通过后占名额。"},
-            {"title": "项目公告", "lead": "行程变更与须知见公告栏。"},
-            {"title": "我的日程", "lead": "登录后查看已报名项目与时段。"},
-            {"title": "到场签到", "lead": "到场向主办方索取签到码完成核验。"},
-        ]
+    p = activity_label_pack(kind, title)
     return _with_portal_banners(
         archive_ticket_schema(
             title,
             domain="DOM-ACTIVITY",
             user_role_id="user",
-            user_label=user,
-            admin_label=admin,
-            subadmin_label=sub,
+            user_label=p["user"],
+            admin_label=p["admin"],
+            subadmin_label=p["sub"],
             archive_key="activity",
-            archive_label=arch_noun,
-            archive_plural=arch_noun,
+            archive_label=p["arch_noun"],
+            archive_plural=p["arch_noun"],
             archive_fields=[
-                {"key": "title", "label": arch_title, "type": "string"},
-                {"key": "author", "label": arch_author, "type": "string"},
-                {"key": "isbn", "label": arch_isbn, "type": "string"},
+                {"key": "title", "label": p["arch_title"], "type": "string"},
+                {"key": "author", "label": p["arch_author"], "type": "string"},
+                {"key": "isbn", "label": p["arch_isbn"], "type": "string"},
                 {"key": "category", "label": "分类", "type": "select"},
-                {"key": "stock", "label": stock_lab, "type": "number"},
+                {"key": "stock", "label": p["stock_lab"], "type": "number"},
                 {"key": "checkinCode", "label": "签到码", "type": "string"},
                 {"key": "startAt", "label": "开始时间", "type": "datetime", "timeStepMinutes": 30},
                 {"key": "endAt", "label": "结束时间", "type": "datetime", "timeStepMinutes": 30},
@@ -1570,36 +1363,36 @@ def _activity_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
                 {"key": "serviceHours", "label": "志愿时长(小时)", "type": "number"},
             ],
             ticket_key="signup",
-            ticket_label=ticket_lab,
-            ticket_plural="报名" if kind != "ticket" else "领票",
+            ticket_label=p["ticket_lab"],
+            ticket_plural=p["ticket_plural"],
             verbs={
-                "apply": apply_v,
+                "apply": p["apply_v"],
                 "approve": "通过",
                 "reject": "驳回",
-                "return": "取消报名" if kind != "ticket" else "取消领票",
+                "return": p["return_verb"],
                 "remind": "提醒",
             },
             states={
                 "pending": "待审核",
-                "approved": "已报名" if kind != "ticket" else "已领票",
+                "approved": p["approved_state"],
                 "rejected": "已驳回",
                 "returned": "已取消",
                 "overdue": "爽约",
             },
-            archive_menu_admin=menu_a,
-            archive_menu_user=menu_u,
+            archive_menu_admin=p["menu_a"],
+            archive_menu_user=p["menu_u"],
             users_menu="用户管理",
-            auth_eyebrow=brow,
-            auth_lead=lead,
-            auth_points=points,
-            register_hint=reg,
-            notice_title=notice_t,
-            notice_body=notice,
-            notice_page_title=notice_page,
-            notice_page_lead=f"{notice_t}、变更与临时通知，点击条目阅读全文。",
-            my_tickets_label="我的报名" if kind != "ticket" else "我的领票",
-            pending_label="报名审核" if kind != "ticket" else "领票审核",
-            records_label="报名记录" if kind != "ticket" else "领票记录",
+            auth_eyebrow=p["eyebrow"],
+            auth_lead=p["lead"],
+            auth_points=p["points"],
+            register_hint=p["reg"],
+            notice_title=p["notice_t"],
+            notice_body=p["notice"],
+            notice_page_title=p["notice_page"],
+            notice_page_lead=f"{p['notice_t']}、变更与临时通知，点击条目阅读全文。",
+            my_tickets_label=p["my_tickets_label"],
+            pending_label=p["pending_label"],
+            records_label=p["records_label"],
             with_deadline=False,
             allow_rating=True,
             week_calendar=True,
@@ -1609,7 +1402,7 @@ def _activity_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             no_show_penalty_yuan=0,
             approve_ends_flow=True,
         ),
-        banners,
+        p["banners"],
     )
 
 def _lost_schema(title: str, proposal_text: str = "") -> dict[str, Any]:

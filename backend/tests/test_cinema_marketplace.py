@@ -133,6 +133,11 @@ class CinemaMarketplaceSchemaTests(unittest.TestCase):
         self.assertEqual((roles.get("subadmin") or {}).get("label"), "主办方")
         self.assertIn("平台", (roles.get("admin") or {}).get("label") or "")
         labels = schema.get("labels") or {}
+        self.assertEqual(
+            labels.get("guestbookAdminPageLead"),
+            "查看并回复观众与主办方留言。",
+        )
+        self.assertNotIn("买家", str(labels.get("guestbookAdminPageLead") or ""))
         self.assertIn("主办方", str(labels.get("registerHint") or ""))
         fulfill = str(labels.get("orderFulfillHint") or "")
         self.assertRegex(fulfill, r"无物流|无.*发货|出票")
@@ -248,7 +253,7 @@ class CinemaMarketplaceSchemaTests(unittest.TestCase):
         text = "场馆管理者高效管理剧目、订单；用户在线选座购票。"
         schema = _cinema_schema("潮汐演艺票务销售网站", text)
         self.assertFalse(bool(schema.get("shopMarketplace")))
-        self.assertEqual(schema.get("cinemaFace"), "performance")
+        self.assertEqual(schema.get("cinemaSkin"), "performance")
         roles = schema.get("roles") or {}
         self.assertEqual((roles.get("subadmin") or {}).get("label"), "售票员")
         self.assertIn("场馆主管", (roles.get("admin") or {}).get("label") or "")
@@ -461,7 +466,7 @@ class CinemaMarketplaceUiTests(unittest.TestCase):
     def test_seat_shows_reads_shop_name(self) -> None:
         src = _SEAT_SHOWS.read_text(encoding="utf-8")
         self.assertIn("shopName", src)
-        self.assertIn("cinemaFace", src)
+        self.assertIn("cinemaSkin", src)
         self.assertIn("show-card", src)
         self.assertIn("show-poster", src)
         self.assertIn("box-sizing: border-box", src)
@@ -500,7 +505,7 @@ class CinemaMarketplaceUiTests(unittest.TestCase):
         self.assertNotIn("hall_note AS isbn", mapper)
 
 
-class CinemaFaceTests(unittest.TestCase):
+class CinemaSkinTests(unittest.TestCase):
     """DOM-CINEMA 同域双皮：演艺扫词开，默认影院。"""
 
     def test_scan_performance_from_title(self) -> None:
@@ -515,7 +520,7 @@ class CinemaFaceTests(unittest.TestCase):
 
     def test_performance_schema_labels(self) -> None:
         schema = _cinema_schema("潮汐演艺票务销售网站", "剧目场次选座购票")
-        self.assertEqual(schema.get("cinemaFace"), "performance")
+        self.assertEqual(schema.get("cinemaSkin"), "performance")
         labels = schema.get("labels") or {}
         self.assertEqual(labels.get("seatStageLabel"), "舞台")
         self.assertEqual(labels.get("seatShowsTitle"), "演出选座")
@@ -536,9 +541,9 @@ class CinemaFaceTests(unittest.TestCase):
         self.assertEqual(labels.get("cinemaBuyNoticeTitle"), "购票须知")
         self.assertTrue(str(labels.get("cinemaBuyNoticeBody") or "").strip())
 
-    def test_cinema_schema_default_face(self) -> None:
+    def test_cinema_schema_default_skin(self) -> None:
         schema = _cinema_schema("校园影院选座购票系统", "排片选座与特效厅")
-        self.assertEqual(schema.get("cinemaFace"), "cinema")
+        self.assertEqual(schema.get("cinemaSkin"), "cinema")
         labels = schema.get("labels") or {}
         self.assertEqual(labels.get("seatStageLabel"), "银幕")
         self.assertNotEqual(labels.get("seatShowsTitle"), "演出选座")
@@ -569,14 +574,14 @@ class CinemaFaceTests(unittest.TestCase):
         self.assertIn("潮汐剧场", out)
         self.assertNotIn("IMAX", out)
 
-    def test_baseline_seat_pages_wire_face(self) -> None:
+    def test_baseline_seat_pages_wire_skin(self) -> None:
         shows = _SEAT_SHOWS.read_text(encoding="utf-8")
         seat_map = _SEAT_MAP.read_text(encoding="utf-8")
         seat_store = (
             Path(__file__).resolve().parents[2]
             / "skeletons/baseline/backend/src/main/java/com/thesis/service/SeatStore.java"
         ).read_text(encoding="utf-8")
-        self.assertIn("data-cinema-face", shows)
+        self.assertIn("data-cinema-skin", shows)
         self.assertIn("face-performance", shows)
         self.assertIn("/api/categories", shows)
         self.assertIn("perf-shelf", shows)
@@ -606,7 +611,7 @@ class CinemaFaceTests(unittest.TestCase):
             / "skeletons/baseline/frontend/src/utils/portalShellNav.js"
         ).read_text(encoding="utf-8")
         self.assertIn("我的观演", util)
-        self.assertIn("cinemaFaceFromDelivered", util)
+        self.assertIn("cinemaSkinFromDelivered", util)
         self.assertIn("performance", util)
 
     def test_seat_map_hold_sync_and_expire(self) -> None:

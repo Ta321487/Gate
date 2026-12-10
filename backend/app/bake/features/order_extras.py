@@ -63,6 +63,14 @@ _FLASH_TERMS = (
 )
 
 
+def domain_wants_order_review(domain: str, caps: Any) -> bool:
+    """交易行默认域 / 已挂 order_review 岛 → 评价必须开。"""
+    have = {str(x) for x in (caps or [])}
+    if ORDER_REVIEW_CAP in have:
+        return True
+    return "order_lines" in have and (domain or "") in _REVIEW_DEFAULT_DOMAINS
+
+
 def scan_order_review(text: str) -> bool:
     return pattern_mentioned(text or "", _REVIEW_SIGNALS, ignore_contrast=True)
 
@@ -215,11 +223,9 @@ def attach_order_extras_schema(
     )
     labels.setdefault("orderReviewStaffPageTitle", "评价管理")
     if dom == "DOM-CINEMA":
-        face = str(schema.get("cinemaFace") or "").strip()
-        if not face:
-            from app.bake.scene_scan import cinema_product_kind
+        from app.bake.scene_scan import cinema_product_kind, cinema_skin_from_schema
 
-            face = cinema_product_kind(title or "", "")
+        face = cinema_skin_from_schema(schema) or cinema_product_kind(title or "", "")
         audience = "观众" if face == "performance" else "观影者"
         labels.setdefault(
             "orderReviewPageLead",

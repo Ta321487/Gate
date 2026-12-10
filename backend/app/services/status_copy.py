@@ -243,10 +243,23 @@ def apply_status_copy_to_schema(
     *,
     rows: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """写入 schema.statusCopy，并用 label 覆盖 entities.*.states（有台账才盖）。"""
+    """写入 schema.statusCopy，并用 label 覆盖 entities.*.states（有台账才盖）。
+
+    域上已经按皮写好的订单状态不盖。影院「已观影」和演艺「已观演」不能合成一句。
+    """
     if not isinstance(schema, dict):
         return schema or {}
     out = schema
+    skin = _norm(str(out.get("cinemaSkin") or ""))
+    if not skin:
+        labels0 = out.get("labels") if isinstance(out.get("labels"), dict) else {}
+        skin = _norm(str((labels0 or {}).get("cinemaSkin") or ""))
+    prior_order: dict[str, str] = {}
+    if skin:
+        ent0 = (out.get("entities") or {}).get("order") if isinstance(out.get("entities"), dict) else None
+        states0 = ent0.get("states") if isinstance(ent0, dict) else None
+        if isinstance(states0, dict):
+            prior_order = {str(k): _norm(str(v)) for k, v in states0.items() if _norm(str(v))}
     tree = build_status_copy_tree(domain_id, rows=rows)
     out["statusCopy"] = tree
     ents = out.get("entities")
@@ -266,6 +279,19 @@ def apply_status_copy_to_schema(
                 states[code] = lab
         ent["states"] = states
         ents[entity_key] = ent
+    if prior_order and isinstance(ents.get("order"), dict):
+        order_ent = ents["order"]
+        states = dict(order_ent.get("states") or {})
+        for code, lab in prior_order.items():
+            states[code] = lab
+        order_ent["states"] = states
+        ents["order"] = order_ent
+        pack = (out.get("statusCopy") or {}).get("order") if isinstance(out.get("statusCopy"), dict) else None
+        if isinstance(pack, dict):
+            for code, lab in prior_order.items():
+                slot = pack.get(code)
+                if isinstance(slot, dict):
+                    slot["label"] = lab
     out["entities"] = ents
     return out
 
