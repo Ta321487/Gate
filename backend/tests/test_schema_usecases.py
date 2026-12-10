@@ -90,19 +90,14 @@ class UsecaseContractTests(unittest.TestCase):
         self.assertLessEqual(len(widths), 2, widths)
 
     def test_verb_prefix_on_l2(self) -> None:
+        from app.bake.schema.usecases import _VERB_PREFIX_RE
+
         schema = build_domain_schema("图书馆管理系统", "DOM-LIBRARY")
         for side in ("user", "admin"):
             model = usecase_model(schema, actor=side, title_fallback="图书馆")
             for uc in model["level1"]:
                 for kid in uc["includes"]:
-                    self.assertRegex(
-                        kid["label"],
-                        r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|充值|反馈|审核|"
-                        r"办理|预约|取消|支付|导出|催办|评价|驳回|通过|填写|检索|打开|结束|"
-                        r"切换|连接|打卡|签到|开门|补缴|申请|下单|收藏|浏览|进入|使用|参加|参与|收发|查阅|"
-                        r"添加|修改|删除|回复|新增|干预|选购)",
-                        kid["label"],
-                    )
+                    self.assertRegex(kid["label"], _VERB_PREFIX_RE)
 
     def test_no_invented_menu_keys(self) -> None:
         schema = build_domain_schema("酒店预订系统", "DOM-HOTEL")
@@ -213,6 +208,43 @@ class UsecaseContractTests(unittest.TestCase):
             for kid in uc["includes"]:
                 self.assertNotEqual(kid.get("label"), "进行支付")
 
+    def test_ai_assistant_not_archive_list_detail(self) -> None:
+        """AI 问答不是档案：用例圈不写浏览列表 / 查看详情。"""
+        from app.bake.features.ai_assistant import attach_ai_assistant_menus
+
+        schema = build_domain_schema("农产品电商系统", "DOM-SHOP")
+        attach_ai_assistant_menus(schema, "智能导购")
+        user = usecase_model(schema, actor="user", title_fallback="电商")
+        blob = json.dumps(user, ensure_ascii=False)
+        self.assertNotIn("浏览AI助手列表", blob)
+        self.assertNotIn("查看AI助手详情", blob)
+        self.assertNotIn("查看AI助手列表", blob)
+        self.assertIn("使用AI助手问答", blob)
+        self.assertIn("输入问题并发送", blob)
+        self.assertIn("检索知识条目并生成答复", blob)
+        admin = usecase_model(schema, actor="admin", title_fallback="电商")
+        ablob = json.dumps(admin, ensure_ascii=False)
+        self.assertNotIn("AI知识库详情", ablob)
+        self.assertNotIn("查看AI知识库详情", ablob)
+        self.assertIn("维护AI知识库", ablob)
+        self.assertIn("保存知识条目", ablob)
+
+        opening = (
+            "用户功能模块划分为：登录注册模块、个人中心模块、商品模块、"
+            "AI助手模块、订单模块。"
+            "管理员功能模块划分为：登录、用户管理模块、AI知识库模块、订单管理模块、商品管理模块。"
+        )
+        schema2 = build_domain_schema("农产品电商系统", "DOM-SHOP", proposal_text=opening)
+        attach_ai_assistant_menus(schema2, opening)
+        mused = usecase_model(
+            schema2, actor="user", proposal_text=opening, title_fallback="电商"
+        )
+        mblob = json.dumps(mused, ensure_ascii=False)
+        self.assertNotIn("浏览AI助手列表", mblob)
+        self.assertNotIn("查看AI助手详情", mblob)
+        self.assertIn("使用AI助手问答", mblob)
+        self.assertIn("输入问题并发送", mblob)
+
     def test_scrub_hollow_and_decor_nouns(self) -> None:
         """开题虚尾/营销前缀：剥净后才进圈名（跨域通用，禁题名专线）。"""
         from app.bake.schema.usecases import _noun_stem, _polish_usecase_label, _scrub_usecase_noun
@@ -223,6 +255,63 @@ class UsecaseContractTests(unittest.TestCase):
         self.assertEqual(_noun_stem("查看个人中心汇总功能"), "个人")
         self.assertNotIn("可视化", _polish_usecase_label("查看可视化选座购票详情"))
         self.assertNotIn("汇总", _polish_usecase_label("查看个人中心汇总功能"))
+
+    def test_skin_noun_not_farm_or_cinema_on_other_faces(self) -> None:
+        """健身用品不叫农产品；演艺完成态不叫已观影；票务不挂收货地址；购物车不铸详情。"""
+        from app.bake.schema.sequence import build_sequence_diagram, list_sequence_candidates
+
+        fang_opening = """
+用户功能模块划分为：登录注册模块、商品模块、活动模块、购物车模块、订单模块。
+商家功能模块划分为：登录注册模块、商品管理模块、订单管理模块、活动管理模块。
+管理员功能模块划分为：登录模块、用户管理模块、商品管理模块、订单管理模块。
+"""
+        fang = build_domain_schema(
+            "方木健身用品电商平台", "DOM-SHOP", proposal_text=fang_opening
+        )
+        for actor in list_usecase_actors(fang):
+            blob = json.dumps(
+                usecase_model(fang, actor=actor["id"], proposal_text=fang_opening, title_fallback="方木"),
+                ensure_ascii=False,
+            )
+            self.assertNotIn("农产品", blob, actor["id"])
+            self.assertNotIn("查看购物车详情", blob, actor["id"])
+        user_blob = json.dumps(
+            usecase_model(fang, actor="user", proposal_text=fang_opening, title_fallback="方木"),
+            ensure_ascii=False,
+        )
+        self.assertIn("健身用品", user_blob)
+        self.assertIn("结算下单", user_blob)
+        cart_uc = next(
+            uc
+            for uc in usecase_model(
+                fang, actor="user", proposal_text=fang_opening, title_fallback="方木"
+            )["level1"]
+            if "购物车" in str(uc.get("label") or "")
+        )
+        cart_labels = [str(k.get("label") or "") for k in cart_uc.get("includes") or []]
+        self.assertNotIn("进行支付", cart_labels)
+
+        tide_opening = (
+            "用户功能模块划分为：登录注册模块、购物车模块、可视化选座购票模块、个人中心模块；"
+            "主办方商家后台功能模块划分为：演出场次管理模块、订单核销管理模块；"
+            "平台管理员后台功能模块划分为：用户管理模块、演出审核管理模块、全局订单管理模块。"
+        )
+        tide = build_domain_schema(
+            "潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text=tide_opening
+        )
+        user_keys = [str(m.get("key") or "") for m in (tide.get("menus") or {}).get("user") or []]
+        self.assertNotIn("addresses", user_keys)
+        states = ((tide.get("entities") or {}).get("order") or {}).get("states") or {}
+        self.assertEqual(states.get("completed"), "已观演")
+        cand = next(c for c in list_sequence_candidates(tide) if c.get("kind") == "my_orders")
+        diagram = build_sequence_diagram(cand, tide, None, index=0)
+        seq = " ".join(str(m.get("text") or "") for m in diagram["messages"])
+        self.assertIn("已观演", seq)
+        self.assertNotIn("已观影", seq)
+        self.assertNotIn("收货地址", json.dumps(
+            usecase_model(tide, actor="user", proposal_text=tide_opening, title_fallback="潮汐"),
+            ensure_ascii=False,
+        ))
 
     def test_shop_promo_approval_not_on_usecase(self) -> None:
         """商城开题写促销提报/审批时，用例图不得冒未交付审批流（收成活动价/活动内容）。"""
@@ -255,6 +344,60 @@ class UsecaseContractTests(unittest.TestCase):
                 self.assertNotIn(bad, blob, f"{actor}: {bad}")
             self.assertNotRegex(blob, r"促销.{0,6}审批")
             self.assertNotRegex(blob, r"促销.{0,6}提报")
+
+    def test_fitness_shop_usecase_uses_archive_noun_not_farm(self) -> None:
+        """商品模块跟档案名。健身用品不得写成农产品；购物车不挂详情和支付。"""
+        opening = """
+用户功能模块划分为：登录注册模块、商品模块、活动模块、购物车模块、订单模块。
+商家功能模块划分为：登录注册模块、商品管理模块、订单管理模块、活动管理模块。
+管理员功能模块划分为：登录模块、用户管理模块、商品管理模块、订单管理模块。
+"""
+        schema = build_domain_schema(
+            "方木健身用品电商平台", "DOM-SHOP", proposal_text=opening
+        )
+        self.assertEqual(
+            ((schema.get("entities") or {}).get("archive") or {}).get("label"),
+            "健身用品",
+        )
+        for actor in ("admin", next(a["id"] for a in list_usecase_actors(schema) if a["id"].startswith("staff:"))):
+            blob = json.dumps(
+                usecase_model(schema, actor=actor, proposal_text=opening, title_fallback="方木"),
+                ensure_ascii=False,
+            )
+            self.assertNotIn("农产品", blob)
+            self.assertIn("健身用品", blob)
+        user = usecase_model(schema, actor="user", proposal_text=opening, title_fallback="方木")
+        ub = json.dumps(user, ensure_ascii=False)
+        self.assertNotIn("农产品", ub)
+        self.assertNotIn("查看购物车详情", ub)
+        cart = next(uc for uc in user["level1"] if "购物车" in str(uc.get("label") or ""))
+        labels = [str(k.get("label") or "") for k in cart.get("includes") or []]
+        self.assertIn("结算下单", labels)
+        self.assertNotIn("进行支付", labels)
+
+    def test_performance_usecase_has_no_shipping_address(self) -> None:
+        opening = (
+            "用户功能模块划分为：登录注册模块、购物车模块、可视化选座购票模块、个人中心。"
+            "主办方商家后台功能模块划分为：演出场次管理模块、订单核销管理模块。"
+            "平台管理员后台功能模块划分为：用户管理模块、演出审核管理模块、全局订单管理模块。"
+        )
+        schema = build_domain_schema(
+            "潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text=opening
+        )
+        user_keys = [
+            str(m.get("key") or "")
+            for m in (schema.get("menus") or {}).get("user") or []
+            if isinstance(m, dict)
+        ]
+        self.assertNotIn("addresses", user_keys)
+        states = ((schema.get("entities") or {}).get("order") or {}).get("states") or {}
+        self.assertEqual(states.get("completed"), "已观演")
+        blob = json.dumps(
+            usecase_model(schema, actor="user", proposal_text=opening, title_fallback="潮汐"),
+            ensure_ascii=False,
+        )
+        self.assertNotIn("收货地址", blob)
+        self.assertNotIn("已观影", blob)
 
     def test_cinema_user_l2_no_hollow_fluff(self) -> None:
         """演艺开题「可视化/汇总功能/互动评价」不得原样上用户用例二级。"""
@@ -316,6 +459,10 @@ class UsecaseContractTests(unittest.TestCase):
         schema = build_domain_schema(
             "潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text=opening
         )
+        self.assertEqual(
+            (schema.get("labels") or {}).get("guestbookAdminPageLead"),
+            "查看并回复观众与主办方留言。",
+        )
         admin = usecase_model(
             schema, actor="admin", proposal_text=opening, title_fallback="潮汐演艺"
         )
@@ -325,6 +472,9 @@ class UsecaseContractTests(unittest.TestCase):
         self.assertNotIn("订单核销", blob)
         self.assertNotIn("店铺订单统计", blob)
         self.assertNotIn("场馆座位", blob)
+        admin_labs = [uc["label"] for uc in admin["level1"]]
+        self.assertIn("管理公告", admin_labs)
+        self.assertNotIn("管理活动", admin_labs)
         # 管理员段应能露出审核/用户/公告等材料名（经润色后仍含词干）
         self.assertTrue(
             any(

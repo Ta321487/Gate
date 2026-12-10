@@ -54,6 +54,8 @@ _SEQUENCE_DEMOTE_KINDS = frozenset(
 )
 # 答辩主链路加分（跨域：单据/交易/预约/评价）
 _SEQUENCE_CORE_BOOST: dict[str, int] = {
+    "ai_assistant": 44,
+    "ai_knowledge": 30,
     "cart": 42,
     "my_orders": 40,
     "orders": 34,
@@ -72,8 +74,10 @@ _SEQUENCE_CORE_BOOST: dict[str, int] = {
     "dm": 10,
     "category": 8,
 }
-# kind 常为 open 的业务主入口：按菜单 key 加分（选座/浏览），避免纯登录/资料占席
+# kind 常为 open 的业务主入口：按菜单 key 加分（选座/浏览/AI），避免纯登录/资料占席
 _SEQUENCE_CORE_MENU_BOOST: dict[str, int] = {
+    "ai_assistant": 44,
+    "ai_knowledge": 30,
     "seat_shows": 40,
     "seat_map": 36,
     "archive": 22,
@@ -95,6 +99,7 @@ _METHOD_VERB_ZH: dict[str, str] = {
     "get": "查询",
     "detail": "查询详情",
     "find": "查询",
+    "ask": "提问匹配",
     "save": "保存",
     "create": "保存",
     "add": "新增",
@@ -466,6 +471,8 @@ _VUE_FILE_HINTS: dict[str, tuple[str, ...]] = {
     "users": ("UserAdmin", "Users"),
     "category": ("Category",),
     "dm": ("Dm", "Chat"),
+    "ai_assistant": ("AiAssistant", "AiKnowledge", "Ai"),
+    "ai_knowledge": ("AiKnowledge", "AiAssistant", "Ai"),
     "order_reviews_user": ("OrderReview", "Review", "MyReview"),
     "order_reviews_admin": ("OrderReview", "ReviewAdmin", "Review"),
 }
@@ -762,6 +769,19 @@ def _kind_write_fallbacks(
     ml = (menu_label or "").strip()
     mk = (menu_key or "").strip()
     st = (stem or ml or "记录").strip()
+    if k in ("ai_assistant", "ai_knowledge"):
+        from app.services.usecase_flows import diagram_phrases
+
+        ph = diagram_phrases(k, label=ml or st)
+        phases = (ph or {}).get("phases") if isinstance(ph, dict) else None
+        if isinstance(phases, dict) and phases.get("select"):
+            return {
+                "select": str(phases["select"]),
+                "confirm": str(phases["confirm"]),
+                "submit": str(phases["submit"]),
+                "save": str(phases["save"]),
+                "ok": str(phases["ok"]),
+            }
 
     # 材料优先：词源表/项目 schema 有该 kind 的实体与动作 → 直接拼句
     if isinstance(schema, dict):
@@ -789,6 +809,26 @@ def _kind_write_fallbacks(
         "save": f"更新{fallback}状态",
         "ok": f"{fallback}操作成功",
     }
+
+
+# 菜单是页面动作（职位浏览、资料检索），库箭头仍用实体名，避免「返回职位浏览列表」。
+_PAGE_ACTION_SUFFIXES = ("浏览", "检索", "查阅", "大厅", "目录", "说明")
+
+
+def _visible_noun(entity: str, menu_label: str) -> str:
+    """图上只用一个名词。
+
+    菜单名和实体名互不包含、且菜单不是页面动作时跟菜单，避免「已选菜品」和「购物车」出现在同一张图。
+    """
+    e = (entity or "").strip()
+    m = (menu_label or "").strip()
+    if e and m and (e in m or m in e):
+        return e
+    if e and m.endswith(_PAGE_ACTION_SUFFIXES):
+        return e
+    if e and m:
+        return m
+    return e or m
 
 
 def _is_container_template_phrase(text: str, *, stem: str, menu_label: str = "") -> bool:
@@ -836,6 +876,9 @@ def _feature_entity(schema: dict[str, Any], *, kind: str, menu_label: str = "") 
 
     if kind == "favorites":
         return _ent_label(entities, "favorites") or "收藏"
+
+    if kind in ("ai_assistant", "ai_knowledge"):
+        return _ent_label(entities, "ai_knowledge") or "知识条目"
 
     if kind in ("content_user", "content_admin"):
         return _ent_label(entities, "content") or "公告"
@@ -894,6 +937,8 @@ def _pick_controller(
         "reserv" if "reserve" in kind else "",
         "ticket" if "ticket" in kind else "",
         "favorite" if kind == "favorites" else "",
+        "aiassistant" if kind in ("ai_assistant", "ai_knowledge") else "",
+        "aiknowledge" if kind == "ai_knowledge" else "",
         "user" if kind == "users" else "",
         "product" if "archive" in kind else "",
         "archive" if "archive" in kind else "",
@@ -941,9 +986,21 @@ def _collapse_dup_zh(text: str) -> str:
     return t
 
 
+# 交付菜单/图面允许的短拉丁产品词（如 AI助手）；禁的是方法名/驼峰，不是这两个字母本身
+_ALLOWED_DIAGRAM_LATIN = frozenset({"AI", "FAQ", "OK", "VIP", "ID"})
+
+
 def _leaks_code_ident(text: str) -> bool:
-    """文案是否夹带英文标识符（方法名/驼峰），论文序列图禁止出现。"""
-    return bool(re.search(r"[A-Za-z]{2,}", str(text or "")))
+    """文案是否夹带英文标识符（方法名/驼峰），论文序列/活动图禁止出现。
+
+    「AI助手」「AI知识库」等交付中文名含 AI，不得当代码泄漏整段抹掉
+    """
+    t = str(text or "")
+    if not t:
+        return False
+    for tok in _ALLOWED_DIAGRAM_LATIN:
+        t = re.sub(re.escape(tok), "", t, flags=re.I)
+    return bool(re.search(r"[A-Za-z]{2,}", t))
 
 
 def _join_verb_noun(verb: str, noun: str) -> str:
@@ -1178,7 +1235,7 @@ def _build_business_phase(
     reads, writes = _classify_ops(ops)
     demo = _schema_demo_actions(schema)
     extra_short = {v for v in demo.values() if v}
-    stem_early = entity or menu_label
+    stem_early = _visible_noun(entity, menu_label)
     # 只保留与本菜单/实体对齐的按钮；无关复合文案自然被拒
     vue_btns = [
         b
@@ -1220,22 +1277,51 @@ def _build_business_phase(
 
     read_op = None
     page_ctrl = ""
-    for op in reads:
-        t = _op_text(op, entity=entity, menu_label=menu_label)
-        if t:
-            read_op = op
-            page_ctrl = t
-            break
-    if page_ctrl:
-        pc_src = "controller"
-    else:
-        page_ctrl = f"查询{menu_label or entity}" if (menu_label or entity) else "查询"
+    from app.services.usecase_flows import diagram_phrases
+
+    ph = diagram_phrases(
+        kind,
+        label=menu_label or entity,
+        entity=stem_early,
+        schema=schema,
+    )
+    ai_ph = ph if kind in ("ai_assistant", "ai_knowledge") else None
+    phases = (ph or {}).get("phases") if isinstance(ph, dict) else None
+    if isinstance(phases, dict) and phases.get("db_query"):
+        page_ctrl = ""
         pc_src = "schema_label"
+        for op in reads:
+            t = _op_text(op, entity=entity, menu_label=menu_label)
+            if t:
+                read_op = op
+                page_ctrl = t
+                pc_src = "controller"
+                break
+        if not page_ctrl:
+            page_ctrl = str(phases.get("query") or phases["db_query"])
+        db_q = str(phases.get("db_query") or page_ctrl)
+        back = str(phases.get("back") or db_q)
+        page_back = str(phases.get("page_back") or back)
+    else:
+        for op in reads:
+            t = _op_text(op, entity=entity, menu_label=menu_label)
+            if t:
+                read_op = op
+                page_ctrl = t
+                break
+        if page_ctrl:
+            pc_src = "controller"
+        else:
+            page_ctrl = f"查询{menu_label or entity}" if (menu_label or entity) else "查询"
+            pc_src = "schema_label"
+        stem = _visible_noun(entity, menu_label)
+        db_q = f"查询{stem}" if stem else "查询数据"
+        back = f"返回{stem}列表" if stem else "返回查询结果"
+        page_back = back
     seq += 1
     msgs.append(_msg(seq=seq, frm="page", to="controller", direction="request", text=page_ctrl, phase=phase, text_source=pc_src))
 
-    stem = entity or menu_label
-    db_q = f"查询{stem}" if stem else "查询数据"
+    stem = _visible_noun(entity, menu_label)
     seq += 1
     msgs.append(_msg(seq=seq, frm="controller", to="db", direction="request", text=db_q, phase=phase, text_source="schema_label"))
     seq += 1
@@ -1245,7 +1331,7 @@ def _build_business_phase(
             frm="db",
             to="controller",
             direction="response",
-            text=f"返回{stem}列表" if stem else "返回查询结果",
+            text=back,
             phase=phase,
             text_source="schema_label",
         )
@@ -1257,7 +1343,7 @@ def _build_business_phase(
             frm="controller",
             to="page",
             direction="response",
-            text=f"返回{stem}列表" if stem else "返回查询结果",
+            text=page_back,
             phase=phase,
             text_source="schema_label",
         )
@@ -1265,6 +1351,16 @@ def _build_business_phase(
 
     # 写路径（有写操作或非纯浏览 kind；收藏夹有导出/复制清单时也画分享写路径）
     need_write = bool(writes) or kind not in BROWSE_SEQUENCE_KINDS
+    if ai_ph:
+        # 问答相位已在读路径画完，不再套档案的写路径把同一句重复多遍
+        need_write = False
+    from app.services.diagram_verbs import phases_are_placeholder
+
+    # 没动作词时的「查看详情 / 提交变更 / 更新状态 / 操作成功」不画。
+    # 页面或控制器真有动作时仍画，但下面不用这套骨架句。
+    placeholder_write = phases_are_placeholder(kind_fb)
+    if placeholder_write and not writes and not vue_btns:
+        need_write = False
     if kind == "favorites" and any(
         x in vue_btns for x in ("导出清单", "复制清单")
     ):
@@ -1282,6 +1378,8 @@ def _build_business_phase(
             prefer_select = ("选择已发货", "选择订单", "选择", "核对")
         elif kind == "dm":
             prefer_select = ("新建", "选择会话", "选择", "填写")
+        elif kind in ("ai_assistant", "ai_knowledge"):
+            prefer_select = ("发送", "提问", "新增", "保存", "填写")
         elif "review" in kind:
             prefer_select = ("填写评价", "选择", "填写", "编辑")
         pick = _pick_vue_btn(
@@ -1454,17 +1552,27 @@ def _build_business_phase(
         msgs.append(_msg(seq=seq, frm="page", to="controller", direction="request", text=submit, phase=phase, text_source=sub_src))
 
         save_t = kind_fb["save"]
+        ok = kind_fb["ok"]
+        if placeholder_write:
+            action = (submit_btn or "").strip()
+            if not action and submit and submit not in ("提交变更",) and not submit.endswith("操作"):
+                action = submit
+            if action:
+                save_t = action
+                ok = action if action.endswith("成功") else f"{action}成功"
         seq += 1
         msgs.append(_msg(seq=seq, frm="controller", to="db", direction="request", text=save_t, phase=phase, text_source="schema_label"))
-        db_ok = f"{stem}已更新" if stem else "写入成功"
+        if ai_ph and kind_fb.get("ok") and not placeholder_write:
+            db_ok = str(kind_fb["ok"])
+        else:
+            db_ok = f"{stem}已更新" if stem else "写入成功"
         seq += 1
         msgs.append(_msg(seq=seq, frm="db", to="controller", direction="response", text=db_ok, phase=phase, text_source="schema_label"))
-        ok = kind_fb["ok"]
         seq += 1
         msgs.append(_msg(seq=seq, frm="controller", to="page", direction="response", text=ok, phase=phase, text_source="schema_label"))
         seq += 1
         msgs.append(_msg(seq=seq, frm="page", to="actor", direction="response", text=ok, phase=phase, text_source="schema_label"))
-    else:
+    elif not ai_ph:
         seq += 1
         msgs.append(
             _msg(

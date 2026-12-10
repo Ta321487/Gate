@@ -397,7 +397,8 @@ def material_phases(
     from_state = entity_state(schema, entity, _norm(flow.get("from_state")))
     to_state = entity_state(schema, entity, _norm(flow.get("to_state")))
     select = f"选择{from_state}{label}" if from_state else f"查看{label}"
-    save = f"更新{label}为{to_state}" if to_state else f"更新{label}状态"
+    # 没有落点状态时不写「更新…状态」：那是没词时编出来的，不是材料里的状态变化
+    save = f"更新{label}为{to_state}" if to_state else verb
     if verb:
         return {
             "select": select,
@@ -414,6 +415,24 @@ def material_phases(
         "save": f"更新{label}状态",
         "ok": f"{label}操作成功",
     }
+
+
+def phases_are_placeholder(phases: dict[str, str] | None) -> bool:
+    """材料没给动作词时的中性骨架。只能留给缺口报告，不能画成业务步骤。"""
+    if not isinstance(phases, dict):
+        return False
+    submit = str(phases.get("submit") or "").strip()
+    save = str(phases.get("save") or "").strip()
+    ok = str(phases.get("ok") or "").strip()
+    confirm = str(phases.get("confirm") or "").strip()
+    status_lie = "状态" in save and "为" not in save
+    if submit == "提交变更" and status_lie and ok.endswith("操作成功"):
+        return True
+    if confirm.endswith("详情") and status_lie:
+        return True
+    if submit.endswith("操作") and save.endswith("结果") and ok.endswith("操作完成"):
+        return True
+    return False
 
 
 def flow_gap(

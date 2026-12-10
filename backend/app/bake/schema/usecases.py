@@ -74,7 +74,7 @@ _VERB_PREFIX_RE = re.compile(
     r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|充值|反馈|审核|"
     r"办理|预约|取消|支付|导出|催办|评价|驳回|通过|填写|检索|打开|结束|"
     r"切换|连接|打卡|签到|开门|补缴|申请|下单|收藏|浏览|进入|使用|参加|参与|收发|查阅|联系|发表|加入|"
-    r"添加|修改|删除|回复|新增|干预|选购)"
+    r"添加|修改|删除|回复|新增|干预|选购|结算|输入|维护|保存)"
 )
 
 # 开题细节里常见的「动作尾巴」，作名词干时要剥掉
@@ -539,6 +539,12 @@ def _l1_label_for_biz(biz: str, items: list[dict[str, Any]], side: str) -> str:
         if root.startswith("leaf"):
             root = _bucket_primary_biz(items, "extra")
 
+    if len(items) == 1:
+        leaf = str(items[0].get("label") or "").strip()
+        key0 = str(items[0].get("key") or "")
+        voice = _ai_usecase_voice(f"{leaf}|{key0}", side=side)
+        if voice:
+            return voice[0]
     if root in _BIZ_L1_TEMPLATE:
         base = _BIZ_L1_TEMPLATE[root]
         if root == "auth":
@@ -546,6 +552,10 @@ def _l1_label_for_biz(biz: str, items: list[dict[str, Any]], side: str) -> str:
         if len(items) == 1:
             leaf = str(items[0].get("label") or "").strip()
             if leaf and not looks_latin(leaf):
+                key0 = str(items[0].get("key") or "")
+                voice = _ai_usecase_voice(f"{leaf}|{key0}", side=side)
+                if voice:
+                    return voice[0]
                 if side == "admin":
                     return ensure_verb_prefix(leaf, default_verb="管理")
                 return _user_l1_from_leaf(leaf, root)
@@ -797,7 +807,9 @@ def _infer_biz_from_module_name(name: str) -> str:
     n = _strip_module_word(name)
     if any(t in n for t in ("个人", "店铺", "中心", "资料")):
         return "profile"
-    if any(t in n for t in ("订单", "购物车", "发货")):
+    if "购物车" in n:
+        return "cart"
+    if any(t in n for t in ("订单", "发货")):
         return "order"
     if any(t in n for t in ("公告", "活动", "资讯", "促销")):
         return "content"
@@ -958,6 +970,9 @@ def _label_from_material_seed(seed: str, *, side: str, parent: str = "") -> str:
 def _user_l1_from_leaf(leaf: str, root: str) -> str:
     """用户端一级名：避免「查看图书检索」类叠义，优先动宾清楚。"""
     raw = _strip_module_word(leaf)
+    voice = _ai_usecase_voice(raw, side="user")
+    if voice:
+        return voice[0]
     if not raw:
         tpl = _BIZ_L1_TEMPLATE.get(root)
         return tpl if tpl and _VERB_PREFIX_RE.match(tpl) else "查看其它业务"
@@ -991,65 +1006,74 @@ def _user_l1_from_leaf(leaf: str, root: str) -> str:
     return ensure_verb_prefix(raw, default_verb="查看")
 
 
+def _ai_flow_phrase(blob: str, *, side: str) -> dict[str, Any] | None:
+    """圈名只取用例流程台。菜单名填进台里的 {label}，不另写问答说法。"""
+    from app.services.usecase_flows import diagram_phrases
+
+    s = str(blob or "")
+    knowledge = "ai_knowledge" in s or "AI知识" in s
+    dialog = any(t in s for t in ("ai_assistant", "AI助手", "智能导购", "助手问答"))
+    if not knowledge and not dialog:
+        return None
+    if side != "user" or (knowledge and not dialog):
+        kind = "ai_knowledge"
+        label = "AI知识库"
+    elif "智能导购" in s and "AI助手" not in s and "ai_assistant" not in s:
+        kind = "ai_assistant"
+        label = "智能导购"
+    else:
+        kind = "ai_assistant"
+        label = "AI助手"
+    return diagram_phrases(kind, label=label)
+
+
+def _ai_usecase_voice(blob: str, *, side: str) -> tuple[str, str, str] | None:
+    """AI 问答 / 知识库不是档案。返回 (一级, include, include)，句子来自用例流程台。"""
+    ph = _ai_flow_phrase(blob, side=side)
+    if not ph:
+        return None
+    inc = ph.get("includes") or []
+    if len(inc) < 2:
+        return None
+    return (str(ph.get("name") or ""), str(inc[0]), str(inc[1]))
+
+
 def _semantic_l2_pair(
     *,
     side: str,
     lab_raw: str,
     key: str,
     biz: str,
+    schema: dict[str, Any] | None = None,
+    archive_noun: str = "",
+    menu_label: str = "",
 ) -> tuple[str, str]:
-    """单菜单桶的两个 include：有语义、互异、不与空壳「确认」凑数。"""
-    stem = _noun_stem(lab_raw)
+    """单菜单桶的两个 include。短句只读用例流程台 beats。"""
     blob = f"{lab_raw}|{key}|{biz}"
-    if side != "user":
-        if biz == "profile" or any(t in blob for t in ("个人", "店铺", "中心", "资料")):
-            return ("查看资料信息", "编辑店铺资料")
-        if any(t in blob for t in ("数据", "分析", "统计")):
-            return ("查看统计报表", "导出分析数据")
-        if biz == "dm" or any(t in blob for t in ("客服", "沟通")):
-            return ("查看客服会话", "回复用户消息")
-        if "评价" in blob or stem in ("评价",):
-            return ("查看评价列表", "管理评价")
-        if biz == "slot" or "预约" in blob or stem in ("预约",):
-            return ("查看预约列表", "办理预约")
-        if any(t in blob for t in ("content", "公告", "资讯", "活动")):
-            return ("查看公告列表", "编辑公告")
-        if any(t in blob for t in ("user", "读者", "用户")) and "dashboard" not in key:
-            return ("查看用户列表", "编辑用户信息")
-        if stem in ("管理", "业务"):
-            stem = _noun_stem(lab_raw) if _noun_stem(lab_raw) not in ("管理", "业务") else "业务"
-        return (f"查看{stem}列表", f"编辑{stem}信息")
+    voice = _ai_usecase_voice(blob, side=side)
+    if voice:
+        return voice[1], voice[2]
+    from app.bake.schema.usecase_descriptions import _case_kind, _reservation_stem, _ticket_stem
+    from app.services.usecase_flows import diagram_phrases
 
-    if biz == "content" or any(t in blob for t in ("content", "公告", "资讯", "通知")):
-        return ("浏览公告列表", "查看公告详情")
-    if biz == "profile" or key == "profile" or any(t in blob for t in ("个人", "资料", "中心")):
-        return ("浏览资料信息", "编辑个人资料")
-    if any(t in blob for t in ("选医生", "医生")):
-        return ("浏览医生列表", "查看医生详情")
-    if biz == "archive" or "检索" in lab_raw or "查询" in lab_raw or "lookup" in key:
-        noun = stem or "资料"
-        return (f"浏览{noun}列表", f"查看{noun}详情")
-    if biz == "ticket" or any(t in blob for t in ("借阅", "申请", "工单")):
-        if "借阅" in blob:
-            return ("查看借阅列表", "查看借阅详情")
-        noun = stem or "申请"
-        return (f"查看{noun}列表", f"查看{noun}详情")
-    if biz == "slot" or any(t in blob for t in ("预约", "挂号", "选座")):
-        noun = stem if stem not in ("业务", "") else "预约"
-        return (f"查看{noun}列表", f"提交{noun}")
-    if biz == "cart" or key == "cart" or "购物车" in blob:
-        return ("查看购物车", "结算下单")
-    if biz == "order" or any(t in blob for t in ("订单",)) or key in ("my_orders", "orders"):
-        return ("查看订单列表", "查看订单详情")
-    if "评价" in blob or stem == "评价":
-        return ("查看评价列表", "发表评价")
-    if "收藏" in blob:
-        return ("查看收藏列表", "管理收藏")
-    if "留言" in blob:
-        return ("查看留言列表", "填写留言内容")
-    if any(t in blob for t in ("商品", "农产品", "图书")):
-        return (f"浏览{stem}列表", f"查看{stem}详情")
-    return (f"查看{stem}列表", f"查看{stem}详情")
+    kind = _case_kind(key, "user" if side == "user" else "admin") if key else ""
+    shown = (menu_label or lab_raw or "功能").strip()
+    ph = diagram_phrases(
+        kind or "open",
+        label=shown,
+        entity=archive_noun or _noun_stem(shown),
+        ticket_stem=_ticket_stem(shown),
+        reserve_stem=_reservation_stem(schema or {}, shown),
+        schema=schema,
+    )
+    if ph and len(ph.get("includes") or []) >= 2:
+        a, b = ph["includes"][0], ph["includes"][1]
+        if a and b and a != b:
+            return a, b
+    opened = diagram_phrases("open", label=shown, entity=shown)
+    if opened and len(opened.get("includes") or []) >= 2:
+        return opened["includes"][0], opened["includes"][1]
+    return shown, shown
 
 
 def _mint_distinct_l2(l1_label: str, used: set[str]) -> str:
@@ -1125,6 +1149,9 @@ def _purpose_clause(lab: str) -> str:
         return "进入系统开展后续管理"
     if any(t in s for t in ("个人", "资料", "中心", "店铺")):
         return "维护账号与资料信息"
+    ph = _ai_flow_phrase(s, side="admin" if ("AI知识" in s and "AI助手" not in s) else "user")
+    if ph and ph.get("summary"):
+        return str(ph["summary"])
     if s.startswith("管理") or s.startswith("办理"):
         stem = _noun_stem(s)
         return f"完成{stem}管理"
@@ -1285,6 +1312,7 @@ def _build_l2_for_bucket(
     *,
     side: str,
     l1_id: str,
+    schema: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     includes: list[dict[str, Any]] = []
 
@@ -1365,7 +1393,9 @@ def _build_l2_for_bucket(
         it = items[0]
         key = str(it.get("key") or "")
         lab_raw = str(it.get("label") or key or "功能")
-        a, b = _semantic_l2_pair(side=side, lab_raw=lab_raw, key=key, biz=biz)
+        a, b = _semantic_l2_pair(
+            side=side, lab_raw=lab_raw, key=key, biz=biz, schema=schema, menu_label=lab_raw
+        )
         includes.append(
             {
                 "id": f"{l1_id}:0",
@@ -1400,7 +1430,8 @@ def _build_l2_for_bucket(
         key = str(it.get("key") or "")
         lab_raw = str(it.get("label") or key or "功能")
         default_verb = "管理" if side == "admin" else "查看"
-        lab = ensure_verb_prefix(lab_raw, default_verb=default_verb)
+        voice = _ai_usecase_voice(f"{lab_raw}|{key}", side=side)
+        lab = voice[0] if voice else ensure_verb_prefix(lab_raw, default_verb=default_verb)
         rel = "extend" if _is_extend(key, lab_raw, side=side) else "include"
         includes.append(
             {
@@ -1529,8 +1560,11 @@ def _mat_pick_keep_label(a: str, b: str) -> str:
     return sa or sb
 
 
-def _l1_label_from_material(name: str, *, side: str) -> str:
+def _l1_label_from_material(name: str, *, side: str, archive_noun: str = "") -> str:
     raw = _strip_module_word(name)
+    voice = _ai_usecase_voice(raw, side=side)
+    if voice:
+        return voice[0]
     if not raw:
         return "查看其它业务" if side == "user" else "管理其它业务"
     if raw in ("登录注册", "登录", "注册") or ("登录" in raw and "注册" in raw):
@@ -1556,7 +1590,10 @@ def _l1_label_from_material(name: str, *, side: str) -> str:
         return "管理评价" if side == "admin" else ("查看评价" if side == "user" else "管理评价")
     if any(t in raw for t in ("选座", "购票")):
         return "选座购票" if side == "user" else "管理场次选座"
-    if any(t in raw for t in ("活动", "公告", "促销")):
+    # 公告与活动不是同一个圈。促销仍跟活动（商城「活动管理」）。
+    if "公告" in raw and "活动" not in raw:
+        return "管理公告" if side == "admin" else "查看公告"
+    if any(t in raw for t in ("活动", "促销")):
         return "管理活动" if side == "admin" else "查看活动"
     if any(t in raw for t in ("数据分析", "统计")):
         return "查看数据分析"
@@ -1570,7 +1607,8 @@ def _l1_label_from_material(name: str, *, side: str) -> str:
     if any(t in raw for t in ("用户管理", "商家管理")):
         return ensure_verb_prefix(raw, default_verb="管理")
     if any(t in raw for t in ("商品", "农产品")):
-        return "管理农产品" if side == "admin" else "浏览商品"
+        noun = (archive_noun or "").strip() or ("农产品" if "农产品" in raw else "商品")
+        return f"浏览{noun}" if side == "user" else f"管理{noun}"
     if any(t in raw for t in ("个人中心", "个人信息", "个人")):
         return "查看个人资料" if side == "user" else "管理个人中心"
     if _VERB_PREFIX_RE.match(raw):
@@ -1825,9 +1863,35 @@ def _l2_from_material_module(
     side: str,
     l1_id: str,
     menu_items: list[dict[str, Any]],
+    schema: dict[str, Any] | None = None,
+    archive_noun: str = "",
 ) -> list[dict[str, Any]]:
     name = str(mod.get("label") or "")
     details = [str(d).strip() for d in (mod.get("details") or []) if str(d).strip()]
+    voice = _ai_usecase_voice(name, side=side)
+    useful = [
+        d
+        for d in details
+        if d and "列表" not in d and "详情" not in d and d not in ("AI助手", "AI知识库")
+    ]
+    if voice and not useful:
+        keys = _menu_keys_matching(name, menu_items)
+        return [
+            {
+                "id": f"{l1_id}:0",
+                "label": voice[1],
+                "relation": "include",
+                "menu_keys": keys[:1],
+                "source": "materials" if not keys else f"menu:{side}",
+            },
+            {
+                "id": f"{l1_id}:1",
+                "label": voice[2],
+                "relation": "include",
+                "menu_keys": keys[:1],
+                "source": "materials" if not keys else f"menu:{side}",
+            },
+        ]
     merged = [str(x) for x in (mod.get("merged_from") or []) if str(x).strip()]
     kids: list[dict[str, Any]] = []
 
@@ -1930,9 +1994,8 @@ def _l2_from_material_module(
             }
         )
 
-    # 用户：仅当本模块名或细节明确写支付/下单/预约主路径时挂支付扩展
-    # （禁止因「预约记录」等字样误挂到通知桶）
-    pay_hint = any(t in name for t in ("购物车", "支付", "订单", "预约")) or any(
+    # 支付只挂在写了支付的细节，或订单模块上。购物车结算不是再来一次「进行支付」。
+    pay_hint = any(t in name for t in ("支付", "订单")) or any(
         ("支付" in d) or ("扫码" in d) for d in details
     )
     if side == "user" and pay_hint:
@@ -1974,6 +2037,47 @@ def _l2_from_material_module(
             key0 = str(mks[0] or "")
         cur_lab = str(only.get("label") or "")
         used = {cur_lab, name}
+        biz_nm = _infer_biz_from_module_name(name)
+        # 购物车有结算说法，不再铸「查看购物车详情」
+        if biz_nm == "cart" or "购物车" in name:
+            menu_label = ""
+            for it in menu_items:
+                if str(it.get("key") or "") == (key0 or "cart"):
+                    menu_label = str(it.get("label") or "")
+                    break
+            a, b = _semantic_l2_pair(
+                side=side,
+                lab_raw=menu_label or name or cur_lab,
+                key=key0 or "cart",
+                biz="cart",
+                schema=schema,
+                archive_noun=archive_noun,
+                menu_label=menu_label,
+            )
+            had_pay = any(str(k.get("label") or "") == "进行支付" for k in kids)
+            only["label"] = a
+            kids.append(
+                {
+                    "id": f"{l1_id}:detail",
+                    "label": b,
+                    "relation": "include",
+                    "menu_keys": list(mks),
+                    "source": str(only.get("source") or "materials"),
+                }
+            )
+            if had_pay and not any(str(k.get("label") or "") == "进行支付" for k in kids):
+                kids.append(
+                    {
+                        "id": f"{l1_id}:pay",
+                        "label": "进行支付",
+                        "relation": "extend",
+                        "menu_keys": list(mks),
+                        "source": str(only.get("source") or "materials"),
+                    }
+                )
+            if not any(k.get("relation") == "include" for k in kids):
+                kids[0]["relation"] = "include"
+            return kids
         # 材料已给出清楚动宾：只补第二步；虚词/营销腔/个人中心/评价桶不算「清楚」，改走语义对
         blob_nm = f"{name}|{cur_lab}"
         specific = bool(
@@ -1998,11 +2102,19 @@ def _l2_from_material_module(
                 }
             )
         else:
+            menu_label = ""
+            for it in menu_items:
+                if str(it.get("key") or "") == key0:
+                    menu_label = str(it.get("label") or "")
+                    break
             a, b = _semantic_l2_pair(
                 side=side,
-                lab_raw=name or cur_lab,
+                lab_raw=menu_label or name or cur_lab,
                 key=key0,
                 biz=_infer_biz_from_module_name(name),
+                schema=schema,
+                archive_noun=archive_noun,
+                menu_label=menu_label,
             )
             only["label"] = a
             kids.append(
@@ -2024,6 +2136,7 @@ def _level1_from_materials(
     actor_id: str,
     menu_items: list[dict[str, Any]],
     style: dict[str, Any] | None = None,
+    archive_noun: str = "",
 ) -> list[dict[str, Any]]:
     mods = _normalize_material_modules(
         list(section.get("modules") or []), side=side, style=style
@@ -2031,11 +2144,19 @@ def _level1_from_materials(
     level1: list[dict[str, Any]] = []
     for i, mod in enumerate(mods):
         l1_id = f"{actor_id}:uc{i+1}".replace(":", "_")
-        label = _l1_label_from_material(str(mod.get("label") or ""), side=side)
+        label = _l1_label_from_material(
+            str(mod.get("label") or ""), side=side, archive_noun=archive_noun
+        )
         # 支付不宜单独占一级：与购物车/订单同名，交给 _dedupe_level1 并 include
         if label == "进行支付":
             label = "管理购物车" if side == "user" else "管理订单"
-        kids = _l2_from_material_module(mod, side=side, l1_id=l1_id, menu_items=menu_items)
+        kids = _l2_from_material_module(
+            mod,
+            side=side,
+            l1_id=l1_id,
+            menu_items=menu_items,
+            archive_noun=archive_noun,
+        )
         kids = _finalize_includes(label, kids)
         keys: list[str] = []
         for k in kids:
@@ -2130,12 +2251,15 @@ def usecase_model(
                     role_lab=actor_lab,
                 )
                 sec_aligned = {**sec, "modules": aligned_mods}
+                arch = (schema.get("entities") or {}).get("archive") if isinstance(schema.get("entities"), dict) else None
+                archive_noun = str(arch.get("label") or "").strip() if isinstance(arch, dict) else ""
                 level1 = _level1_from_materials(
                     sec_aligned,
                     side=side_verb,
                     actor_id=aid,
                     menu_items=items,
                     style=st,
+                    archive_noun=archive_noun,
                 )
                 source_note = (
                     f"一级对齐开题「{sec.get('label')}」∩ 交付菜单"
@@ -2203,7 +2327,9 @@ def usecase_model(
             biz_for_l2 = "auth"
         else:
             biz_for_l2 = biz.split(":")[0]
-        kids = _build_l2_for_bucket(biz_for_l2, b_items, side=side_verb, l1_id=l1_id)
+        kids = _build_l2_for_bucket(
+            biz_for_l2, b_items, side=side_verb, l1_id=l1_id, schema=schema
+        )
         if auth_part == "enter" and side_verb == "admin":
             menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
             has_dash = any(

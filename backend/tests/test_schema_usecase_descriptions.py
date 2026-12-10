@@ -234,10 +234,10 @@ class UsecaseDescriptionTests(unittest.TestCase):
         """演艺 performance ≠ 影院 cinema；选座须入选且禁商品/发货腔。"""
         base = {
             "domain": "DOM-CINEMA",
-            "cinemaFace": "performance",
+            "cinemaSkin": "performance",
             "labels": {
                 "appName": "潮汐演艺票务",
-                "cinemaFace": "performance",
+                "cinemaSkin": "performance",
                 "seatOrgNoun": "主办方",
             },
             "roles": {
@@ -288,8 +288,8 @@ class UsecaseDescriptionTests(unittest.TestCase):
         )
 
         cinema = dict(base)
-        cinema["cinemaFace"] = "cinema"
-        cinema["labels"] = {**base["labels"], "cinemaFace": "cinema"}
+        cinema["cinemaSkin"] = "cinema"
+        cinema["labels"] = {**base["labels"], "cinemaSkin": "cinema"}
         m2 = usecase_description_model(cinema, proposal_text=prop, count=4)
         seat = next(c for c in m2["cases"] if c["kind"] == "seat_shows")
         self.assertIn("放映场次", seat["summary"])

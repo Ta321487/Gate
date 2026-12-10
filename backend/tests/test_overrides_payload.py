@@ -349,6 +349,50 @@ class TestModuleNodesForOverridesUi(unittest.TestCase):
         finally:
             shutil.rmtree(root, ignore_errors=True)
 
+    def test_sequence_activity_login_selection_falls_back(self) -> None:
+        """旧镜像序列/活动三席含纯登录 → 作废，回落机器默认。"""
+        from app.bake.overrides import resolve_override_selection, write_overrides_mirror
+
+        root = Path(tempfile.mkdtemp(prefix="gf_ov_auth_sel_"))
+        try:
+            payload = empty_payload()
+            payload["sequence"] = {
+                "selected_ids": [
+                    "user::auth::auth_login",
+                    "admin::auth::auth_login",
+                    "user::cart::cart",
+                ],
+                "labels": {},
+            }
+            payload["activity"] = {
+                "selected_ids": [
+                    "user::auth::auth_login",
+                    "user::cart::cart",
+                    "admin::orders::orders",
+                ],
+                "labels": {},
+            }
+            write_overrides_mirror(root, payload)
+            self.assertIsNone(resolve_override_selection(root, "sequence"))
+            self.assertIsNone(resolve_override_selection(root, "activity"))
+
+            payload["sequence"]["selected_ids"] = [
+                "user::cart::cart",
+                "user::my_orders::my_orders",
+                "admin::orders::orders",
+            ]
+            write_overrides_mirror(root, payload)
+            self.assertEqual(
+                resolve_override_selection(root, "sequence"),
+                [
+                    "user::cart::cart",
+                    "user::my_orders::my_orders",
+                    "admin::orders::orders",
+                ],
+            )
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
     def test_usecase_desc_legacy_ids_ignored_until_hand_picked(self) -> None:
         from app.bake.overrides import resolve_override_selection
 

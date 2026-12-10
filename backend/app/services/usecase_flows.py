@@ -91,6 +91,8 @@ def _seed_payload() -> list[dict[str, Any]]:
                 "name_tpl": _norm(item.get("name_tpl")),
                 "summary_tpl": _norm(item.get("summary_tpl")),
                 "flow": _flow_list(item.get("flow")),
+                "beats": _flow_list(item.get("beats")),
+                "read": _flow_list(item.get("read")),
                 "sort": int(item.get("sort") or 0),
                 "source": _norm(item.get("source")) or "migrated",
             }
@@ -212,11 +214,104 @@ def resolve_flow_spec(
                 "{actor}查看页面主列表或主表单并完成可用操作",
                 "系统按页面实现反馈操作结果",
             ],
+            "beats": ["打开{label}", "查看{label}"],
+            "read": ["查询{label}", "返回{label}列表"],
         }
+    beats = _flow_list(hit.get("beats"))
+    read = _flow_list(hit.get("read"))
+    if not beats or not read:
+        seed_beats, seed_read = _seed_diagram_words(kind, face_n)
+        beats = beats or seed_beats
+        read = read or seed_read
     return {
         "name": _norm(hit.get("name_tpl")) or "{actor}使用{label}",
         "summary": _norm(hit.get("summary_tpl")) or "{actor}打开「{label}」。",
         "flow": list(_flow_list(hit.get("flow"))),
+        "beats": beats,
+        "read": read,
+    }
+
+
+def _seed_diagram_words(kind: str, face: str) -> tuple[list[str], list[str]]:
+    """短圈名和读箭头只活在种子。库里的旧行没有这两列时，仍用种子，不在渲染器里另写。"""
+    star: tuple[list[str], list[str]] | None = None
+    named: tuple[list[str], list[str]] | None = None
+    for row in _seed_payload():
+        if _norm(row.get("flow_kind")) != kind:
+            continue
+        pair = (_flow_list(row.get("beats")), _flow_list(row.get("read")))
+        if (_norm(row.get("face")) or WILDCARD) == face:
+            named = pair
+        elif (_norm(row.get("face")) or WILDCARD) == WILDCARD:
+            star = pair
+    return named or star or ([], [])
+
+
+def diagram_phrases(
+    kind: str,
+    *,
+    label: str,
+    entity: str = "",
+    ticket_stem: str = "",
+    reserve_stem: str = "",
+    schema: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """圈名和序列读箭头只填种子上的 beats / read，不从长步骤里截，也不另写一套。"""
+    kind_n = _norm(kind) or "open"
+    face = None
+    if isinstance(schema, dict):
+        try:
+            from app.bake.schema.usecase_descriptions import _cinema_skin
+
+            face = _cinema_skin(schema)
+        except Exception:  # noqa: BLE001
+            face = None
+        if kind_n.startswith("archive"):
+            arch = (schema.get("entities") or {}).get("archive") if isinstance(schema.get("entities"), dict) else None
+            arch_lab = str(arch.get("label") or "").strip() if isinstance(arch, dict) else ""
+            if arch_lab:
+                entity = arch_lab
+    spec = resolve_flow_spec(kind_n, face=face)
+    shown = (label or entity or "记录").strip()
+    noun = (entity or shown).strip()
+    ctx = {
+        "label": shown,
+        "entity": noun,
+        "ticket_stem": (ticket_stem or shown).strip(),
+        "reserve_stem": (reserve_stem or shown).strip(),
+        "actor": "",
+        "user": "",
+        "admin": "",
+    }
+
+    def fill(text: str) -> str:
+        out = str(text or "")
+        for key, val in ctx.items():
+            out = out.replace("{" + key + "}", val)
+        return out.strip().strip("，,。 ")
+
+    beats = [fill(x) for x in (spec.get("beats") or []) if fill(x)]
+    read = [fill(x) for x in (spec.get("read") or []) if fill(x)]
+    if len(beats) < 2 or len(read) < 2:
+        return None
+    ask, answer = beats[0], beats[1]
+    db_query, db_back = read[0], read[1]
+    page_back = read[2] if len(read) > 2 else db_back
+    return {
+        "name": fill(spec.get("name") or ""),
+        "summary": fill(spec.get("summary") or ""),
+        "includes": [ask, answer],
+        "phases": {
+            "select": ask,
+            "confirm": answer,
+            "submit": answer,
+            "save": answer,
+            "ok": page_back,
+            "query": ask,
+            "db_query": db_query,
+            "back": db_back,
+            "page_back": page_back,
+        },
     }
 
 

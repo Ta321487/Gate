@@ -103,349 +103,6 @@ _PREFIX_ALIAS = {
     "deadline": "DDL",
 }
 
-# 家族模板：只描述壳能力，文案占位用菜单/角色/实体标签填充（不发明功能）
-# 字段：item, steps(list), expected, input?, pre?（默认 {pre}）
-Blueprint = list[dict[str, Any]]
-
-_BLUEPRINTS: dict[str, Blueprint] = {
-    "profile": [
-        {
-            "item": "查看与保存个人资料",
-            "steps": ["进入「{label}」", "查看资料字段", "修改允许编辑项并保存"],
-            "input": "修改昵称或联系方式等表单字段",
-            "expected": "保存成功，页面展示更新后的资料",
-        }
-    ],
-    "messages": [
-        {
-            "item": "查看站内消息",
-            "steps": ["进入「{label}」", "查看消息列表"],
-            "expected": "能看到消息列表或空状态提示",
-        }
-    ],
-    "archive_user": [
-        {
-            "item": "浏览{entity}列表",
-            "steps": ["进入「{label}」", "查看列表或检索"],
-            "expected": "展示{entity}列表，可进入详情",
-        },
-        {
-            "item": "查看{entity}详情",
-            "steps": ["进入「{label}」", "打开一条记录详情"],
-            "expected": "详情页展示该记录字段信息",
-        },
-    ],
-    "archive_admin": [
-        {
-            "item": "新增{entity}",
-            "steps": ["进入「{label}」", "点击新增", "填写必填项", "保存"],
-            "input": "按{entity}表单填写有效数据",
-            "expected": "保存成功，列表中出现新记录",
-        },
-        {
-            "item": "编辑{entity}",
-            "pre": "{pre}，且已有{entity}记录",
-            "steps": ["进入「{label}」", "打开编辑", "修改字段", "保存"],
-            "input": "修改标题或说明等字段",
-            "expected": "保存成功，列表/详情显示新值",
-        },
-    ],
-    "category": [
-        {
-            "item": "维护{label}",
-            "steps": ["进入「{label}」", "新增或编辑分类", "保存"],
-            "input": "分类名称等必填项",
-            "expected": "分类保存成功并出现在列表中",
-        }
-    ],
-    "users": [
-        {
-            "item": "查看用户列表",
-            "steps": ["进入「{label}」", "查看用户列表"],
-            "expected": "展示用户列表，可进行启用/停用等管理操作",
-        },
-        {
-            "item": "重置用户密码",
-            "pre": "{pre}，列表中存在目标用户",
-            "steps": ["进入「{label}」", "选择用户", "执行重置密码"],
-            "expected": "提示重置成功，可用新密码登录（以系统实现为准）",
-        },
-    ],
-    "content_user": [
-        {
-            "item": "查看公告列表",
-            "steps": ["进入「{label}」", "打开一条公告"],
-            "expected": "可阅读公告标题与正文",
-        }
-    ],
-    "content_admin": [
-        {
-            "item": "发布公告",
-            "steps": ["进入「{label}」", "新建公告", "填写标题正文", "发布/保存"],
-            "input": "标题与正文必填",
-            "expected": "公告保存成功，用户端可查看",
-        }
-    ],
-    "my_tickets": [
-        {
-            "item": "提交{ticket_stem}申请",
-            "steps": ["进入「{label}」", "填写申请表单", "提交"],
-            "input": "按表单必填项填写",
-            "expected": "提交成功，列表出现新单据",
-        },
-        {
-            "item": "查看{label}",
-            "steps": ["进入「{label}」", "查看单据列表与状态"],
-            "expected": "能查看本人单据及状态",
-        },
-    ],
-    "ticket_pending": [
-        {
-            "item": "办理「{label}」通过",
-            "pre": "{pre}，存在待办单据",
-            "steps": ["进入「{label}」", "打开待办", "执行通过/同意"],
-            "expected": "单据状态更新为已通过或下一状态",
-        },
-        {
-            "item": "办理「{label}」驳回",
-            "pre": "{pre}，存在待办单据",
-            "steps": ["进入「{label}」", "打开待办", "执行驳回"],
-            "expected": "单据状态更新为已驳回",
-        },
-    ],
-    "ticket_records": [
-        {
-            "item": "查询{label}",
-            "steps": ["进入「{label}」", "按条件查看记录"],
-            "expected": "展示办理记录列表",
-        }
-    ],
-    "cart": [
-        {
-            "item": "加入购物车并查看",
-            "steps": ["在商品页加入购物车", "进入「{label}」", "核对数量"],
-            "expected": "购物车展示已选商品与数量",
-        }
-    ],
-    "my_orders": [
-        {
-            "item": "查看{label}",
-            "steps": ["进入「{label}」", "查看订单状态"],
-            "expected": "展示本人订单列表与状态",
-        }
-    ],
-    "orders": [
-        {
-            "item": "处理{label}",
-            "pre": "{pre}，存在待处理订单",
-            "steps": ["进入「{label}」", "打开订单", "执行确认/发货等办理操作"],
-            "expected": "订单状态按办理结果更新",
-        }
-    ],
-    "addresses": [
-        {
-            "item": "维护收货地址",
-            "steps": ["进入「{label}」", "新增或编辑地址", "保存"],
-            "input": "收货人、电话、地址等必填项",
-            "expected": "地址保存成功并出现在列表中",
-        }
-    ],
-    "reserve_user": [
-        {
-            "item": "完成「{label}」主流程",
-            "steps": ["进入「{label}」", "选择可预约项/时段", "提交预约"],
-            "input": "按页面必填项选择",
-            "expected": "预约成功，可在我的预约中查看",
-        }
-    ],
-    "reservations": [
-        {
-            "item": "管理端查看{label}",
-            "steps": ["进入「{label}」", "查看预约记录", "必要时办结或处理"],
-            "expected": "展示预约记录，办理操作生效",
-        }
-    ],
-    "guestbook_user": [
-        {
-            "item": "提交留言",
-            "steps": ["进入「{label}」", "填写留言", "提交"],
-            "input": "留言正文",
-            "expected": "提交成功，可在列表中看到留言",
-        }
-    ],
-    "guestbook_admin": [
-        {
-            "item": "回复或管理留言",
-            "pre": "{pre}，存在留言",
-            "steps": ["进入「{label}」", "打开留言", "回复或删除"],
-            "expected": "留言状态更新，用户端可见回复（如有）",
-        }
-    ],
-    "dm": [
-        {
-            "item": "发送与查看私信",
-            "steps": ["进入「{label}」", "选择或新建会话对象", "发送一条私信", "另一账号打开会话查看"],
-            "input": "私信正文",
-            "expected": "双方会话中可见互发消息",
-        }
-    ],
-    "favorites": [
-        {
-            "item": "收藏与取消收藏",
-            "steps": ["在详情页点击收藏", "进入「{label}」查看", "取消收藏"],
-            "expected": "收藏列表增删与操作一致",
-        }
-    ],
-    "browse_history": [
-        {
-            "item": "查看浏览足迹",
-            "pre": "{pre}，且已浏览过业务对象",
-            "steps": ["进入「{label}」", "查看足迹列表"],
-            "expected": "展示最近浏览记录",
-        }
-    ],
-    "archive_logs": [
-        {
-            "item": "提交监测打卡",
-            "pre": "{pre}，且存在可打卡档案",
-            "steps": ["打开档案详情", "填写打卡字段并提交"],
-            "input": "体温/血压等监测字段",
-            "expected": "打卡记录写入成功，可在列表中看到",
-        },
-        {
-            "item": "查看「{label}」与今日未打卡",
-            "steps": ["进入「{label}」", "查看记录列表", "切换今日未打卡"],
-            "expected": "展示监测记录，并能列出今日未打卡对象",
-        },
-    ],
-    "coupons": [
-        {
-            "item": "使用「{label}」",
-            "steps": ["进入「{label}」", "领取或查看优惠券"],
-            "expected": "券列表展示正确，可按实现用于下单",
-        }
-    ],
-    "order_reviews": [
-        {
-            "item": "完成「{label}」",
-            "pre": "{pre}，存在可评价完成单",
-            "steps": ["进入「{label}」或订单详情", "提交评分与评价"],
-            "input": "星级与文字评价",
-            "expected": "评价提交成功",
-        }
-    ],
-    "week_calendar": [
-        {
-            "item": "查看「{label}」",
-            "steps": ["进入「{label}」", "切换日期查看安排"],
-            "expected": "周历展示本人相关安排",
-        }
-    ],
-    "deadline": [
-        {
-            "item": "查看「{label}」",
-            "steps": ["进入「{label}」", "查看逾期或催办列表"],
-            "expected": "展示逾期/催办相关记录",
-        }
-    ],
-    "lookup": [
-        {
-            "item": "维护「{label}」",
-            "steps": ["进入「{label}」", "新增或编辑字典项", "保存"],
-            "input": "字典项名称等必填项",
-            "expected": "字典项保存成功",
-        }
-    ],
-    "blind_pools": [
-        {
-            "item": "维护盲盒奖池",
-            "steps": ["进入「{label}」", "为盲盒填写奖品、权重和是否隐藏款", "保存"],
-            "input": "奖品、权重、隐藏款",
-            "expected": "奖池保存成功；买家购买的是盒子，开出奖品后才扣库存",
-        }
-    ],
-    "group_campaigns": [
-        {
-            "item": "维护拼团",
-            "steps": ["进入「{label}」", "填写成团人数和截止时间", "保存"],
-            "input": "商品、成团人数、截止时间",
-            "expected": "未截止的团可开团或参团；人齐后才能发货，过期未齐则取消并退回余额",
-        }
-    ],
-    "delivery_slots": [
-        {
-            "item": "维护配送时段",
-            "steps": ["进入「{label}」", "填写时段、余量和当日达或预订", "保存"],
-            "input": "起止时刻、余量、送达方式",
-            "expected": "结算时只能选择仍有余量的时段",
-        }
-    ],
-    "price_spans": [
-        {
-            "item": "维护节日加价",
-            "steps": ["进入「{label}」", "填写日期区间和倍率", "保存"],
-            "input": "名称、起止日期、倍率",
-            "expected": "下单当日命中区间时，加价计入本单",
-        }
-    ],
-    "purchase_permits": [
-        {
-            "item": "审核购买申请",
-            "steps": ["进入「{label}」", "打开待审申请", "通过或驳回"],
-            "input": "通过，或驳回原因",
-            "expected": "通过后才能加购和下单；驳回需填写原因",
-        }
-    ],
-    "my_permits": [
-        {
-            "item": "提交购买审核",
-            "steps": ["进入「{label}」", "上传资料并提交"],
-            "input": "购买资料图片",
-            "expected": "提交后为待审；通过前不能加购和下单",
-        }
-    ],
-    "line_specs": [
-        {
-            "item": "维护规格选项",
-            "steps": ["进入「{label}」", "新增或停用规格", "保存"],
-            "input": "规格名称",
-            "expected": "下单时从这份名单里选规格，刻字另记在订单上",
-        }
-    ],
-    "lost_clues": [
-        {
-            "item": "查看线索留言",
-            "steps": ["进入「{label}」", "查看留言"],
-            "expected": "能看到路人线索；游客不必注册",
-        }
-    ],
-    "consigns": [
-        {
-            "item": "质检寄卖",
-            "steps": ["进入「{label}」", "打开待质检", "通过上架或驳回"],
-            "input": "通过，或驳回原因",
-            "expected": "通过后才上架；订单完成后按当时抽成记账",
-        }
-    ],
-    "my_consigns": [
-        {
-            "item": "提交寄卖",
-            "steps": ["进入「{label}」", "填写物品并提交"],
-            "input": "名称、期望价、成色",
-            "expected": "质检通过后才可购买；完成后可申请提现",
-        }
-    ],
-    # 未知已交付菜单：仅冒烟，不发明业务规则
-    "open": [
-        {
-            "item": "打开「{label}」页面",
-            "steps": ["进入「{label}」", "查看页面主列表或主表单"],
-            "expected": "「{label}」页面正常打开并可操作",
-        }
-    ],
-}
-
-
 def normalize_testcase_fields(fields: int | str | None) -> int:
     try:
         n = int(fields)  # type: ignore[arg-type]
@@ -559,7 +216,11 @@ def _kind(key: str, side: str) -> str:
         return "reserve_user"
     if key.startswith("lookup_"):
         return "lookup"
-    if key in _BLUEPRINTS:
+    if key in ("ai_assistant", "ai_knowledge"):
+        return key
+    from app.services.usecase_flows import seed_kinds
+
+    if key in seed_kinds():
         return key
     return "open"
 
@@ -633,23 +294,49 @@ def _expand_blueprint(
     schema: dict[str, Any],
     seq_start: int,
 ) -> list[dict[str, Any]]:
-    bp = _BLUEPRINTS.get(kind) or _BLUEPRINTS["open"]
+    from app.bake.schema.usecase_descriptions import (
+        _cinema_skin,
+        _reservation_stem,
+        _ticket_stem,
+        _trade_flow_notes,
+    )
+    from app.services.usecase_flows import resolve_flow_spec
+
     module = _module_name(key, label, schema)
     prefix = _prefix_for(key, label)
     user = _role_label(schema, "user")
     admin = _role_label(schema, "admin")
     actor = user if side == "user" else admin
     pre = f"已使用{actor}账号登录"
-    ticket_stem = label.replace("我的", "").strip() or label
     ctx = {
         "label": label,
-        "entity": _entity_label(schema),
+        "entity": _entity_label(schema) or label,
         "user": user,
         "admin": admin,
         "actor": actor,
         "pre": pre,
-        "ticket_stem": ticket_stem,
+        "ticket_stem": _ticket_stem(label),
+        "reserve_stem": _reservation_stem(schema, label),
     }
+    spec = resolve_flow_spec(kind, face=_cinema_skin(schema))
+    steps = []
+    for raw in spec.get("flow") or []:
+        line = _fmt(str(raw), ctx).strip()
+        if not line or "登录成功" in line:
+            continue
+        steps.append(line)
+    steps.extend(_trade_flow_notes(schema, kind))
+    if not steps:
+        steps = [f"进入「{label}」"]
+    bp = [
+        {
+            "item": _fmt(str(spec.get("name") or label), ctx),
+            "steps": steps,
+            "expected": _fmt(str(spec.get("summary") or ""), ctx),
+            "input": "按页面必填项填写",
+            "pre": "{pre}",
+        }
+    ]
     out: list[dict[str, Any]] = []
     for i, row in enumerate(bp):
         steps_raw = row.get("steps") or []
@@ -673,6 +360,8 @@ def _expand_blueprint(
 
 
 def build_testcase_rows(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    from app.bake.schema.usecase_descriptions import _case_kind
+
     menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
     caps = {str(c) for c in (schema.get("capabilities") or [])}
     has_user = bool(menus.get("user")) or "org_users" in caps
@@ -698,7 +387,7 @@ def build_testcase_rows(schema: dict[str, Any]) -> list[dict[str, Any]]:
             start = 1 + sum(1 for r in rows if str(r.get("id") or "").startswith(f"TC-{prefix}-"))
             rows.extend(
                 _expand_blueprint(
-                    _kind(key, side),
+                    _case_kind(key, side),
                     key=key,
                     label=label,
                     side=side,

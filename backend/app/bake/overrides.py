@@ -547,12 +547,16 @@ def apply_class_label_overrides(
     return model
 
 
+_AUTH_SELECTION_SUFFIXES = ("::auth_login", "::auth_register")
+
+
 def resolve_override_selection(
     workspace: Path, section: str
 ) -> list[str] | None:
     """读镜像里 sequence/activity/usecase_desc 的 selected_ids；无则 None。
 
     用例描述：须 ``hand_picked`` 才认席（旧镜像里的机器快照一律当未手选）。
+    序列/活动：旧镜像常把纯登录写进三席；含登录则整组作废，回落机器默认（AI 岛可进席）。
     """
     mirror = load_overrides_mirror(workspace)
     if not mirror:
@@ -566,7 +570,12 @@ def resolve_override_selection(
     if not isinstance(ids, list):
         return None
     out = [str(x).strip() for x in ids if str(x).strip()]
-    return out or None
+    if not out:
+        return None
+    if section in ("sequence", "activity"):
+        if any(x.endswith(_AUTH_SELECTION_SUFFIXES) for x in out):
+            return None
+    return out
 
 
 def override_labels_map(workspace: Path, section: str) -> dict[str, str]:

@@ -38,6 +38,9 @@ DEFAULT_TABLE_START = "3.1"
 _KIND_PRIORITY: dict[str, int] = {
     "auth_login": 28,
     "auth_register": 26,
+    # AI 助手岛：开则须进材料默认席，禁再落成 open 冒烟（否则活动/序列只剩登录）
+    "ai_assistant": 92,
+    "ai_knowledge": 72,
     # 选座购票：演艺/影院主路径，须压过通用购物车（禁再落成 open 冒烟）
     "seat_shows": 95,
     "my_tickets": 88,
@@ -145,15 +148,12 @@ def _clean_role_lab(lab: str) -> str:
     return lab
 
 
-def _cinema_face(schema: dict[str, Any] | None) -> str | None:
-    """``performance`` | ``cinema`` | None。真源 schema.cinemaFace / labels.cinemaFace。"""
-    if not isinstance(schema, dict):
-        return None
-    labels = schema.get("labels") if isinstance(schema.get("labels"), dict) else {}
-    face = str(schema.get("cinemaFace") or labels.get("cinemaFace") or "").strip()
-    if face in ("performance", "cinema"):
-        return face
-    return None
+def _cinema_skin(schema: dict[str, Any] | None) -> str | None:
+    """``performance`` | ``cinema`` | None。真源 schema.cinemaSkin。"""
+    from app.bake.scene_scan import cinema_skin_from_schema
+
+    face = cinema_skin_from_schema(schema)
+    return face or None
 
 
 def _cinema_role_polish(lab: str, *, side: str, schema: dict[str, Any]) -> str:
@@ -161,7 +161,7 @@ def _cinema_role_polish(lab: str, *, side: str, schema: dict[str, Any]) -> str:
 
     旧逻辑把「用户→观众」「商家→主办方」会盖掉开题身份段，论文用例与材料打架。
     """
-    face = _cinema_face(schema)
+    face = _cinema_skin(schema)
     if not face:
         return lab
     labels = schema.get("labels") if isinstance(schema.get("labels"), dict) else {}
@@ -273,12 +273,12 @@ def _ctx_for(
 def _flow_spec(kind: str, schema: dict[str, Any] | None = None) -> dict[str, Any]:
     """返回 name/summary/flow 模板；真源 factory_usecase_flow（种子 usecase_flows.json）。
 
-    传入 schema 时按 cinemaFace 选 face 行（performance/cinema），缺则回落 *。
+    传入 schema 时按 cinemaSkin 选皮行（performance/cinema），缺则回落 *。
     渲染器不得再内置业务事件流整句。
     """
     from app.services import usecase_flows as uf
 
-    face = _cinema_face(schema) or uf.WILDCARD
+    face = _cinema_skin(schema) or uf.WILDCARD
     return uf.resolve_flow_spec(kind, face=face)
 
 
@@ -336,6 +336,11 @@ def _proposal_hit_terms(proposal_text: str, schema: dict[str, Any]) -> set[str]:
         "影票",
         "观演",
         "观影",
+        "智能导购",
+        "智能客服",
+        "AI助手",
+        "知识库",
+        "大模型",
     ):
         if word in prop:
             terms.add(word)
@@ -356,7 +361,7 @@ def _score_candidate(
     if side == "user":
         score += 3
     # 影院/演艺皮：选座+场次维护+核销压过购物车（购物车多为卖品加购，不占主 4 席）
-    face = _cinema_face(schema)
+    face = _cinema_skin(schema)
     if face:
         if kind == "seat_shows":
             score += 25
@@ -380,6 +385,8 @@ def _score_candidate(
 
 _DEDICATED_MENU_KINDS = frozenset(
     {
+        "ai_assistant",
+        "ai_knowledge",
         "seat_shows",
         "my_archive",
         "peer_tickets",
@@ -406,7 +413,7 @@ def _trade_flow_notes(schema: dict[str, Any], kind: str) -> list[str]:
     """主路径被选进论文时，补上已挂能力的规则，不另造菜单。"""
     notes: list[str] = []
     # 影院/演艺票务：禁叠电商配送·发货·盲盒腔
-    if _cinema_face(schema):
+    if _cinema_skin(schema):
         if kind == "seat_shows":
             notes.append("选座确认后即时占座；过开场时间不可售；柜台取票，无物流发货")
         return notes

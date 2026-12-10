@@ -76,6 +76,18 @@ class DiagramVerbsUnit(unittest.TestCase):
         self.assertIsNotNone(ph)
         self.assertNotIn("收货", "".join(ph.values()))
         self.assertEqual(ph["select"], "查看订单")
+        self.assertTrue(dv.phases_are_placeholder(ph))
+
+    def test_verb_without_target_state_does_not_invent_status(self) -> None:
+        schema = {
+            "domain": "DOM-SHOP",
+            "entities": {"cart": {"label": "购物车", "verbs": {"checkout": "去结算"}}},
+        }
+        ph = dv.material_phases("cart", schema)
+        self.assertEqual(ph["confirm"], "去结算")
+        self.assertEqual(ph["save"], "去结算")
+        self.assertNotIn("状态", ph["save"])
+        self.assertFalse(dv.phases_are_placeholder(ph))
 
     def test_missing_label_returns_none(self) -> None:
         self.assertIsNone(dv.material_phases("my_orders", {"entities": {}}))

@@ -12,7 +12,15 @@
       "校验通过后进入系统主界面，完成登录"
     ],
     "sort": 10,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "输入账号密码",
+      "提交登录"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "auth_register",
@@ -27,7 +35,15 @@
       "注册成功后可使用新账号登录系统"
     ],
     "sort": 20,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写注册信息",
+      "提交注册"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "archive_user",
@@ -42,7 +58,15 @@
       "系统展示的数据与后台保存内容一致"
     ],
     "sort": 30,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "浏览{entity}列表",
+      "查看{entity}详情"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "archive_admin",
@@ -57,7 +81,15 @@
       "系统保存{entity}信息，列表中可见更新结果"
     ],
     "sort": 40,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "新增或编辑{entity}",
+      "保存{entity}"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "reserve_user",
@@ -72,7 +104,15 @@
       "系统保存{reserve_stem}信息，提示提交成功，并可在列表中查看"
     ],
     "sort": 50,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "选择{reserve_stem}",
+      "提交{reserve_stem}"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "reservations",
@@ -87,7 +127,15 @@
       "系统更新记录状态，列表展示最新结果"
     ],
     "sort": 60,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看{reserve_stem}记录",
+      "办理{reserve_stem}"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "my_tickets",
@@ -102,7 +150,15 @@
       "系统保存申请信息，提示提交成功，列表出现新单据"
     ],
     "sort": 70,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看{ticket_stem}列表",
+      "查看{ticket_stem}详情"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "ticket_pending",
@@ -117,7 +173,15 @@
       "系统更新单据状态，待办列表同步变化"
     ],
     "sort": 80,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看待办列表",
+      "办理待办"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "ticket_records",
@@ -131,7 +195,15 @@
       "系统展示符合条件的记录列表"
     ],
     "sort": 90,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看办理记录",
+      "按条件筛选"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "cart",
@@ -146,7 +218,15 @@
       "系统展示购物车中的已选商品信息"
     ],
     "sort": 100,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看{label}",
+      "结算下单"
+    ],
+    "read": [
+      "查询{label}",
+      "返回{label}列表"
+    ]
   },
   {
     "flow_kind": "seat_shows",
@@ -161,7 +241,15 @@
       "系统占座并生成订单，提示购票成功"
     ],
     "sort": 110,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "选择场次",
+      "确认选座"
+    ],
+    "read": [
+      "查询场次",
+      "返回场次列表"
+    ]
   },
   {
     "flow_kind": "my_orders",
@@ -175,7 +263,15 @@
       "系统展示本人订单信息与当前状态"
     ],
     "sort": 120,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看订单列表",
+      "查看订单详情"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "orders",
@@ -190,7 +286,15 @@
       "系统按办理结果更新订单状态"
     ],
     "sort": 130,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看待处理订单",
+      "办理订单"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "addresses",
@@ -205,7 +309,15 @@
       "系统保存地址信息，列表中可见该地址"
     ],
     "sort": 140,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看收货地址",
+      "编辑收货地址"
+    ],
+    "read": [
+      "查询收货地址",
+      "返回收货地址列表"
+    ]
   },
   {
     "flow_kind": "profile",
@@ -220,7 +332,15 @@
       "系统保存成功，页面展示更新后的资料"
     ],
     "sort": 150,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看个人资料",
+      "编辑个人资料"
+    ],
+    "read": [
+      "查询个人资料",
+      "返回个人资料"
+    ]
   },
   {
     "flow_kind": "messages",
@@ -234,7 +354,15 @@
       "系统展示消息内容或空状态提示"
     ],
     "sort": 160,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看消息列表",
+      "打开一条消息"
+    ],
+    "read": [
+      "查询消息",
+      "返回消息列表"
+    ]
   },
   {
     "flow_kind": "content_user",
@@ -248,7 +376,15 @@
       "系统展示公告标题与正文"
     ],
     "sort": 170,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "浏览公告列表",
+      "查看公告详情"
+    ],
+    "read": [
+      "查询公告",
+      "返回公告列表"
+    ]
   },
   {
     "flow_kind": "content_admin",
@@ -263,7 +399,15 @@
       "系统保存公告，用户端可查看"
     ],
     "sort": 180,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "新建公告",
+      "发布公告"
+    ],
+    "read": [
+      "查询公告",
+      "返回公告列表"
+    ]
   },
   {
     "flow_kind": "users",
@@ -277,7 +421,15 @@
       "系统按操作更新用户状态"
     ],
     "sort": 190,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看用户列表",
+      "编辑用户信息"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "category",
@@ -292,7 +444,15 @@
       "系统保存分类，列表中可见更新结果"
     ],
     "sort": 200,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看分类列表",
+      "编辑分类"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "guestbook_user",
@@ -306,7 +466,15 @@
       "系统保存留言，列表中可见该留言"
     ],
     "sort": 210,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看留言",
+      "填写留言"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "guestbook_admin",
@@ -320,7 +488,15 @@
       "系统更新留言状态，用户端可见相应结果"
     ],
     "sort": 220,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看留言列表",
+      "回复留言"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "dm",
@@ -334,7 +510,15 @@
       "系统保存消息，会话中可见发送内容"
     ],
     "sort": 230,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看会话",
+      "发送消息"
+    ],
+    "read": [
+      "查询会话",
+      "返回会话列表"
+    ]
   },
   {
     "flow_kind": "favorites",
@@ -349,7 +533,15 @@
       "系统同步更新收藏列表"
     ],
     "sort": 240,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看收藏列表",
+      "取消收藏"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "browse_history",
@@ -363,7 +555,15 @@
       "系统展示与浏览行为一致的足迹列表"
     ],
     "sort": 250,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看浏览足迹",
+      "打开一条足迹"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "coupons",
@@ -377,7 +577,15 @@
       "系统展示券列表，可按实现用于下单"
     ],
     "sort": 260,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看优惠券",
+      "领取优惠券"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "order_reviews",
@@ -391,7 +599,15 @@
       "系统保存评价信息"
     ],
     "sort": 270,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看评价列表",
+      "发表评价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "order_reviews_user",
@@ -405,7 +621,15 @@
       "系统保存评价信息"
     ],
     "sort": 280,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看评价列表",
+      "发表评价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "order_reviews_admin",
@@ -420,7 +644,15 @@
       "系统更新评价状态，列表展示最新结果"
     ],
     "sort": 290,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看评价列表",
+      "管理评价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "week_calendar",
@@ -434,7 +666,15 @@
       "系统展示本人相关安排"
     ],
     "sort": 300,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看周历",
+      "选择日期"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "deadline",
@@ -448,7 +688,15 @@
       "系统展示逾期或催办信息"
     ],
     "sort": 310,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看逾期列表",
+      "催办"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "lookup",
@@ -462,7 +710,15 @@
       "系统保存字典项，列表可见更新结果"
     ],
     "sort": 320,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看字典项",
+      "保存字典项"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "archive_logs",
@@ -476,7 +732,15 @@
       "系统保存或展示与操作一致的结果"
     ],
     "sort": 330,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看监测记录",
+      "提交记录"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "blind_pools",
@@ -490,7 +754,15 @@
       "系统保存奖池；之后按该盲盒的保底次数计算"
     ],
     "sort": 340,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写奖池",
+      "保存奖池"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "group_campaigns",
@@ -504,7 +776,15 @@
       "系统保存后，未截止的团可以开团或参团"
     ],
     "sort": 350,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写拼团",
+      "保存拼团"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "delivery_slots",
@@ -518,7 +798,15 @@
       "系统保存后，结算页按这份名单选择"
     ],
     "sort": 360,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写配送时段",
+      "保存时段"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "price_spans",
@@ -532,7 +820,15 @@
       "系统按下单当日规则把加价计入订单"
     ],
     "sort": 370,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写节日加价",
+      "保存加价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "purchase_permits",
@@ -546,7 +842,15 @@
       "系统更新审核结果；驳回需填写原因"
     ],
     "sort": 380,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看购买申请",
+      "通过或驳回"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "my_permits",
@@ -560,7 +864,15 @@
       "系统保存为待审，通过前不能加购和下单"
     ],
     "sort": 390,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "上传购买资料",
+      "提交审核"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "line_specs",
@@ -574,7 +886,15 @@
       "系统保存后，结算页按这份名单选择"
     ],
     "sort": 400,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "新增规格",
+      "保存规格"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "lost_clues",
@@ -588,7 +908,15 @@
       "系统展示称呼、联系方式和线索内容"
     ],
     "sort": 410,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看线索",
+      "阅读留言"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "consigns",
@@ -602,7 +930,15 @@
       "系统更新状态；通过后该物品才可购买"
     ],
     "sort": 420,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看寄卖",
+      "通过或驳回"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "my_consigns",
@@ -616,7 +952,61 @@
       "系统保存为待质检"
     ],
     "sort": 430,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写寄卖",
+      "提交寄卖"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
+  },
+  {
+    "flow_kind": "ai_assistant",
+    "face": "*",
+    "name_tpl": "{actor}使用{label}问答",
+    "summary_tpl": "{actor}在「{label}」中提问，系统匹配知识条目并返回答复。",
+    "flow": [
+      "{actor}登录成功后进入系统，打开「{label}」",
+      "系统展示问答输入区与热门知识",
+      "{actor}输入问题并发送",
+      "系统检索知识条目并生成答复",
+      "{actor}可对答复标记是否满意"
+    ],
+    "sort": 435,
+    "source": "migrated",
+    "beats": [
+      "输入问题并发送",
+      "检索知识条目并生成答复"
+    ],
+    "read": [
+      "检索知识条目",
+      "返回知识条目",
+      "返回答复"
+    ]
+  },
+  {
+    "flow_kind": "ai_knowledge",
+    "face": "*",
+    "name_tpl": "{actor}维护{label}",
+    "summary_tpl": "{actor}在「{label}」中维护问答知识条目。",
+    "flow": [
+      "{actor}登录成功后进入系统，打开「{label}」",
+      "系统展示知识条目列表",
+      "{actor}新增或编辑标题、正文与关键词并保存",
+      "系统保存知识条目，用户端问答可匹配到该内容"
+    ],
+    "sort": 436,
+    "source": "migrated",
+    "beats": [
+      "新增或编辑知识条目",
+      "保存知识条目"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "open",
@@ -630,7 +1020,15 @@
       "系统按页面实现反馈操作结果"
     ],
     "sort": 440,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "打开{label}",
+      "查看{label}"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "seat_shows",
@@ -645,7 +1043,15 @@
       "系统占座并生成票务订单，提示购票成功"
     ],
     "sort": 450,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "选择场次",
+      "确认选座"
+    ],
+    "read": [
+      "查询场次",
+      "返回场次列表"
+    ]
   },
   {
     "flow_kind": "cart",
@@ -660,7 +1066,15 @@
       "系统展示购物车中的已选票档或演艺周边信息"
     ],
     "sort": 460,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看{label}",
+      "结算下单"
+    ],
+    "read": [
+      "查询{label}",
+      "返回{label}列表"
+    ]
   },
   {
     "flow_kind": "orders",
@@ -675,7 +1089,15 @@
       "系统按办理结果更新订单状态（无物流发货）"
     ],
     "sort": 470,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看待处理订单",
+      "确认观演"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "my_orders",
@@ -689,7 +1111,15 @@
       "系统展示本人票务订单信息与当前状态"
     ],
     "sort": 480,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看订单列表",
+      "查看订单详情"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "order_reviews_user",
@@ -703,7 +1133,15 @@
       "系统保存评价信息"
     ],
     "sort": 490,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写观演评价",
+      "提交评价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "order_reviews",
@@ -717,7 +1155,15 @@
       "系统保存评价信息"
     ],
     "sort": 500,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写观演评价",
+      "提交评价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "seat_shows",
@@ -732,7 +1178,15 @@
       "系统占座并生成影票订单，提示购票成功"
     ],
     "sort": 510,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "选择场次",
+      "确认选座"
+    ],
+    "read": [
+      "查询场次",
+      "返回场次列表"
+    ]
   },
   {
     "flow_kind": "cart",
@@ -747,7 +1201,15 @@
       "系统展示购物车中的已选影票或卖品信息"
     ],
     "sort": 520,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看{label}",
+      "结算下单"
+    ],
+    "read": [
+      "查询{label}",
+      "返回{label}列表"
+    ]
   },
   {
     "flow_kind": "orders",
@@ -762,7 +1224,15 @@
       "系统按办理结果更新订单状态（无物流发货）"
     ],
     "sort": 530,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看待处理订单",
+      "确认观影"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "my_orders",
@@ -776,7 +1246,15 @@
       "系统展示本人影票订单信息与当前状态"
     ],
     "sort": 540,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看订单列表",
+      "查看订单详情"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "order_reviews_user",
@@ -790,7 +1268,15 @@
       "系统保存评价信息"
     ],
     "sort": 550,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写观影评价",
+      "提交评价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "order_reviews",
@@ -804,7 +1290,15 @@
       "系统保存评价信息"
     ],
     "sort": 560,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写观影评价",
+      "提交评价"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "my_archive",
@@ -818,7 +1312,15 @@
       "系统按操作更新列表展示"
     ],
     "sort": 570,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看我的{entity}",
+      "编辑或下架"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "peer_tickets",
@@ -832,7 +1334,15 @@
       "系统更新单据状态，双方可见办理结果"
     ],
     "sort": 580,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看待确认单据",
+      "确认或拒绝"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "fund_publicity_mine",
@@ -846,7 +1356,15 @@
       "系统展示公示标题与正文"
     ],
     "sort": 590,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看公示列表",
+      "打开一条公示"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "fund_publicity_admin",
@@ -861,7 +1379,15 @@
       "系统保存公示，用户端可查阅"
     ],
     "sort": 600,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "新建公示",
+      "发布公示"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "fund_disburse_admin",
@@ -875,7 +1401,15 @@
       "系统保存拨付记录，列表可见更新结果"
     ],
     "sort": 610,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写拨付",
+      "保存拨付"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "grade_scores_mine",
@@ -889,7 +1423,15 @@
       "系统展示与登记一致的成绩信息"
     ],
     "sort": 620,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "查看成绩列表",
+      "查看成绩明细"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "grade_scores_admin",
@@ -903,7 +1445,15 @@
       "系统保存成绩，学生端可查询"
     ],
     "sort": 630,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "录入成绩",
+      "保存成绩"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   },
   {
     "flow_kind": "listing_deal_admin",
@@ -917,6 +1467,14 @@
       "系统保存成交记录，列表可见更新结果"
     ],
     "sort": 640,
-    "source": "migrated"
+    "source": "migrated",
+    "beats": [
+      "填写成交",
+      "保存成交"
+    ],
+    "read": [
+      "查询{entity}",
+      "返回{entity}列表"
+    ]
   }
 ]

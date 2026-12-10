@@ -9,6 +9,7 @@ from pathlib import Path
 from app.bake.schema.sequence import (
     SEQUENCE_COUNT,
     _activation_spans,
+    build_sequence_diagram,
     default_sequence_selection,
     list_sequence_candidates,
     render_sequence_svg,
@@ -104,6 +105,48 @@ class SequenceDiagramTests(unittest.TestCase):
         model = sequence_model(schema, selection=three)
         self.assertEqual(model["selected"], three)
 
+    def _diagram_blob(self, schema: dict, kind: str) -> str:
+        cand = next(c for c in list_sequence_candidates(schema) if c.get("kind") == kind)
+        diagram = build_sequence_diagram(cand, schema, None, index=0)
+        return " ".join(str(m.get("text") or "") for m in diagram["messages"])
+
+    def test_placeholder_write_not_drawn(self) -> None:
+        """没动作词就不画「查看详情 / 提交变更 / 更新状态 / 操作成功」。有状态的订单仍保留。"""
+        shop = self._schema("DOM-SHOP")
+        cart = self._diagram_blob(shop, "cart")
+        for bad in ("详情", "提交变更", "操作成功", "更新购物车状态"):
+            self.assertNotIn(bad, cart)
+        self.assertIn("查询购物车", cart)
+        self.assertIn("返回购物车列表", cart)
+        goods = self._diagram_blob(shop, "archive_admin")
+        for bad in ("详情", "提交变更", "操作成功", "更新商品状态"):
+            self.assertNotIn(bad, goods)
+        orders = self._diagram_blob(shop, "my_orders")
+        for bad in ("详情", "提交变更", "操作成功"):
+            self.assertNotIn(bad, orders)
+        from app.bake.domain_schema import build_domain_schema
+
+        live_orders = self._diagram_blob(build_domain_schema("农产品", "DOM-SHOP"), "my_orders")
+        self.assertIn("确认收货", live_orders)
+        self.assertIn("已完成", live_orders)
+
+        food = self._diagram_blob(self._schema("DOM-FOOD"), "cart")
+        self.assertNotIn("购物车", food)
+        self.assertNotIn("提交变更", food)
+        self.assertIn("已选菜品", food)
+
+    def test_browse_menu_db_uses_entity_not_page_verb(self) -> None:
+        """职位浏览是页面名，库箭头写岗位，不写「返回职位浏览列表」。"""
+        from app.bake.domain_schema import build_domain_schema
+
+        recruit = build_domain_schema("校园招聘", "DOM-RECRUIT")
+        blob = self._diagram_blob(recruit, "archive_user")
+        self.assertIn("查询岗位", blob)
+        self.assertIn("返回岗位列表", blob)
+        self.assertIn("浏览岗位列表", blob)
+        self.assertNotIn("职位浏览列表", blob)
+        self.assertNotIn("查询职位浏览", blob)
+
     def test_default_selection_stable_ids(self) -> None:
         cands = list_sequence_candidates(self._schema("DOM-SHOP"))
         ids = default_sequence_selection(cands)
@@ -126,6 +169,82 @@ class SequenceDiagramTests(unittest.TestCase):
             msg=kinds,
         )
         self.assertNotIn("users", kinds)
+
+    def test_default_selection_includes_ai_assistant_when_on(self) -> None:
+        """开 AI 岛后默认三席须含 AI 助手，不得只剩登录/壳。"""
+        from app.bake.features.ai_assistant import attach_ai_assistant_menus
+        from app.bake.schema.activity import activity_model
+
+        schema = self._schema("DOM-SHOP")
+        attach_ai_assistant_menus(schema, "智能导购 AI助手 知识库")
+        caps = list(schema.get("capabilities") or [])
+        if "ai_assistant" not in caps:
+            caps.append("ai_assistant")
+        schema["capabilities"] = caps
+        cands = list_sequence_candidates(schema, proposal_text="智能导购 AI助手")
+        ids = default_sequence_selection(cands)
+        by = {c["id"]: c for c in cands}
+        kinds = [str(by[i].get("kind") or "") for i in ids]
+        menus = [str(by[i].get("menu_key") or "") for i in ids]
+        self.assertNotIn("auth_login", kinds)
+        self.assertTrue(
+            "ai_assistant" in kinds or "ai_assistant" in menus,
+            msg=f"kinds={kinds} menus={menus}",
+        )
+        # 活动图同源选题；AI 席业务相位不得只画到「进入首页」就结束
+        act = activity_model(schema, proposal_text="智能导购 AI助手", selection=ids)
+        ai_d = next(
+            (
+                d
+                for d in act["diagrams"]
+                if d.get("menu_key") == "ai_assistant" or d.get("kind") == "ai_assistant"
+            ),
+            None,
+        )
+        self.assertIsNotNone(ai_d, msg=act.get("selected"))
+        texts = [
+            str(n.get("text") or "")
+            for n in (ai_d.get("nodes") or [])
+            if isinstance(n, dict) and n.get("kind") == "action"
+        ]
+        self.assertTrue(
+            any(
+                ("助手" in t or "知识" in t or "提问" in t or "发送" in t or "AI" in t)
+                and "登录" not in t
+                for t in texts
+            ),
+            msg=texts,
+        )
+        # 回归：含 AI 的交付文案不得被当代码泄漏抹成空（否则图面只剩登录）
+        from app.bake.schema.sequence import _leaks_code_ident
+
+        self.assertFalse(any("详情" in t or "列表" in t or "状态" in t for t in texts), msg=texts)
+        self.assertTrue(any("输入问题" in t or "检索知识" in t for t in texts), msg=texts)
+        from app.bake.schema.sequence import build_sequence_diagram
+
+        ai_case = next(
+            c
+            for c in cands
+            if c.get("menu_key") == "ai_assistant" or c.get("kind") == "ai_assistant"
+        )
+        seq = build_sequence_diagram(ai_case, schema, None, index=0)
+        by_hop = {
+            (m.get("from"), m.get("to")): str(m.get("text") or "")
+            for m in seq.get("messages") or []
+        }
+        self.assertEqual(by_hop.get(("controller", "db")), "检索知识条目")
+        self.assertEqual(by_hop.get(("db", "controller")), "返回知识条目")
+        self.assertEqual(by_hop.get(("controller", "page")), "返回答复")
+        self.assertNotIn("生成答复", by_hop.get(("controller", "db"), ""))
+        from app.bake.schema.er_zh import _INFRA_TABLE_ZH
+        from app.bake.schema.er_labels import _table_zh
+
+        self.assertEqual(_table_zh("sys_ai_knowledge", _INFRA_TABLE_ZH), "知识条目")
+        self.assertEqual(_table_zh("sys_ai_message", _INFRA_TABLE_ZH), "问答")
+        self.assertEqual(_table_zh("sys_ai_feedback", _INFRA_TABLE_ZH), "满意度")
+        self.assertFalse(_leaks_code_ident("进入AI助手"))
+        self.assertFalse(_leaks_code_ident("查询AI知识"))
+        self.assertTrue(_leaks_code_ident("callAskKnowledge"))
 
     def test_cinema_default_selection_is_business_not_shell(self) -> None:
         """影院/演艺：默认三席须是选座/订单等业务图，不得落登录/资料/用户管理。"""
@@ -305,7 +424,7 @@ class SequenceDiagramTests(unittest.TestCase):
         self.assertIn("确认观演成功", blob)
         self.assertNotIn("确认收货", blob)
 
-        # 材料缺词（商城 order 无 verbs）：中性骨架 + 缺词告警，不借别域业务句
+        # 材料缺词：不画「查看详情 / 提交变更」，也不借别域业务句
         plain = {"entities": {"order": {"label": "订单"}}}
         msgs2 = _build_business_phase(
             seq0=0,
