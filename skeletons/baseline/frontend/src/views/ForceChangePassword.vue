@@ -65,10 +65,15 @@ async function onSubmit() {
     setMustChangePassword(false)
     clearAuthStorage()
     ElMessage.success('密码已修改，请重新登录')
-    const redir = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const { loginRouteLocation, peekPostLoginRedirect, stashPostLoginRedirect } = await import(
+      '../utils/session.js'
+    )
+    const full = peekPostLoginRedirect(route.query.redirect) || '/'
+    stashPostLoginRedirect(full)
+    const loc = loginRouteLocation(full)
     router.replace({
-      path: '/login',
-      query: { reason: 'password', ...(redir ? { redirect: redir } : {}) },
+      path: loc.path,
+      query: { reason: 'password', ...(loc.query || {}) },
     })
   } finally {
     loading.value = false

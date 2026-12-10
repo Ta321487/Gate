@@ -136,7 +136,7 @@
         <span class="sep">·</span>
       </template>
       <span>已有账号？</span>
-      <router-link to="/login">返回登录</router-link>
+      <a href="#login" class="login-link" @click.prevent="goLogin">返回登录</a>
     </template>
   </AuthShell>
 </template>
@@ -442,6 +442,7 @@ async function onPrimary() {
     }
     router.push({ path: '/login', query: { u: form.username } })
   } catch (e) {
+    // http 拦截器已对业务码 notifyFail；此处补域文案与兜底（避免只刷新验证码无感）
     const msg = String(e?.response?.data?.message || e?.message || '')
     if (msg.includes('手机号已被')) ElMessage.warning(labels.phoneDupHint || msg)
     else if (
@@ -449,6 +450,10 @@ async function onPrimary() {
       || msg.includes('工号')
       || msg.includes('账号资料')
     ) ElMessage.warning(labels.studentNoDupHint || msg)
+    else if (!msg) {
+      ElMessage.error('注册失败，请检查填写后重试')
+    }
+    // 有 msg 时 http.notifyFail 已弹过，勿重复 ElMessage
     if (msg.includes('多次')) captchaFailHintOn.value = true
     form.captcha = ''
     step.value = 1
@@ -456,6 +461,15 @@ async function onPrimary() {
   } finally {
     loading.value = false
   }
+}
+
+/** 账号步已填却未提交注册：离开前说清，避免去登录后「没提示」 */
+function goLogin() {
+  const unfinished = !!(form.username || form.password || form.captcha)
+  if (unfinished) {
+    ElMessage.warning('注册尚未完成，请先点「注册并去登录」提交；未注册账号无法登录')
+  }
+  router.push('/login')
 }
 
 onMounted(async () => {
@@ -596,4 +610,10 @@ onMounted(async () => {
   .grid { grid-template-columns: 1fr; }
 }
 .sep { margin: 0 6px; color: var(--portal-muted, #8a9aa6); }
+.login-link {
+  color: var(--portal-accent, #0b6e75);
+  text-decoration: none;
+  cursor: pointer;
+}
+.login-link:hover { text-decoration: underline; }
 </style>

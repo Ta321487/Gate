@@ -1704,10 +1704,8 @@ router.beforeEach(async (to, _from, next) => {
       next(staffLoginPath())
       return
     }
-    next({
-      path: '/login',
-      query: { redirect: to.fullPath },
-    })
+    const { loginRouteLocation } = await import('../utils/session.js')
+    next(loginRouteLocation(to.fullPath))
     return
   }
   // 服务重启后 localStorage 仍有 token，须向服务端确认会话
@@ -1729,9 +1727,16 @@ router.beforeEach(async (to, _from, next) => {
   }
   const { mustChangePassword, mustActivateEmail } = await import('../utils/session.js')
   if (mustChangePassword() && to.path !== '/force-change-password') {
+    if (to.path === '/force-change-password') {
+      next()
+      return
+    }
+    const { stashPostLoginRedirect } = await import('../utils/session.js')
+    stashPostLoginRedirect(to.fullPath)
+    const pathOnly = String(to.fullPath || '').split(/[?#]/)[0] || '/'
     next({
       path: '/force-change-password',
-      query: to.path === '/force-change-password' ? {} : { redirect: to.fullPath },
+      query: pathOnly.startsWith('/') ? { redirect: pathOnly } : {},
     })
     return
   }

@@ -127,7 +127,14 @@ import { APP_DELIVERED } from '../appDelivered.js'
 import { roleLabel, schemaLabels, getSchema } from '../utils/domainSchema.js'
 import { portalBrandHomePath } from '../utils/menuRoutes.js'
 import { homePathAfterLogin } from '../utils/staffPosts.js'
-import { isGuestBrowseEnabled, mustActivateEmail, setMustActivateEmail, setMustChangePassword } from '../utils/session.js'
+import {
+  isGuestBrowseEnabled,
+  mustActivateEmail,
+  peekPostLoginRedirect,
+  setMustActivateEmail,
+  setMustChangePassword,
+  takePostLoginRedirect,
+} from '../utils/session.js'
 
 const props = defineProps({
   /** portal | admin | staff */
@@ -310,7 +317,7 @@ function defaultLoginAs() {
 
 function activateQuery(username) {
   const query = { u: username }
-  const redir = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const redir = peekPostLoginRedirect(route.query.redirect)
   if (!redir.startsWith('/activate')) return query
   try {
     const code = new URL(redir, 'http://local').searchParams.get('code')
@@ -391,15 +398,17 @@ async function onLogin() {
     }
     if (res.data?.mustChangePassword) {
       ElMessage.warning(labels.mustChangePasswordHint || '请先修改密码后再使用系统')
-      const redir = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+      // 完整回跳已在 sessionStorage；地址栏只带 path，禁止嵌套 ?
+      const pathOnly = String(peekPostLoginRedirect(route.query.redirect) || '')
+        .split(/[?#]/)[0] || ''
       router.replace({
         path: '/force-change-password',
-        query: redir ? { redirect: redir } : {},
+        query: pathOnly && pathOnly.startsWith('/') ? { redirect: pathOnly } : {},
       })
       return
     }
     ElMessage.success('登录成功')
-    const redir = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const redir = takePostLoginRedirect(route.query.redirect)
     if (
       redir.startsWith('/')
       && !redir.startsWith('//')
@@ -412,7 +421,17 @@ async function onLogin() {
     }
     router.push(homePathAfterLogin(res.data))
   } catch (e) {
+    // 业务失败一般由 http.notifyFail 弹出；40100 游客静默时这里兜底，避免登录失败无感
     const msg = String(e?.response?.data?.message || e?.message || '')
+    if (msg && !msg.includes('Network Error')) {
+      // notifyFail 已对非 40100 弹过；仅当拦截器未弹（40100 无 token）时补提示
+      const code = Number(e?.code ?? e?.response?.data?.code)
+      if (code === 40100 || !Number.isFinite(code)) {
+        ElMessage.error(msg)
+      }
+    } else if (!msg) {
+      ElMessage.error('登录失败，请检查用户名、密码和验证码')
+    }
     if (msg.includes('多次') || msg.includes('验证码')) {
       captchaFailHintOn.value = msg.includes('多次')
     }
@@ -440,6 +459,18 @@ onMounted(async () => {
   if (route.query.reason === 'disabled') {
     ElMessage.warning('账号已停用，请联系管理员')
   }
+  // 注册半截草稿：提醒须先提交注册，勿当成已开好的账号
+  try {
+    const raw = sessionStorage.getItem('thesis.register.draft')
+    if (raw) {
+      const data = JSON.parse(raw)
+      const draftUser = String(data?.form?.username || '').trim()
+      if (draftUser && !form.username) form.username = draftUser
+      if (draftUser) {
+        ElMessage.info('检测到未完成的注册，请返回注册页提交后再登录')
+      }
+    }
+  } catch { /* ignore */ }
   // 已有 schema.appName / 交付标题时勿被 /api/meta 的「毕设系统」盖掉
   const hasName = !!(labels.appName || APP_DELIVERED.title)
   if (!hasName) {

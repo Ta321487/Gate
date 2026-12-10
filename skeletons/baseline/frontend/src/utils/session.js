@@ -179,6 +179,54 @@ export function isPortalPublicPath(path) {
   return false
 }
 
+/** 登录后完整回跳（可含 ?query）；地址栏 redirect 只留 path，避免嵌套问号被追问 */
+const POST_LOGIN_REDIRECT_KEY = 'gf_post_login_redirect'
+
+export function stashPostLoginRedirect(fullPath) {
+  const redir = String(fullPath || '').trim() || '/'
+  try {
+    sessionStorage.setItem(POST_LOGIN_REDIRECT_KEY, redir)
+  } catch {
+    /* 隐私模式等 */
+  }
+  return redir
+}
+
+export function peekPostLoginRedirect(queryRedirect) {
+  let stored = ''
+  try {
+    stored = sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY) || ''
+  } catch {
+    stored = ''
+  }
+  if (stored) return stored
+  return typeof queryRedirect === 'string' ? queryRedirect : ''
+}
+
+export function clearPostLoginRedirect() {
+  try {
+    sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * 踢登录时的路由目标：地址栏最多 `?redirect=/archive`，完整 `/archive?categoryId=5` 进 sessionStorage。
+ * @param {string} [fullPath]
+ */
+export function loginRouteLocation(fullPath) {
+  const redir = stashPostLoginRedirect(fullPath || '/')
+  const pathOnly = String(redir).split(/[?#]/)[0] || '/'
+  if (!pathOnly.startsWith('/') || pathOnly.startsWith('//')) {
+    return { path: '/login' }
+  }
+  if (pathOnly === '/' || pathOnly === '/home' || pathOnly === '/login') {
+    return { path: '/login' }
+  }
+  return { path: '/login', query: { redirect: pathOnly } }
+}
+
 /**
  * 未登录则跳登录并带 redirect；已登录返回 true。
  * @param {import('vue-router').Router} router
@@ -187,8 +235,15 @@ export function isPortalPublicPath(path) {
 export function requireLogin(router, redirect) {
   if (isLoggedIn()) return true
   const redir = redirect || router.currentRoute?.value?.fullPath || '/'
-  router.push({ path: '/login', query: { redirect: redir } })
+  router.push(loginRouteLocation(redir))
   return false
+}
+
+/** 登录成功后解析回跳：优先 session 完整路径，其次地址栏 path。 */
+export function takePostLoginRedirect(queryRedirect) {
+  const redir = peekPostLoginRedirect(queryRedirect)
+  clearPostLoginRedirect()
+  return redir
 }
 
 /** 不经业务拦截器探测会话，避免循环依赖 */

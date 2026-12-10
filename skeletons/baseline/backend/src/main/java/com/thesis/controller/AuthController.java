@@ -36,7 +36,7 @@ public class AuthController {
     @Value("${thesis.local-dev.captcha-plain:false}")
     private boolean captchaPlain;
 
-    /** 与 AppPolicy / schema.shopMarketplace 同真源，避免 yml 漏键时注册口与前端分叉。 */
+    /** 与 AppPolicy / schema.shopMarketplace 对齐，避免 yml 漏键时注册口与前端分叉。 */
     private boolean shopMarketplace = com.thesis.config.AppPolicy.SHOP_MARKETPLACE;
 
     /** 去掉 0/O、1/I/L 等易混字符 */
@@ -116,8 +116,10 @@ public class AuthController {
                             ErrorCode.ACCOUNT_LOCKED,
                             "尝试次数过多，请 " + locked + " 分钟后再登录");
                 }
+                // 凭证错误用 BAD_REQUEST：勿用 40100，否则前端游客态会静默吞掉提示
+                throw new BizException(ErrorCode.BAD_REQUEST, "用户名或密码错误");
             }
-            throw new BizException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
+            throw new BizException(ErrorCode.BAD_REQUEST, "账号不存在，请先完成注册再登录");
         }
         assertLoginAs(body.getOrDefault("loginAs", ""), profile);
 
@@ -307,7 +309,8 @@ public class AuthController {
             }
         }
         if (!ok) {
-            throw new BizException(ErrorCode.UNAUTHORIZED, "所选身份与账号不符");
+            // 与密码错误同属登录表单校验，须能弹出提示（勿用 40100 静默）
+            throw new BizException(ErrorCode.BAD_REQUEST, "所选身份与账号不符");
         }
     }
 

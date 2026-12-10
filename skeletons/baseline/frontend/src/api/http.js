@@ -33,7 +33,10 @@ http.interceptors.response.use(
         return Promise.reject(body)
       }
       if (isUnauthorizedPayload(body)) {
-        kickToLogin(router, body.message || '登录已失效，请重新登录')
+        // 游客本来就没 token：静默失败，禁止踢登录（否则逛详情误打足迹等会整页跳登录）
+        if (localStorage.getItem('token')) {
+          kickToLogin(router, body.message || '登录已失效，请重新登录')
+        }
         return Promise.reject(body)
       }
       notifyFail(body.message || '请求失败')
@@ -53,7 +56,10 @@ http.interceptors.response.use(
         notifyFail(body?.message || '账号已停用，请联系管理员')
         return Promise.reject(err)
       }
-      kickToLogin(router, body?.message || '登录已失效，请重新登录')
+      // 仅本地仍挂着 token 时踢登录；游客无 token 遇 401/40100 静默失败
+      if (localStorage.getItem('token')) {
+        kickToLogin(router, body?.message || '登录已失效，请重新登录')
+      }
       return Promise.reject(err)
     }
     notifyFail(err.message || '网络错误')
