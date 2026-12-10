@@ -38,38 +38,47 @@
 
 ---
 
-## 碎另案
+## 碎另案（活债）
 
 | # | 项 | 一句话 | 真源 | 现状 |
 |---|----|--------|------|------|
 | a | **收藏备注** | favorites 备注字段加深 | 地图 / [`interact-thicken-batch.md`](./interact-thicken-batch.md) I-11 | I-11 明文另案；不进互动收口 |
 | b | **报修边缘 Hint** | §1.3 主链已清后的边角文案 Hint | 地图 §1.3；[`group-thicken-archives-1-1-to-1-5.md`](./group-thicken-archives-1-1-to-1-5.md) | 另案；非报修主链债 |
-| c | **订单小票打印** | 浏览器打印壳已挂；打印≠已齐 | 地图 §1.6 待补；[`trade-thicken-batch.md`](./trade-thicken-batch.md) T-11 | 仍待补（发票下载占位已齐） |
-| d | **行为式验证码** | 真行为式后置；图形文案先顶 | [`crosscut-delivery-batch.md`](./crosscut-delivery-batch.md) XA-02 | XA 已齐口径下留待补 |
-| e | **Surface Lexicon 尾债** | C2 种子公告迁移 · C3 前端空状态映射 · 库内旧 `gate_e2e` 重 bake | [`surface-lexicon-design.md`](./surface-lexicon-design.md)；[`../HANDOFF.md`](../HANDOFF.md) 话术专项 | 批 A/B/C 已落地；运维/迁移步未清 |
-| f | **工厂 API MySQL 池抖** | 控制台刷 `projects` 时 `slow_sql` 飙到数秒～数十秒，偶发 500：`Packet sequence number wrong - got 1 expected 2`（aiomysql） | `GET /api/projects/{id}` → `crud.get_project`；池 / `projects` 宽列 SELECT；可对照 [`preview-capacity-and-batch-ops.md`](./preview-capacity-and-batch-ops.md) | **已修**（2026-10-23）：详情/runtime/download 先 `release_read_transaction` 再 `to_thread` 扫盘；列表/stats defer `spec`/`checklist`；MySQL `pool_recycle=1800` |
-| g | **资料页角色分栏** | 买家/商家/超管资料像同一模板；`profileFields` 缺 `forRoles` | bake 钉 shop*=staff、收货=user；农产包重写 profileFields | **已修**（2026-10-14） |
-| h | **门户顶栏换行一团** | 曾抬到 12 全直出，商城 8～11 项长标签换行挤成两排 | §3：软皮分岔 marketplace 右侧栏 / storefront 头像菜单；禁表情与叠两份 | **已修**（2026-10-20） |
-| k | **学生包工厂注记** | 骨架可写开题/§3 注释；bake 须抹掉且裁未挂壳件 | `pack_prune.scrub_factory_notes` + 非 marketplace 裁 SideRail | **已接**（2026-10-20） |
-| i | **工作台空图空表** | 超管/商家仪表盘空（种子少；商家缺 `owner_username`） | `_workbench_orders_sql` / tickets；SHOP 基线+各皮+FOOD+报修+预约+**CARRENT**；`test_shop_workbench_seeds` · `test_workbench_cross_domain_seeds` | **已修**（2026-10-28）：单据域多态+日期；补 CARRENT/SHOP 基线模板；**已有库要重 bake/重导**；内容/档案向域 KPI 靠目录种子（无假订单） |
 | j | **今年题名库** | 只代表今年的选题，不预测明年。工厂按册一点点长，不等全文开题 | [`cohort-opening-title-map.md`](./cohort-opening-title-map.md) | **方向已写** · 工厂未改（2026-10-17） |
-| l | **开题未扫中勿硬落 SQL 列（全局）** | **全域**勿硬灌。口径：有则必须有，无则别硬带 | `ensure_shared_sql_columns` 按 `loyalty_caps` 拆列；交易三域售后宽列 / 其它有单域只 `completed_at`；`test_shared_sql_loyalty_split` | **已修**（2026-10-28）：wallet 默认不再连带积分/会员/券列；延保/发票仍扫词闸。余债：FOOD/预约 thicken A 壳整包另刀 |
-| m | **论文材料整套出图** | 不止 E-R：模块图/类图/流程等或多或少都怪（错位/叠穿/交叉）。**目标**：控制台初局可读 + 厂内拖完可交，少去 draw.io；≈95% 可交、≈5% 老师看后改 | 论文材料出图全套；旁证 **l**；导出合同 [`thesis-diagram-export.md`](./thesis-diagram-export.md)；产品化 **D1** | **几何债延期（不关单）**：论文阶段先交同源 Draw.io/Mermaid + rubric 闸 + 手动对账（M0～M4 已齐）；**厂内排版刀暂不开**——错位/叠穿/交叉仍须修，论文阶段过后再开。已有：E-R/类图 pyelk layered + 外页弯线；模块/序列/活动等几何仍待。导出可交 ≠ 初开可读齐；禁止只擦单包 |
-| n | **校验闭环加固** | 假宣称/错域词 error 拦 ZIP；FAQ 交付默认关润色；低置信/GENERIC 强制「已人工核域」 | [`validation-loop-hardening.md`](./validation-loop-hardening.md) | **批 1～4 已齐**（待提交）；防崩已封；禁 NLP 动词穷举 |
-| o | **用语规范化** | UI/规则/docs 仍用毒区·站队·擦单等形象绰号；改为业界常用名 | [`product-form-maturity.md`](./product-form-maturity.md) **§O（P1）** | **待排期**；口令 `做用语 O`；现不开工 |
-| p | **运营控制台产品级交互** | 详情层偏专家工作台；对标软件公司 B 端履约台（阶段机/唯一主操作） | [`product-form-maturity.md`](./product-form-maturity.md) **§2.4 / §4·P** | **文档已齐 · 改 UI 待令**；口令 `做产品化 P` / `做运营交互` |
-| q | **工厂可维护资产台** | 词表同构新能力：状态话术 / 字典 / 演示剧本等（工厂真源 → bake 注入）；**修复范围全域全皮**；≠ 把 m/j/p 做完 | [`factory-asset-catalogs.md`](./factory-asset-catalogs.md) | **A～D+#14 已齐**；**波次 F·68 域加厚已齐**（F1～F3）；#13 待令；几何仍归 **m** |
-| r | **全域学先进产品脸** | 每域 bake 前对标成熟市场产品脸（列表/详情/主操作），避免「功能齐、观感像后台模板」；**最不值得反复跟单磨** | [`ui-look-thicken-batch.md`](./ui-look-thicken-batch.md)；示意 [`mocks/cinema-seat-face-preview.html`](./mocks/cinema-seat-face-preview.html)（`DOM-CINEMA` 演艺/影院双皮） | **立账**（2026-11-17）；口令 `做产品脸` / `做域脸 #DOM`；未开工。附：选座壳演艺皮 vs 影院皮同域双皮 |
-| s | **潮汐 Redis 双显** | 任务书技术栈写 Redis；包无 Redis | 潮汐包 `gf-20261117-000909`；任务书原文 | **软双显已齐**（2026-11-26）：`UNDELIVERED_STACK_HINTS`+`SOFT_OVERREACH`；**全量 Session bake 仍未开工**（见 [`redis-delivery.md`](./redis-delivery.md)） |
-| t | **演艺分区票价** | 池座/楼座/包厢分区与分区价 | `DOM-CINEMA` 演艺皮；现包排×列 + `seat_attr` | **结单后再做**（2026-11-19）：本期材料写后续扩展；工厂分区刀结单后再开 |
-| u | **论文吸收** | 终稿→厂库→覆盖三态→有缺口才补厂；**同材同果**；不出包、上传不硬匹配；UI=`/thesis-absorb` | [`thesis-absorb.md`](./thesis-absorb.md) | **主路径已齐**（2026-11-23）：三栏+覆盖、库表 L1→`draft_schema_sql`（v45：行号定界/裸题注/近形并表/表↔模块对账）；黄条假漏挖按真题继续收。图侧 OCR/结构图交叉已接，**纯图字段表/无英文题注**仍不覆盖 |
-| v | **编号合同** | 落库且运营/答辩可见的 id 分三层；吸收 `#N`+`gf-ta`；学生包 `BizCodeIssuer` | [`id-scheme-contract.md`](./id-scheme-contract.md) | **D1～D3 已齐**（2026-11-24）；口令 `做编号合同` |
+| m | **论文材料整套出图** | 不止 E-R：模块图/类图/流程等或多或少都怪（错位/叠穿/交叉）。**目标**：控制台初局可读 + 厂内拖完可交，少去 draw.io；≈95% 可交、≈5% 老师看后改 | 论文材料出图全套；旁证归档 **l**；导出合同 [`thesis-diagram-export.md`](./thesis-diagram-export.md)；产品化 **D1** | **几何债延期（不关单）**：M0～M4 导出/rubric 已齐；**厂内排版刀暂不开**；模块/序列/活动几何仍待 |
+| q | **工厂可维护资产台** | 词表同构新能力；**修复范围全域全皮** | [`factory-asset-catalogs.md`](./factory-asset-catalogs.md) | A～D+#14 + 波次 F·68 域加厚**已齐**；**仅余 #13 功能名台**待令；几何归 **m** |
+| r | **全域学先进产品脸** | 每域 bake 前对标成熟市场产品脸；**最不值得反复跟单磨** | [`ui-look-thicken-batch.md`](./ui-look-thicken-batch.md)；示意 [`mocks/cinema-seat-face-preview.html`](./mocks/cinema-seat-face-preview.html) | **立账未开工**（≠观感再磨收口）；口令 `做产品脸` |
+| s | **潮汐 Redis 全量 Session** | 软双显已齐；全量 Session bake 未开 | [`redis-delivery.md`](./redis-delivery.md)；潮汐包 | **软双显已齐**；Session bake 仍未开工 |
+| t | **演艺分区票价** | 池座/楼座/包厢分区与分区价 | `DOM-CINEMA` 演艺皮 | **结单后再做** |
+| u | **论文吸收余缺口** | 主路径已齐；纯图字段表/无英文题注仍不覆盖 | [`thesis-absorb.md`](./thesis-absorb.md) | 主路径齐；**余**：纯图/无英题注 + 黄条假漏按真题收 |
+| w | **禁薄域·出包≈90/10** | 不出薄域；可匹配域约九成给老师初看 | `boss-intent`「出包水位」；`tail_meta` / `domains_catalog/tail` | **口径已立**；长尾加厚未开工；口令 `做禁薄域` |
+
+---
+
+## 碎另案 · 归档（完事儿 / 明示不做，不往回开）
+
+| # | 项 | 收口 | 备注 |
+|---|----|------|------|
+| c | 订单小票打印 | 放弃对外齐度 | 打印壳≠已齐；地图/T-11 明文不迁；发票下载占位另计 |
+| d | 行为式验证码 | 放弃对外 | XA-02 已齐；图形顶；不表述为已交付行为式 |
+| e | Surface Lexicon 尾债 | 批 A/B/C 已落地 | C3 判定不必迁；C2 种子正文可选、门禁已兜底；不占活债 |
+| f | 工厂 API MySQL 池抖 | 2026-10-23 已修 | 详情放事务 + defer 宽列 + `pool_recycle` |
+| g | 资料页角色分栏 | 2026-10-14 已修 | `profileFields.forRoles` |
+| h | 门户顶栏换行一团 | 2026-10-20 已修 | marketplace 右栏 / storefront 头像菜单 |
+| i | 工作台空图空表 | 2026-10-28 已修 | 跨域种子；旧库须重 bake |
+| k | 学生包工厂注记 | 2026-10-20 已接 | `scrub_factory_notes` |
+| l | 开题未扫中勿硬落 SQL 列 | 2026-10-28 已修 | 主闸齐；FOOD/预约 A 壳余债另刀（勿回开本号） |
+| n | 校验闭环加固 | 批 1～4 已齐 | 假宣称 / 错域词 / FAQ / 核域 |
+| o | 用语规范化 | 2026-11-06 O1～O4 已关 | §O；O5 抽检随发版 |
+| p | 运营控制台产品级交互 | 2026-11-06～07 已关 | P1～P9 + 整厂 W1～W15 + 收卡片墙；parked「改 UI 待令」过期 |
+| v | 编号合同 | 2026-11-24 D1～D3 已齐 | `BizCodeIssuer` + 吸收 `gf-ta`/`#N` |
 
 ---
 
 ## 不进本表
 
 - 已收口档案（§1.1～§1.9 thicken、扩岛 E 批等）——不往回开。
+- 上表「碎另案 · 归档」——字母号保留仅查史；新债另开新号。
 - 单包学生样例修补（如农产扫词关开关）——随手活。
 - AI 轴、换皮 ID、沉浸边角、答辩 PPT、预览容量——各有专册；未点名进上表则不抄。
 
@@ -79,6 +88,10 @@
 
 | 日期 | 说明 |
 |------|------|
+| 2026-12-07 | 再核活表：归档 **p**（产品化交互已关）、**c/d**（明示放弃对外）、**e**（Lexicon 主批齐）；活债 **a/b/j/m/q/r/s/t/u/w** |
+| 2026-12-07 | 碎另案归档 **o**（用语 O1～O4 早已关；parked「待排期」过期） |
+| 2026-12-07 | 碎另案归档 **f/g/h/i/k/l/n/v**；活表只留真债；**w** 仍活 |
+| 2026-12-07 | 碎另案 **w**：禁薄域·出包≈90/10；口径写入 boss-intent；长尾加厚未开工；口令 `做禁薄域` |
 | 2026-11-26 | 碎另案 **q**：波次 F 开刀——测试账号 68 具名 + SHOP 动作词；口令 `做 68 域加厚` |
 | 2026-11-26 | 碎另案 **q**：#14 用例描述流程台五段齐（含 68 域菜单零缺口） |
 | 2026-11-26 | 碎另案 **q**：#14 用例描述流程台立项（迁 `_flow_spec`）；口令 `做用例描述流程台` |
