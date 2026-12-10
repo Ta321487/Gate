@@ -364,9 +364,53 @@ export function warningText(w) {
 
 /** 展示名仍含拉丁字母（与后端 looks_latin 对齐；允许 AI/FAQ 等缩写混中文） */
 const _ALLOWED_TECH_ACRONYM_RE =
-  /(?<![A-Za-z])(?:AI|FAQ|API|ID|URL|OCR|TTS|SMS|QR|JWT|SQL|PPT|LLM|SSE)(?![A-Za-z])/gi
+  /(?<![A-Za-z])(?:AI|FAQ|API|ID|IP|URL|OCR|TTS|SMS|QR|JWT|SQL|PPT|LLM|SSE)(?![A-Za-z])/gi
 
 export function labelLooksLatin(text) {
   const stripped = String(text || '').replace(_ALLOWED_TECH_ACRONYM_RE, '')
   return /[A-Za-z]/.test(stripped)
+}
+
+/**
+ * 与后端 collect_english_gaps 同口径：表/列/联系展示名仍含拉丁则计缺口。
+ * 列 page_missing 不计（可留英文）。有 suggested_zh 未点勾写入的仍算缺口。
+ */
+export function countErGapsFromSchema(schema) {
+  let n = 0
+  for (const t of schema?.tables || []) {
+    if (!t) continue
+    if (labelLooksLatin(t.label || t.name)) n += 1
+    for (const c of t.columns || []) {
+      if (!c || c.page_missing) continue
+      if (labelLooksLatin(c.label || c.name)) n += 1
+    }
+  }
+  for (const r of schema?.relations || []) {
+    if (!r) continue
+    if (labelLooksLatin(r.label || r.name)) n += 1
+  }
+  return n
+}
+
+/** 找一条仍含英文的展示名，方便徽章 title 提示。 */
+export function firstErGapHint(schema) {
+  for (const t of schema?.tables || []) {
+    if (!t) continue
+    if (labelLooksLatin(t.label || t.name)) {
+      return `表 ${t.name}（${t.label || t.name}）`
+    }
+    for (const c of t.columns || []) {
+      if (!c || c.page_missing) continue
+      if (labelLooksLatin(c.label || c.name)) {
+        return `${t.name}.${c.name}（${c.label || c.name}）`
+      }
+    }
+  }
+  for (const r of schema?.relations || []) {
+    if (!r) continue
+    if (labelLooksLatin(r.label || r.name)) {
+      return `联系 ${r.left}—${r.right}（${r.label || r.name}）`
+    }
+  }
+  return ''
 }

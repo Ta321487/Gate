@@ -15,9 +15,9 @@ class FactoryPerfLedgerContract(unittest.TestCase):
     def test_ledger_doc_marks_all_fixed(self) -> None:
         doc = (ROOT / "docs" / "factory-perf-ledger.md").read_text(encoding="utf-8")
         self.assertIn("工厂控制台性能账本", doc)
-        for pid in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8"):
+        for pid in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9"):
             self.assertIn(pid, doc)
-        self.assertGreaterEqual(doc.count("**已修**"), 8)
+        self.assertGreaterEqual(doc.count("**已修**"), 9)
 
     def test_p1_poll_endpoint_and_frontend(self) -> None:
         crud = (BE / "api" / "projects" / "crud.py").read_text(encoding="utf-8")
@@ -161,6 +161,28 @@ class FactoryPerfLedgerContract(unittest.TestCase):
             encoding="utf-8"
         )
         self.assertIn("listJobsPoll(pid)", detail)
+
+    def test_p9_generating_detail_no_disk_walk(self) -> None:
+        common = (BE / "api" / "projects" / "common.py").read_text(encoding="utf-8")
+        detail_fn = common.split("def _detail", 1)[1].split("def _workspace_or_400", 1)[0]
+        self.assertIn("ProjectStatus.generating", detail_fn)
+        self.assertIn("verify_stale=not generating", detail_fn)
+        self.assertIn("build_review_payload(p, workspace=None)", detail_fn)
+
+        crud = (BE / "api" / "projects" / "crud.py").read_text(encoding="utf-8")
+        get_body = crud.split("async def get_project", 1)[1].split(
+            "async def patch_match", 1
+        )[0]
+        self.assertIn("runtime=False", get_body)
+
+        detail = (FE / "views" / "projectDetail" / "useProjectDetail.js").read_text(
+            encoding="utf-8"
+        )
+        reload_fn = detail.split("async function reload()", 1)[1].split(
+            "async function loadSchema()", 1
+        )[0]
+        self.assertIn("getProjectPoll", reload_fn)
+        self.assertIn("generating", reload_fn)
 
 
 class FactoryPerfLedgerRuntimeSmoke(unittest.TestCase):

@@ -77,6 +77,8 @@ import {
   aiAssistantOn,
   warningText,
   labelLooksLatin,
+  countErGapsFromSchema,
+  firstErGapHint,
 } from './pdLabels'
 import {
   formatSize,
@@ -984,7 +986,13 @@ const showJobSteps = computed(() => {
 /** 重生中：工程目录在改写，导出类对照操作冻结 */
 const artifactsFrozen = computed(() => genState.value === 'running')
 const artifactsFrozenReason = '工程正在重新生成，完成后可再打开'
-const schemaErGapCount = computed(() => Number(schema.value?.er_gap_count || 0))
+/** 跟黄框同一套：按当前 schema 展示名现算，不盲信接口 er_gap_count（有建议未勾时也会计） */
+const schemaErGapCount = computed(() => countErGapsFromSchema(schema.value))
+const schemaErGapTitle = computed(() => {
+  const hint = firstErGapHint(schema.value)
+  const base = '展示名仍含英文；有「建议」也须点勾写入。改完点勾或回车保存'
+  return hint ? `${base} · 例：${hint}` : base
+})
 
 /** 物理全量 ≠ 概念 6～15：同源 summary，禁止拿壳表总数打红「不符合」 */
 const schemaTableSummary = computed(() => {
@@ -1043,8 +1051,13 @@ async function commitTableZh(t, inputEl) {
 
 async function commitColZh(t, c, inputEl) {
   const el = inputEl
-  const next = String(el?.value || '').trim()
+  let next = String(el?.value || '').trim()
   const prev = String(c?.label || '').trim()
+  const suggested = String(c?.suggested_zh || '').trim()
+  // 输入框可能正显示建议中文，但 label 仍英文：点勾应写入建议
+  if ((!next || next === prev || labelLooksLatin(next)) && suggested && !labelLooksLatin(suggested)) {
+    next = suggested
+  }
   if (!next || next === prev) {
     if (el && c) el.value = c.label || ''
     return
@@ -1078,6 +1091,36 @@ async function commitRelZh(r, inputEl) {
   const ok = await putErLabelPatch({ relations: { [key]: next } })
   if (ok) message.success('已保存联系中文名')
   else if (el) el.value = r.label || r.name || ''
+}
+
+const cardOptions = ['1', 'n', 'm']
+
+function cardTitle(r, side) {
+  if (artifactsFrozen.value) return artifactsFrozenReason
+  const sug =
+    side === 'left'
+      ? r?.card_left_suggested || r?.card_left || '1'
+      : r?.card_right_suggested || r?.card_right || 'n'
+  const cur = side === 'left' ? r?.card_left : r?.card_right
+  if (String(cur || '') === String(sug || '')) return `推荐 ${sug}（推断）`
+  return `已手改；推荐仍为 ${sug}`
+}
+
+async function commitRelCard(r, field, value) {
+  const next = String(value || '').trim().toLowerCase()
+  if (!cardOptions.includes(next)) {
+    message.warning('联系类型仅允许 1 / n / m')
+    return
+  }
+  const prev = String(r?.[field] || '').trim().toLowerCase()
+  if (next === prev) return
+  const key = r.name || `${r.left}|${r.right}|${r.via}`
+  const payload = {
+    card_left: field === 'card_left' ? next : String(r.card_left || '1'),
+    card_right: field === 'card_right' ? next : String(r.card_right || 'n'),
+  }
+  const ok = await putErLabelPatch({ relation_cards: { [key]: payload } })
+  if (ok) message.success('已保存联系类型')
 }
 
 /** 已有工程产物（含运行中 / 失败），匹配页不再当首次门禁 */
@@ -1320,31 +1363,25 @@ async function fetchThesisDbExport() {
   return body || {}
 }
 
+function thesisDbExportSliceKey(kind) {
+  return kind === 'conceptual' || kind === 'logical' || kind === 'physical' ? kind : 'combined'
+}
+
 const thesisDbExportText = computed(() => {
   const body = thesisDbExportPayload.value || {}
-  const key =
-    thesisDbExportKind.value === 'logical' || thesisDbExportKind.value === 'physical'
-      ? thesisDbExportKind.value
-      : 'combined'
-  return String(body[key] || '').trim()
+  return String(body[thesisDbExportSliceKey(thesisDbExportKind.value)] || '').trim()
 })
 
 const thesisDbExportHtml = computed(() => {
   const body = thesisDbExportPayload.value || {}
-  const key =
-    thesisDbExportKind.value === 'logical' || thesisDbExportKind.value === 'physical'
-      ? thesisDbExportKind.value
-      : 'combined'
+  const key = thesisDbExportSliceKey(thesisDbExportKind.value)
   return String(body[`${key}_html`] || '').trim()
 })
 
 /** 弹窗预览：优先渲染 *_md（含主键下划线/外键波浪线），与下载 .md 同源 */
 const thesisDbExportPreviewHtml = computed(() => {
   const body = thesisDbExportPayload.value || {}
-  const key =
-    thesisDbExportKind.value === 'logical' || thesisDbExportKind.value === 'physical'
-      ? thesisDbExportKind.value
-      : 'combined'
+  const key = thesisDbExportSliceKey(thesisDbExportKind.value)
   const mdSrc = String(body[`${key}_md`] || '').trim()
   if (mdSrc) return renderMarkdown(mdSrc)
   // 后备：旧缓存只有 html
@@ -1380,11 +1417,9 @@ async function openThesisDbExport() {
 async function copyThesisDbExport(kind) {
   if (!p.value || artifactsFrozen.value) return
   const key =
-    kind === 'logical' || kind === 'physical' || kind === 'combined'
+    kind === 'conceptual' || kind === 'logical' || kind === 'physical' || kind === 'combined'
       ? kind
-      : thesisDbExportKind.value === 'logical' || thesisDbExportKind.value === 'physical'
-        ? thesisDbExportKind.value
-        : 'combined'
+      : thesisDbExportSliceKey(thesisDbExportKind.value)
   try {
     let body = thesisDbExportPayload.value
     if (!body) {
@@ -1405,11 +1440,13 @@ async function copyThesisDbExport(kind) {
     }
     await writeThesisClipboard(html, text)
     const tip =
-      key === 'logical'
-        ? '已复制逻辑设计（可贴 4.6.2）'
-        : key === 'physical'
-          ? `已复制物理设计表格（${body.table_count || ''} 张，粘贴 Word 即成表）`
-          : `已复制全文（${body.table_count || ''} 张表，物理为表格）`
+      key === 'conceptual'
+        ? '已复制概念设计（可贴 4.6.1）'
+        : key === 'logical'
+          ? '已复制逻辑设计（可贴 4.6.2）'
+          : key === 'physical'
+            ? `已复制物理设计 HTML 表（${body.table_count || ''} 张，贴 Word 成表、禁折）`
+            : `已复制全文 HTML（${body.table_count || ''} 张表；物理为固定列宽表）`
     message.success(tip)
   } catch {
     message.error('复制库表论文稿失败')
@@ -1419,34 +1456,18 @@ async function copyThesisDbExport(kind) {
 async function downloadThesisDbExport() {
   if (!p.value || artifactsFrozen.value) return
   try {
-    let body = thesisDbExportPayload.value
-    if (!body) {
-      if (thesisDbExportBusy.value) return
-      thesisDbExportBusy.value = true
-      try {
-        body = await fetchThesisDbExport()
-        thesisDbExportPayload.value = body
-      } finally {
-        thesisDbExportBusy.value = false
-      }
-    }
-    // 下载与测例/用例描述统一 .md；复制 Word 仍走 HTML 白底黑字
-    const md = String(body?.combined_md || '').trim()
-    const text = String(body?.combined || '').trim()
-    if (!md && !text) {
-      message.warning('未生成库表论文稿')
-      return
-    }
-    const blob = new Blob([md || text], { type: 'text/markdown;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
+    thesisDbExportBusy.value = true
+    // 下载主路径：python-docx 真表；复制仍走 HTML <table>
+    const url = api.thesisDbExportDocxUrl(p.value.id)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${p.value.id || 'db'}-库表逻辑与物理设计.md`
+    a.download = `${p.value.id || 'db'}-物理设计表.docx`
     a.click()
-    URL.revokeObjectURL(url)
-    message.success(`已下载 .md（${body.table_count || ''} 张表，同源 schema.sql）`)
+    message.success('已开始下载物理设计 .docx（固定列宽、禁折）')
   } catch {
-    message.error('下载库表论文稿失败')
+    message.error('下载物理设计 Word 失败')
+  } finally {
+    thesisDbExportBusy.value = false
   }
 }
 
@@ -1576,6 +1597,25 @@ pdCtx.load = load
 async function reload() {
   stopPoll()
   fillLiveSnap.value = null
+  const id = route.params.id
+  // 生成中先进 /poll 出壳，避免全量详情扫盘堵在 bake 后；全量后台补
+  if (id && id !== 'undefined' && id !== 'null') {
+    try {
+      const poll = await api.getProjectPoll(id)
+      if (poll?.status === 'generating') {
+        p.value = { ...(p.value || {}), ...(poll || {}) }
+        detailCrumb.value = p.value.title || ''
+        tab.value = defaultTabForStatus('generating')
+        loadError.value = ''
+        await refreshJob({ silent: true })
+        startPoll()
+        void load({ syncTab: false, lite: false }).catch(() => {})
+        return
+      }
+    } catch {
+      /* fall through 全量 */
+    }
+  }
   await load({ syncTab: true })
   if (p.value?.status === 'generating') startPoll()
 }
@@ -3537,6 +3577,9 @@ onUnmounted(() => {
     collapsedTables,
     commitColZh,
     commitRelZh,
+    commitRelCard,
+    cardOptions,
+    cardTitle,
     commitTableZh,
     confirmDelete,
     confirmHint,
@@ -3806,6 +3849,7 @@ onUnmounted(() => {
     sceneOptions,
     schema,
     schemaErGapCount,
+    schemaErGapTitle,
     schemaTableSummary,
     securityDeviant,
     securityLabel,

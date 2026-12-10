@@ -102,11 +102,31 @@ class DeliveryStagesContractTest(unittest.TestCase):
                         },
                         "tab": "artifacts",
                     },
+                    # 生成中点预览：不得冒充「完成后进入质检交付」
+                    {
+                        "p": {
+                            "match_confirmed": True,
+                            "status": "generating",
+                        },
+                        "tab": "runtime",
+                    },
+                    {
+                        "p": {
+                            "match_confirmed": True,
+                            "status": "generating",
+                        },
+                        "tab": "artifacts",
+                    },
                 ],
             }
         )
         self.assertFalse(out[0]["ok"])
         self.assertTrue(out[1]["ok"])
+        self.assertFalse(out[2]["ok"])
+        self.assertIn("预览", out[2]["reason"])
+        self.assertNotIn("质检交付", out[2]["reason"])
+        self.assertFalse(out[3]["ok"])
+        self.assertIn("质检交付", out[3]["reason"])
 
     @unittest.skipUnless(shutil.which("node"), "需要 node")
     def test_stage_states_match_then_bake(self):

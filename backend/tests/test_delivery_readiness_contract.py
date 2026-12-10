@@ -30,14 +30,23 @@ class DeliveryReadinessContractTest(unittest.TestCase):
     def test_detail_hosts_readiness_bar(self):
         src = FE_DETAIL.read_text(encoding="utf-8")
         self.assertIn("DeliveryReadinessBar", src)
+        self.assertIn(':head-status="statusLabel"', src)
         self.assertIn('@review="goArtifacts(\'delivery\')"', src)
         self.assertIn("@download=\"downloadZip\"", src)
         # 页头不再并列 primary 下载（主操作进就绪条）
         self.assertNotIn("下载并发出</n-button>", src)
 
+    def test_bar_dedupes_head_status_pill(self):
+        src = FE_BAR.read_text(encoding="utf-8")
+        self.assertIn("headStatus", src)
+        self.assertIn("showTitlePill", src)
+        self.assertIn("visibleBlockers", src)
+        self.assertIn("sameStatusFace", src)
+
     def test_bar_shows_at_most_three_blockers_template(self):
         src = FE_BAR.read_text(encoding="utf-8")
-        self.assertIn("ready.blockers", src)
+        self.assertIn("visibleBlockers", src)
+        self.assertIn("ready.value?.blockers", src)
         self.assertIn("downloadImpact", src)
         self.assertIn("ready.primary.label", src)
 
@@ -103,6 +112,17 @@ class DeliveryReadinessContractTest(unittest.TestCase):
                 "gates": {"p3copy": {"ok": False, "desc": "工厂腔"}},
                 "delivery_review": {"blocking_gates": [{"label": "文案"}, {"label": "语义"}, {"label": "精简"}, {"label": "多余"}]},
             },
+            # 尚未出包：占位门禁「交付打包」不得冒充门禁红
+            {
+                "status": "ready",
+                "match_confirmed": True,
+                "download_blocked_reason": "交付包尚未生成或不存在",
+                "delivery_review": {
+                    "blocking_gates": [
+                        {"key": "zip_allowed", "label": "交付打包"},
+                    ]
+                },
+            },
         ]
         proc = subprocess.run(
             ["node", str(EVAL_MJS)],
@@ -116,7 +136,7 @@ class DeliveryReadinessContractTest(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
         out = json.loads(proc.stdout or "[]")
-        self.assertEqual(len(out), 5)
+        self.assertEqual(len(out), 6)
         self.assertEqual(out[0]["phase"], "match")
         self.assertEqual(out[0]["primaryKey"], "match")
         self.assertFalse(out[0]["canDownload"])
@@ -130,6 +150,10 @@ class DeliveryReadinessContractTest(unittest.TestCase):
         self.assertTrue(out[3]["canDownload"])
         self.assertEqual(out[4]["phase"], "scrub")
         self.assertLessEqual(out[4]["blockerCount"], 3)
+        self.assertEqual(out[5]["phase"], "generate")
+        self.assertEqual(out[5]["primaryKey"], "generate")
+        self.assertEqual(out[5]["title"], "待生成")
+        self.assertNotIn("门禁未过：交付打包", out[5]["blockers"])
 
 
 if __name__ == "__main__":

@@ -817,6 +817,7 @@ def test_logout_probe_skipped_keeps_flow_logged_in(tmp_path: Path):
                 "surface": "baseline",
                 "handler": "logout",
                 "flow_keys": [],
+                "controller": "AuthController",
             },
             {
                 "method": "POST",
@@ -891,6 +892,7 @@ def test_logout_probe_skipped_keeps_flow_logged_in(tmp_path: Path):
     assert logged_out["n"] == 0
     logout_row = next(e for e in out["endpoints"] if e.get("path") == "/api/auth/logout")
     assert logout_row.get("skip") is True
+    assert logout_row.get("controller") == "AuthController"
     cart = next(s for s in out["main_flow"] if s["name"] == "cart")
     assert cart.get("ok") is True
 

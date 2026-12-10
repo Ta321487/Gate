@@ -249,6 +249,20 @@ class ConsoleSurfaceContractTest(unittest.TestCase):
         self.assertIn("erEdgeCopy", src)
         self.assertNotIn('role="button"', src)
 
+    def test_er_rel_verbs_stripe_structure(self):
+        """E-R 联系动词页对齐词表 Stripe。"""
+        src = (FE / "views" / "ErRelVerbs.vue").read_text(encoding="utf-8")
+        self.assertIn("surface-toolbar", src)
+        self.assertIn('class="stats', src)
+        self.assertIn('type="line"', src)
+        self.assertIn("panel-quiet", src)
+        self.assertIn("n-drawer", src)
+        self.assertIn("pager-row", src)
+        self.assertIn("empty-title", src)
+        self.assertIn("退出编辑", src)
+        self.assertIn("erRelVerbs", src)
+        self.assertNotIn('role="button"', src)
+
     def test_demo_accounts_stripe_structure(self):
         """测试账号页对齐词表 Stripe。"""
         src = (FE / "views" / "DemoAccounts.vue").read_text(encoding="utf-8")
@@ -277,6 +291,7 @@ class ConsoleSurfaceContractTest(unittest.TestCase):
             "MenuMatrix.vue",
             "RuleParams.vue",
             "ErEdgeCopy.vue",
+            "ErRelVerbs.vue",
             "DemoAccounts.vue",
             "DiagramTitles.vue",
             "DiagramVerbs.vue",
@@ -312,6 +327,7 @@ class ConsoleSurfaceContractTest(unittest.TestCase):
             "MenuMatrix.vue",
             "RuleParams.vue",
             "ErEdgeCopy.vue",
+            "ErRelVerbs.vue",
             "DemoAccounts.vue",
             "DiagramTitles.vue",
             "DiagramVerbs.vue",

@@ -303,10 +303,11 @@ async def fail_orphaned_jobs() -> int:
             job.finished_at = datetime.now()
             kind = str(getattr(job, "kind", None) or JobKind.bake.value)
             # 答辩 PPT 旁路不得动 project.status / zip_ready
+            # 中断 ≠ 用户取消：打回 failed，禁止伪装「待生成」
             if kind == JobKind.bake.value:
                 project = await db.get(Project, job.project_id)
                 if project and project.status == ProjectStatus.generating.value:
-                    project.status = ProjectStatus.ready.value
+                    project.status = ProjectStatus.failed.value
                     project.zip_ready = False
             orphans.append((job, was_running))
             n += 1
@@ -321,6 +322,64 @@ async def fail_orphaned_jobs() -> int:
             except Exception:  # noqa: BLE001
                 logger.exception("orphan job log append failed project=%s", job.project_id)
     return n
+
+
+async def _finalize_cancelled_bake_job(job_id: int, *, project_id: str | None) -> None:
+    """处理 run_job 收到的 CancelledError（独立会话，避免踩脏对象）。
+
+    - 已被 cancel_job / start_job 写成 cancelled：只补日志，**不**改 project
+      （start_job 场景下 project 已是新任务的 generating）。
+    - 仍为 queued/running：视为进程中断，标 failed + project failed，
+      禁止伪装成「用户取消 → 待生成」。
+    """
+    async with SessionLocal() as db2:
+        job2 = await db2.get(Job, job_id)
+        if not job2:
+            return
+        kind = str(getattr(job2, "kind", None) or JobKind.bake.value)
+        st = str(job2.status or "")
+        already_final = st in (
+            JobStatus.success.value,
+            JobStatus.failed.value,
+            JobStatus.cancelled.value,
+        )
+        log_outcome = "CANCELLED"
+        log_detail = ""
+        if already_final:
+            if not job2.finished_at:
+                job2.finished_at = datetime.now()
+            await db2.commit()
+        else:
+            # 未先被标终态 → 服务重载/进程退出类中断
+            job2.status = JobStatus.failed.value
+            _apply_job_error(job2, "任务中断 · 请重试")
+            job2.steps = _fail_running_step(job2.steps, "任务中断")
+            job2.finished_at = datetime.now()
+            log_outcome = "FAIL"
+            log_detail = "任务中断 · 请重试"
+            if kind == JobKind.bake.value and project_id:
+                other = await db2.execute(
+                    select(Job.id)
+                    .where(
+                        Job.project_id == project_id,
+                        Job.id != job_id,
+                        Job.status.in_(
+                            [JobStatus.queued.value, JobStatus.running.value]
+                        ),
+                    )
+                    .limit(1)
+                )
+                if other.scalar_one_or_none() is None:
+                    project2 = await db2.get(Project, project_id)
+                    if project2 and project2.status == ProjectStatus.generating.value:
+                        project2.status = ProjectStatus.failed.value
+                        project2.zip_ready = False
+            await db2.commit()
+        if project_id:
+            try:
+                await append_log(project_id, format_run_end(log_outcome, log_detail))
+            except Exception:  # noqa: BLE001
+                pass
 
 
 async def run_job(job_id: int, from_step: int = 0) -> None:
@@ -744,16 +803,14 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
             await append_log(project.id, "SUCCESS · zip unlocked")
             await append_log(project.id, format_run_end("SUCCESS"))
         except asyncio.CancelledError:
-            job.status = JobStatus.cancelled.value
-            _apply_job_error(job, "已取消")
-            job.steps = _fail_running_step(job.steps, "已取消")
-            job.finished_at = datetime.now()
-            project.status = ProjectStatus.ready.value
-            await db.commit()
+            # cancel_job / start_job 可能已在别的会话写过终态；本会话 project 可能是脏的。
+            # 禁止无脑把 project 打回 ready（会把新任务的 generating 踩掉，刷新后像「待生成+已取消」）。
+            pid = str(project.id) if project and getattr(project, "id", None) else None
             try:
-                await append_log(project.id, format_run_end("CANCELLED"))
+                await db.rollback()
             except Exception:  # noqa: BLE001
                 pass
+            await _finalize_cancelled_bake_job(int(job_id), project_id=pid)
             raise
         except Exception as e:  # noqa: BLE001
             logger.exception("job failed")
@@ -835,7 +892,11 @@ async def start_job(
         kind = str(getattr(old, "kind", None) or JobKind.bake.value)
         if kind != JobKind.bake.value:
             continue
+        # 先落终态再 cancel，避免 CancelledError 再把 project 从新任务的 generating 打回 ready
         old.status = JobStatus.cancelled.value
+        _apply_job_error(old, "已被新任务取代")
+        old.steps = _fail_running_step(old.steps, "已被新任务取代")
+        old.finished_at = datetime.now()
         t = _running.pop(old.id, None)
         if t:
             t.cancel()

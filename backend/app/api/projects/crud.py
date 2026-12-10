@@ -653,7 +653,13 @@ async def get_project(project_id: str, db: AsyncSession = Depends(get_db)):
     if not p:
         raise HTTPException(404, "项目不存在")
     # 先放读事务再扫盘/探活，避免持池连接做非 DB 重活（碎另案 f）
-    await project_svc.refresh_project_projection(db, p)
+    # 生成中：checklist 已廉价收敛；跳过 runtime HTTP 探活，少挡 bake
+    if p.status == ProjectStatus.generating.value:
+        await project_svc.refresh_project_projection(
+            db, p, checklist=True, runtime=False
+        )
+    else:
+        await project_svc.refresh_project_projection(db, p)
     return _detail(p)
 
 

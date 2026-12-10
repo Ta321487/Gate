@@ -1367,6 +1367,8 @@ table.thesis-three-line td,
   color: inherit !important;
   font-family: inherit !important;
   font-weight: normal !important;
+  word-break: keep-all;
+  overflow-wrap: normal;
 }
 table.thesis-three-line thead th,
 table.thesis-three-line tr:first-child th,
@@ -1631,6 +1633,15 @@ table.thesis-three-line tr:first-child td,
   text-align: center;
   vertical-align: baseline;
 }
+.zh-edit.rel-card {
+  display: inline-block;
+  width: 3.2em;
+  min-width: 3.2em;
+  padding: 2px 4px;
+  text-align: center;
+  vertical-align: baseline;
+  cursor: pointer;
+}
 .table-copy { margin-left: auto; }
 .table-cols { list-style: none; margin: 0; padding: 4px 0 8px; }
 .table-cols .col-name {
@@ -1855,8 +1866,22 @@ table.thesis-three-line tr:first-child td,
 .gate {
   margin-top: 16px; padding: 14px 16px; border-radius: 8px;
   border: 1px solid var(--banner-warn-line); background: var(--banner-warn-bg);
+  /* 多项竖排；单条勾选仍须 inline-flex，禁止给 n-checkbox 写 display:block（勾与字会拆行） */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
 }
 .gate.ok { border-color: var(--banner-ok-line); background: var(--banner-ok-bg); }
+.gate .n-checkbox {
+  display: inline-flex;
+  align-items: flex-start;
+  max-width: 100%;
+}
+.gate .n-checkbox .n-checkbox__label {
+  white-space: normal;
+  line-height: 1.45;
+}
 
 .override-banner {
   display: none; margin-top: 12px; padding: 10px 12px; border-radius: 6px;

@@ -53,6 +53,7 @@
 
     <DeliveryReadinessBar
       :project="p"
+      :head-status="statusLabel"
       :active-tab="tab"
       :scrub-busy="copyScrubBusy"
       :delivery-busy="deliveryBusy"

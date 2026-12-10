@@ -54,6 +54,13 @@ export function buildDeliveryReadiness(p) {
   const needsScrub =
     gates.p3copy?.ok === false
     || (gates.p3s?.ok === false && Array.isArray(gates.p3s?.detail?.demo_hits) && gates.p3s.detail.demo_hits.length > 0)
+  /** 尚未出包 / ZIP 文件没了：与「门禁红」分流（后端 zip_allowed 会塞「交付打包」占位，禁止当门禁未过） */
+  const noZipYet = /交付包尚未生成|ZIP 文件不存在|尚未生成工作区/.test(reason)
+  const isZipPlaceholderGate = (g) => {
+    const key = String(g?.key || '')
+    const label = String(g?.label || '')
+    return key === 'zip_allowed' || label === '交付打包'
+  }
 
   /** @type {ReadyBlocker[]} */
   const blockers = []
@@ -67,6 +74,7 @@ export function buildDeliveryReadiness(p) {
   if (reason) pushBlocker(reason)
   for (const g of blockingGates) {
     if (!g || typeof g !== 'object') continue
+    if (noZipYet && isZipPlaceholderGate(g)) continue
     const label = String(g.label || g.key || '').trim()
     if (label) pushBlocker(`门禁未过：${label}`)
   }
@@ -96,7 +104,8 @@ export function buildDeliveryReadiness(p) {
     return pack({
       phase: 'match',
       title: STATUS_FACE.needs_confirm.full,
-      blockers: blockers.length ? blockers : [{ text: STATUS_FACE.needs_confirm.full }],
+      // 默认阻断不复读 title/页头同脸；有真实 reason 才列
+      blockers,
       primary: { key: 'match', label: '去匹配确认', tone: 'info' },
       recoveryHint: '核对业务类型与用法后确认。',
     })
@@ -121,6 +130,38 @@ export function buildDeliveryReadiness(p) {
       primary: { key: 'retry', label: '从失败步骤重试', tone: 'fail' },
       recoveryKind: 'self',
       recoveryHint: '从失败步骤重试；同错反复则改生成逻辑。',
+    })
+  }
+
+  // 还没出过包：只催生成，禁止红条「门禁未过」+「去质检交付」
+  if (
+    (noZipYet || status === 'ready')
+    && !['generated', 'running', 'generating', 'failed'].includes(status)
+  ) {
+    return pack({
+      phase: 'generate',
+      title: STATUS_FACE.ready.full,
+      blockers: blockers.length
+        ? blockers
+        : [{ text: reason || '尚未生成交付包 · 请先一键生成' }],
+      primary: { key: 'generate', label: '去一键生成', tone: 'info' },
+      downloadImpact: '生成后可下载 ZIP',
+      recoveryHint: '先完成一键生成，再看能否下载。',
+    })
+  }
+
+  // 已生成但 ZIP 丢了：催重生成，仍不叫门禁未过
+  if (noZipYet && ['generated', 'running'].includes(status)) {
+    return pack({
+      phase: 'generate',
+      title: '交付包缺失',
+      blockers: blockers.length
+        ? blockers
+        : [{ text: reason || 'ZIP 不存在 · 请重新生成' }],
+      primary: { key: 'generate', label: '去重新生成', tone: 'warn' },
+      downloadImpact,
+      recoveryKind: 'self',
+      recoveryHint: '重新生成后再下载。',
     })
   }
 
@@ -193,9 +234,14 @@ export function buildDeliveryReadiness(p) {
   }
 
   if (['generated', 'running', 'ready'].includes(status) || reason) {
-    const gateFail = /质量检查|质检|门禁/.test(reason) || blockingGates.length > 0
+    const realBlockingGates = blockingGates.filter(
+      (g) => g && typeof g === 'object' && !isZipPlaceholderGate(g),
+    )
+    const gateFail =
+      /质量检查|质检|门禁/.test(reason)
+      || realBlockingGates.length > 0
     const layoutOrControls = /布局|控件|p3layout|p3controls|空壳/i.test(reason)
-      || blockingGates.some((g) => /布局|控件|layout|controls|空壳/i.test(String(g?.label || g?.key || '')))
+      || realBlockingGates.some((g) => /布局|控件|layout|controls|空壳/i.test(String(g?.label || g?.key || '')))
     // 壳顶标题与第 6 步诊断卡对齐：门禁红用「门禁未过」，禁「暂不可下载」当总判
     return pack({
       phase: 'gates',

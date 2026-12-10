@@ -24,8 +24,9 @@
       <button
         type="button"
         class="stage-rail-tools"
-        :class="{ 'is-current': activeTab === 'runtime' }"
-        title="启停学生端预览（旁链，非毕设主步）"
+        :class="{ 'is-current': activeTab === 'runtime', 'is-locked': !!previewGate.reason }"
+        :disabled="!!previewGate.reason"
+        :title="previewGate.reason || '启停学生端预览（旁链，非毕设主步）'"
         @click="emit('select', 'runtime')"
       >预览</button>
       <button
@@ -42,7 +43,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { buildDeliveryStages } from '../deliveryStages'
+import { buildDeliveryStages, canEnterDetailTab } from '../deliveryStages'
 
 const props = defineProps({
   project: { type: Object, default: null },
@@ -52,6 +53,11 @@ const props = defineProps({
 const emit = defineEmits(['select'])
 
 const stages = computed(() => buildDeliveryStages(props.project, props.activeTab))
+
+const previewGate = computed(() => {
+  const g = canEnterDetailTab(props.project, 'runtime')
+  return g.ok ? { reason: '' } : { reason: g.reason || '暂不可预览' }
+})
 
 const lockHint = computed(() => {
   const locked = stages.value.find((s) => s.state === 'locked' && s.lockReason)
@@ -107,6 +113,17 @@ function onClick(s) {
   background: var(--teal-soft);
   color: var(--teal-deep);
   font-weight: 600;
+}
+.stage-rail-tools.is-locked,
+.stage-rail-tools:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.stage-rail-tools.is-locked:hover,
+.stage-rail-tools:disabled:hover {
+  color: var(--muted);
+  border-color: transparent;
+  background: transparent;
 }
 .stage-rail-list {
   display: flex;

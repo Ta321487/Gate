@@ -2,15 +2,19 @@
   <div v-if="ready" class="delivery-ready" :class="'tone-' + (ready.primary.tone || 'neutral')">
     <div class="delivery-ready-main">
       <div class="delivery-ready-title-row">
-        <span class="pill" :class="pillClass">{{ ready.title }}</span>
-        <span class="delivery-ready-impact">{{ ready.downloadImpact }}</span>
+        <!-- 页头已占状态脸时条上不再叠同词 pill；条只强调能否下载 / 下一步 -->
+        <span v-if="showTitlePill" class="pill" :class="pillClass">{{ ready.title }}</span>
+        <span
+          class="delivery-ready-impact"
+          :class="{ 'is-lead': !showTitlePill }"
+        >{{ ready.downloadImpact }}</span>
       </div>
-      <ul v-if="ready.blockers.length" class="delivery-ready-blockers">
-        <li v-for="(b, i) in ready.blockers" :key="i">{{ b.text }}</li>
+      <ul v-if="visibleBlockers.length" class="delivery-ready-blockers">
+        <li v-for="(b, i) in visibleBlockers" :key="i">{{ b.text }}</li>
       </ul>
       <p v-if="ready.recoveryHint" class="small muted delivery-ready-ok">{{ ready.recoveryHint }}</p>
       <p
-        v-else-if="!ready.blockers.length && sameStageAsPrimary && sameStageHint"
+        v-else-if="!visibleBlockers.length && sameStageAsPrimary && sameStageHint"
         class="small muted delivery-ready-ok"
       >{{ sameStageHint }}</p>
     </div>
@@ -38,6 +42,8 @@ import { buildDeliveryReadiness } from '../deliveryReadiness'
 
 const props = defineProps({
   project: { type: Object, default: null },
+  /** 页头状态脸（projectStatusLabel）；与条上 title 同词则藏 pill，避免双「待生成」 */
+  headStatus: { type: String, default: '' },
   /** 当前详情阶段：非质检时下载类主按钮降为 secondary，避免与页内 CTA 双 primary */
   activeTab: { type: String, default: '' },
   scrubBusy: { type: Boolean, default: false },
@@ -58,6 +64,35 @@ const emit = defineEmits([
 ])
 
 const ready = computed(() => buildDeliveryReadiness(props.project))
+
+/** 页头长脸「已生成 · 门禁未过」与条上短脸「门禁未过」视为同脸 */
+function sameStatusFace(a, b) {
+  const x = String(a || '').trim()
+  const y = String(b || '').trim()
+  if (!x || !y) return false
+  if (x === y) return true
+  if (x.includes(` · ${y}`) || y.includes(` · ${x}`)) return true
+  if (x.endsWith(y) || y.endsWith(x)) return true
+  return false
+}
+
+const showTitlePill = computed(() => {
+  const title = ready.value?.title || ''
+  if (!title) return false
+  return !sameStatusFace(title, props.headStatus)
+})
+
+/** 阻断行也不复读页头 / 条上 title */
+const visibleBlockers = computed(() => {
+  const title = ready.value?.title || ''
+  const head = props.headStatus || ''
+  return (ready.value?.blockers || []).filter((b) => {
+    const t = String(b?.text || '').trim()
+    if (!t) return false
+    if (sameStatusFace(t, title) || sameStatusFace(t, head)) return false
+    return true
+  })
+})
 
 const pillClass = computed(() => {
   const tone = ready.value?.primary?.tone || 'neutral'
@@ -182,6 +217,10 @@ function onPrimary() {
   font-size: 13px;
   color: var(--ink-2);
   font-weight: 600;
+}
+.delivery-ready-impact.is-lead {
+  font-size: 14px;
+  color: var(--ink);
 }
 .delivery-ready-blockers {
   margin: 8px 0 0;

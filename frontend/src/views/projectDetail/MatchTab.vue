@@ -346,7 +346,6 @@
         v-if="matchPath.needs_path_ack || matchPath.entry_options?.length"
         v-model:checked="ackMainPath"
         :disabled="p.match_confirmed"
-        style="display:block;margin-top:10px"
       >
         我已看过用法：{{ matchPath.scene_label || '—' }}
         <template v-if="matchPath.entry_label"> · {{ matchPath.entry_label }}</template>
@@ -356,7 +355,6 @@
         v-if="needsDomainAck"
         v-model:checked="ackDomainReview"
         :disabled="p.match_confirmed"
-        style="display:block;margin-top:10px"
       >
         我已对照开题看过业务类型
         <span class="path-weak">（推荐把握不大，必勾）</span>

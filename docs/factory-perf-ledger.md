@@ -25,6 +25,7 @@
 | P6 | 对账扫盘尖刺 | 默认间隔 8s、每轮扫描 1；未扫项目 zip_stale `compute=False` | `test_reconcile_scan_budget`；配置默认值 | **已修** |
 | P7 | 图 viewer 无 debounce | `diagramFitDebounce.js` + 各 Viewer；`useDiagramFrameResize` RO debounce | Viewer 引用共享 util | **已修** |
 | P8 | 一处连刷接口，其它页进不去（MySQL 池被钉） | SSE 短会话后流；`/runtime?probe=`；监视轮询 `probe=false`；lite `listJobsPoll(projectId)`；验圈 `verify_round` `to_thread` | SSE 源码无流期 `Depends(get_db)`；runtime 有 `probe`；FE watch 传 `probe: false`；`listJobsPoll` 带 `project_id` | **已修** |
+| P9 | 生成中点进详情卡一会儿 | `_detail` 生成中 `verify_stale=False` + `build_review_payload(ws=None)`；`get_project` 跳过 runtime 探活；FE `reload` 先 `/poll` 出壳 | 契约 `test_p9_generating_detail_no_disk_walk`；进生成中项目首包应是 `/poll` | **已修** |
 
 ---
 
@@ -36,4 +37,5 @@ cd backend
 ```
 
 日志：`timing route=projects … select_ms`；生成中 Network 应打 `/projects/{id}/poll` 而非全量详情。  
-P8：监视中 `/runtime?probe=false`；运营台控制台不应再因 `/runtime` 连刷叠出成片 `slow_sql ~620ms`。
+P8：监视中 `/runtime?probe=false`；运营台控制台不应再因 `/runtime` 连刷叠出成片 `slow_sql ~620ms`。  
+P9：列表点进「生成中」项目，首包 `/poll` 后即见生成页；全量详情可后台补、不得扫 workspace hash。

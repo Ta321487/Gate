@@ -178,9 +178,10 @@ function barColor(job) {
 
 <style scoped>
 .uj-panel {
-  border: 1px solid var(--line-soft);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--panel, #1b1f27) 92%, transparent);
+  /* 跟全局 .panel 同一套 surface，禁止死暗色 fallback（日间会整块发黑） */
+  background: var(--surface);
   overflow: hidden;
 }
 .uj-hd {
@@ -190,6 +191,7 @@ function barColor(job) {
   gap: 12px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--line-soft);
+  background: var(--surface);
 }
 .uj-hd-main {
   display: flex;
@@ -283,8 +285,8 @@ function barColor(job) {
   gap: 10px;
   padding: 10px 10px 8px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--bg, #12151b) 55%, transparent);
-  border: 1px solid transparent;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
 }
 .uj-row.is-extracting,
 .uj-row.is-uploading,

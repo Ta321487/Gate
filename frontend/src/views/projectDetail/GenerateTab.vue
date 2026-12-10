@@ -67,7 +67,7 @@
     <div v-if="showJobSteps" class="panel panel-quiet mb-16">
       <div class="panel-hd">
         <h3>流水线进度</h3>
-        <span class="small muted">{{ genState === 'running' ? ((currentJob?.progress || 0) + '%') : ('任务 #' + (currentJob?.id || '—')) }}</span>
+        <span class="small muted">{{ jobStepsHeadMeta }}</span>
       </div>
       <div class="panel-bd">
         <ol class="step-rail">
@@ -539,5 +539,22 @@ const buildLiveHint = computed(() => {
     (x) => x?.key === 'build_verify' && normalizeStepStatus(x.status) === 'run',
   )
   return (s?.meta || '').trim()
+})
+
+/** 流水线头：步序计数，禁止再抄顶栏总进度 % */
+const jobStepsHeadMeta = computed(() => {
+  const job = currentJob.value
+  const steps = job?.steps || []
+  const idBit = job?.id != null ? `任务 #${job.id}` : ''
+  if (!steps.length) return idBit || '—'
+  const total = steps.length
+  const done = steps.filter((s) => normalizeStepStatus(s.status) === 'done').length
+  const runIdx = steps.findIndex((s) => normalizeStepStatus(s.status) === 'run')
+  if (genState.value === 'running') {
+    const cur = runIdx >= 0 ? runIdx + 1 : Math.min(done + 1, total)
+    return `${cur}/${total} 步`
+  }
+  if (done >= total) return idBit ? `${idBit} · 已完成` : '已完成'
+  return idBit || `${done}/${total} 步`
 })
 </script>

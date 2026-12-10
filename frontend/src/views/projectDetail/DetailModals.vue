@@ -134,14 +134,15 @@
     <n-modal
       v-model:show="showThesisDbExport"
       preset="card"
-      title="库表论文稿（逻辑 / 物理设计）"
+      title="库表论文稿（概念 / 逻辑 / 物理设计）"
       style="width:min(880px,96vw)"
     >
       <p class="small muted" style="margin-top:0;margin-bottom:8px">
-        同源 <span class="mono">sql/schema.sql</span>，禁止编造。逻辑设计：横线=主键、波浪线=外键（MD 渲染）。预览跟测例日夜表色；复制可贴 Word；下载 .md 与测例统一。
+        同源 <span class="mono">sql/schema.sql</span>，禁止编造。概念设计只写实体、自身属性和外键基数。逻辑设计：横线=主键、波浪线=外键（MD 渲染）。预览跟测例日夜表色；复制可贴 Word；下载 .md 与测例统一。
       </p>
       <div class="row" style="margin:0 0 8px;gap:8px;flex-wrap:wrap;align-items:center">
         <n-radio-group v-model:value="thesisDbExportKind" size="small" :disabled="thesisDbExportBusy">
+          <n-radio-button value="conceptual">概念设计</n-radio-button>
           <n-radio-button value="logical">逻辑设计</n-radio-button>
           <n-radio-button value="physical">物理设计</n-radio-button>
           <n-radio-button value="combined">全文</n-radio-button>
@@ -155,10 +156,10 @@
         <n-button
           size="small"
           quaternary
-          :disabled="!(thesisDbExportPayload?.combined_md || thesisDbExportPayload?.combined) || artifactsFrozen"
+          :disabled="artifactsFrozen"
           :loading="thesisDbExportBusy"
           @click="downloadThesisDbExport"
-        >下载全文 .md</n-button>
+        >下载物理表 .docx</n-button>
       </div>
       <div class="thesis-db-frame" :class="{ 'is-dark': isDark }">
         <div

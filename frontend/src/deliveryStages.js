@@ -74,28 +74,28 @@ export function canEnterDetailTab(p, tabName) {
   if (name === 'artifacts' || name === 'runtime' || name === 'thesis' || name === 'ppt') {
     if (hasBakedWorkspace(p)) return { ok: true, reason: '' }
     if (String(p?.status || '') === 'generating') {
-      return {
-        ok: false,
-        reason:
-          name === 'thesis'
+      const generatingReason =
+        name === 'runtime'
+          ? '生成进行中 · 完成后可预览'
+          : name === 'thesis'
             ? '生成进行中 · 完成后进入论文材料'
             : name === 'ppt'
               ? '生成进行中 · 完成后进入答辩 PPT'
-              : '生成进行中 · 完成后进入质检交付',
-      }
+              : '生成进行中 · 完成后进入质检交付'
+      return { ok: false, reason: generatingReason }
     }
     if (!p?.match_confirmed) {
       return { ok: false, reason: '待匹配并生成' }
     }
-    return {
-      ok: false,
-      reason:
-        name === 'thesis'
+    const pendingReason =
+      name === 'runtime'
+        ? '待生成工程 · 完成后可预览'
+        : name === 'thesis'
           ? '待生成工程 · 论文材料'
           : name === 'ppt'
             ? '待生成工程 · 答辩 PPT'
-            : '待生成工程 · 质检交付或预览',
-    }
+            : '待生成工程 · 质检交付'
+    return { ok: false, reason: pendingReason }
   }
   return { ok: true, reason: '' }
 }

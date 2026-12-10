@@ -1077,6 +1077,7 @@ def _probe_endpoint(
         "surface": surface,
         "flow_keys": list(ep.get("flow_keys") or []),
         "handler": ep.get("handler"),
+        "controller": ep.get("controller") or "",
         "layer": "reachability",
     }
     if skip_reason:
@@ -1475,6 +1476,7 @@ def run_student_api_smoke(
                             "ms": 0,
                             "flow_keys": list(ep.get("flow_keys") or []),
                             "surface": ep.get("surface"),
+                            "controller": ep.get("controller") or "",
                             "layer": "reachability",
                         }
                     )

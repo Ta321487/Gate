@@ -54,7 +54,7 @@
                     size="small"
                     :disabled="!schema?.tables?.length || artifactsFrozen"
                     :loading="thesisDbExportBusy"
-                    :title="artifactsFrozen ? artifactsFrozenReason : '同源 schema.sql · 预览逻辑/物理设计，再复制或下载'"
+                    :title="artifactsFrozen ? artifactsFrozenReason : '同源 schema.sql · 预览概念/逻辑/物理设计，再复制或下载'"
                     @click="openThesisDbExport"
                   >库表论文稿</n-button>
                   <n-button
@@ -66,7 +66,7 @@
                   >E-R 图</n-button>
                 </div>
               </div>
-              <div class="small muted">数据表结构（物理全量）· 逻辑/物理设计同源 schema.sql · 中文名保存进列 COMMENT（英文列名不动）· 有建议可直接确认 · 库设计阶段在此补洞</div>
+              <div class="small muted">数据表结构（物理全量）· 概念/逻辑/物理设计同源 schema.sql · 中文名保存进列 COMMENT（英文列名不动）· 有建议可直接确认 · 库设计阶段在此补洞</div>
               <template v-if="schema?.tables?.length">
                 <div class="small">
                   物理全量 <strong>{{ schemaTableSummary.physical }}</strong> 张
@@ -79,7 +79,7 @@
                     v-if="schemaErGapCount > 0"
                     class="pill pill-amber"
                     style="margin-left:8px"
-                    title="展示名仍含英文，改完点勾或回车保存"
+                    :title="schemaErGapTitle"
                   >中文缺口 {{ schemaErGapCount }}</span>
                   <span v-else class="pill pill-green" style="margin-left:8px">中文名齐全</span>
                 </div>
@@ -140,7 +140,8 @@
                           <input
                             class="zh-edit col-zh"
                             :class="{
-                              'zh-gap': !c.page_missing && labelLooksLatin(c.label || c.name) && !colZhDisplay(c),
+                              // 有建议中文未点勾时 label 仍是英文：必须标黄，否则徽章有缺口、格子却不黄
+                              'zh-gap': !c.page_missing && labelLooksLatin(c.label || c.name),
                               'zh-unbound': c.page_missing && !colZhDisplay(c),
                             }"
                             :value="colZhDisplay(c)"
@@ -178,9 +179,20 @@
                 </div>
                 <div v-if="schema.relations?.length" class="rel-list">
                   <div class="parse-sec-hd">推断联系</div>
+                  <p class="small muted" style="margin:0 0 8px">
+                    联系名须两端实体在图上；类型为推荐值，可选手改（1 / n / m）。
+                  </p>
                   <div v-for="(r, i) in schema.relations" :key="i" class="rel-row">
                     <span class="mono">{{ r.left }}</span>
-                    <span class="muted">{{ r.card_left }}</span>
+                    <select
+                      class="zh-edit rel-card"
+                      :value="r.card_left || '1'"
+                      :disabled="artifactsFrozen || erLabelSaving"
+                      :title="cardTitle(r, 'left')"
+                      @change="($event) => commitRelCard(r, 'card_left', $event.target.value)"
+                    >
+                      <option v-for="c in cardOptions" :key="`L-${c}`" :value="c">{{ c }}</option>
+                    </select>
                     —〈
                     <span class="zh-edit-wrap zh-edit-wrap--rel">
                       <input
@@ -189,7 +201,7 @@
                         :value="r.label || r.name || ''"
                         :placeholder="r.name"
                         :disabled="artifactsFrozen || erLabelSaving"
-                        :title="artifactsFrozen ? artifactsFrozenReason : '改中文联系名'"
+                        :title="artifactsFrozen ? artifactsFrozenReason : '改中文联系名（两端实体须可见）'"
                         @keydown.enter.prevent="($event) => commitRelZh(r, $event.target)"
                       />
                       <button
@@ -207,7 +219,15 @@
                       </button>
                     </span>
                     〉—
-                    <span class="muted">{{ r.card_right }}</span>
+                    <select
+                      class="zh-edit rel-card"
+                      :value="r.card_right || 'n'"
+                      :disabled="artifactsFrozen || erLabelSaving"
+                      :title="cardTitle(r, 'right')"
+                      @change="($event) => commitRelCard(r, 'card_right', $event.target.value)"
+                    >
+                      <option v-for="c in cardOptions" :key="`R-${c}`" :value="c">{{ c }}</option>
+                    </select>
                     <span class="mono">{{ r.right }}</span>
                     <span class="small muted">via {{ r.via }}</span>
                   </div>
@@ -517,13 +537,27 @@
                     </ul>
                   </div>
                 </div>
-                <div v-if="apiSmokeResult.endpoints?.length" class="table-list">
-                  <div class="table-card">
-                    <div class="table-card-hd">
-                      <span>全量探测</span>
-                      <span class="small muted">{{ apiSmokeResult.endpoints.length }} 条</span>
+                <div v-if="smokeEndpointGroups.length" class="table-list">
+                  <div class="small" style="font-weight:600">
+                    全量探测
+                    <span class="muted" style="font-weight:500;margin-left:8px">{{ smokeEndpointTotal }} 条 · {{ smokeEndpointGroups.length }} 组 · 失败的组在前并展开</span>
+                  </div>
+                  <div v-for="g in smokeEndpointGroups" :key="'smoke-' + g.controller" class="table-card">
+                    <div
+                      class="table-card-hd"
+                      :class="{ collapsed: !smokeGroupExpanded(g) }"
+                      role="button"
+                      tabindex="0"
+                      @click="toggleSmokeGroup(g)"
+                      @keyup.enter="toggleSmokeGroup(g)"
+                    >
+                      <span class="table-caret" aria-hidden="true">{{ smokeGroupExpanded(g) ? '▾' : '▸' }}</span>
+                      <span class="mono">{{ g.controller }}</span>
+                      <span v-if="g.base" class="table-zh mono">{{ g.base }}</span>
+                      <span class="small muted">{{ g.endpoints.length }} 条</span>
+                      <span class="pill" :class="g.fail ? 'pill-red' : 'pill-green'">失败 {{ g.fail }}</span>
                     </div>
-                    <ul class="api-cols api-smoke-cols">
+                    <ul v-show="smokeGroupExpanded(g)" class="api-cols api-smoke-cols">
                       <li class="api-cols-hd">
                         <span>方法</span>
                         <span>路径</span>
@@ -531,8 +565,8 @@
                         <span>说明</span>
                       </li>
                       <li
-                        v-for="(e, i) in apiSmokeResult.endpoints"
-                        :key="'ep-' + i"
+                        v-for="(e, i) in g.endpoints"
+                        :key="g.controller + '-' + i"
                         :class="smokeRowClass(e)"
                       >
                         <span class="api-method" :data-m="e.method">{{ e.method }}</span>
@@ -641,7 +675,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { bindPd } from './bindPd'
 import CopyIconButton from '../../components/CopyIconButton.vue'
 import ContentLoading from '../../components/ContentLoading.vue'
@@ -652,8 +686,9 @@ import DeliveryWorkbench from '../../components/DeliveryWorkbench.vue'
 function colZhDisplay(c) {
   const label = String(c?.label || '').trim()
   const suggested = String(c?.suggested_zh || '').trim()
-  if (label && !/[A-Za-z]/.test(label.replace(/(?:AI|FAQ|API|ID|URL|SQL)/gi, ''))) return label
-  if (suggested && !/[A-Za-z]/.test(suggested)) return suggested
+  // 与 labelLooksLatin 同口径（允许 IP/AI 等缩写+中文）
+  if (label && !labelLooksLatin(label)) return label
+  if (suggested && !labelLooksLatin(suggested)) return suggested
   return label
 }
 
@@ -718,7 +753,7 @@ const {
   onApiSmokeCredFieldEdit, onApiSmokeLoginAsChange,
   apis, applyFillSnapshot, archDomainDeviant, archOptions, artifactLoading, artifactView, artifactsFrozen, artifactsFrozenReason,
   authEntryDisplay, backendAddr, canDownload, canDownloadAndDeliver, canMarkDelivered, canMarkReady, canUndoDelivery, cancelCurrent,
-  catalog, checkCols, checkRows, chromeOptions, collapsedApis, collapsedTables, commitColZh, commitRelZh,
+  catalog, checkCols, checkRows, chromeOptions, collapsedApis, collapsedTables, cardOptions, cardTitle, commitColZh, commitRelCard, commitRelZh,
   commitTableZh, confirmDelete, confirmHint, confirmMatch, confirmPreGenerate, currentJob, deleteBlocked,
   deleteBlockedReason, deleting, deliveryBusy, deliveryMark, deviant, displayConf, domCascaderOptions, downloadAndDeliver,
   downloadBlockedReason, downloadZip, downloadZipLabel, entryOptions, erDownloadBase, erEntity, erEntityOptions, erLabelSaving,
@@ -742,7 +777,7 @@ const {
   roleSpecText, route, router, rt, rtAction, rtAllBusy, rtAnyBusy, rtAnyLive,
   rtBeLive, rtBothLive, rtBusyBe, rtBusyFe, rtCanRestartAll, rtCanStartAll, rtCanStopAll, rtFeLive,
   rtGenerating, rtPendingAll, rtStartBlockedReason, runApiSmoke, runGenerateJob, runtimeCanStop, runtimeLogView, runtimeStatusLabel,
-  runtimeStatusPill, runtimeTransient, saveSoft, sceneOptions, schema, schemaErGapCount, securityDeviant, securityLabel,
+  runtimeStatusPill, runtimeTransient, saveSoft, sceneOptions, schema, schemaErGapCount, schemaErGapTitle, securityDeviant, securityLabel,
   securityOn, securityOptions, showDelete, showEr, showFillPlan, showJobSteps, showModules, showPreGenerate,
   showSoftBakePanel, showSpec, showTestcases, smokeDetailFromAxios, smokeDetailText, smokePillClass, smokeRowClass, smokeStatusLabel,
   softApplying, softBakeHint, softSaving, softThemeWireStyle, softVisualWireStyle, specText, startFillEvents, startGenerate,
@@ -753,6 +788,78 @@ const {
   archMeta, classMeta, seqMeta, actMeta, usecaseMeta, ucdRubricGate,
   runThesisDiagramAudit, thesisAuditBusy, thesisAuditReport,
 } = bindPd()
+
+const smokeGroupOpen = ref({})
+
+watch(apiSmokeResult, () => {
+  smokeGroupOpen.value = {}
+})
+
+function smokeRowFailed(row) {
+  if (!row || row.skip || row.error_source === 'skip') return false
+  if (!row.ok) return true
+  if (row.business_ok === false) return true
+  return false
+}
+
+const smokeEndpointGroups = computed(() => {
+  const raw = apiSmokeResult.value?.endpoints
+  const rows = Array.isArray(raw) ? raw.filter((e) => e && typeof e === 'object') : []
+  if (!rows.length) return []
+  const lookup = new Map()
+  const controllers = apis.value?.controllers
+  for (const c of Array.isArray(controllers) ? controllers : []) {
+    const eps = Array.isArray(c?.endpoints) ? c.endpoints : []
+    for (const ep of eps) {
+      if (!ep || typeof ep !== 'object') continue
+      lookup.set(`${String(ep.method || '').toUpperCase()} ${ep.path}`, {
+        controller: c.controller,
+        base: c.base || '',
+      })
+    }
+  }
+  const groups = []
+  const byName = new Map()
+  for (const e of rows) {
+    const key = `${String(e.method || '').toUpperCase()} ${e.path}`
+    const hit = lookup.get(key)
+    const name = String(e.controller || hit?.controller || '未归组')
+    let g = byName.get(name)
+    if (!g) {
+      g = {
+        controller: name,
+        base: String(hit?.base || ''),
+        endpoints: [],
+        fail: 0,
+      }
+      byName.set(name, g)
+      groups.push(g)
+    } else if (!g.base && hit?.base) {
+      g.base = hit.base
+    }
+    g.endpoints.push(e)
+    if (smokeRowFailed(e)) g.fail += 1
+  }
+  return groups.filter((g) => g.fail > 0).concat(groups.filter((g) => g.fail === 0))
+})
+
+const smokeEndpointTotal = computed(() =>
+  smokeEndpointGroups.value.reduce((n, g) => n + (g.endpoints?.length || 0), 0),
+)
+
+function smokeGroupExpanded(g) {
+  const name = g?.controller
+  if (name && Object.prototype.hasOwnProperty.call(smokeGroupOpen.value, name)) {
+    return !!smokeGroupOpen.value[name]
+  }
+  return (g?.fail || 0) > 0
+}
+
+function toggleSmokeGroup(g) {
+  const name = g?.controller
+  if (!name) return
+  smokeGroupOpen.value = { ...smokeGroupOpen.value, [name]: !smokeGroupExpanded(g) }
+}
 
 const thesisAuditFindings = computed(() => {
   const raw = thesisAuditReport.value?.findings
