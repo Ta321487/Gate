@@ -23,6 +23,14 @@ class ShopFarmSkinTests(unittest.TestCase):
         self.assertIn("水果蔬菜粮食种子工具", schema["seeds"]["noticeBody"])
         states = schema["entities"]["order"]["states"]
         self.assertEqual(states.get("shipped"), "配送中")
+        leads = " ".join(
+            str(b.get("lead") or "") for b in schema.get("portalBanners") or []
+        )
+        self.assertIn("产地", leads)
+        self.assertIn("购物车", leads)
+        self.assertNotIn("完结单据", leads)
+        self.assertNotIn("少跑腿", leads)
+        self.assertNotIn("开放办理", leads)
 
     def test_farm_seed_not_retail(self) -> None:
         raw = _SHOP_SQL.read_text(encoding="utf-8")
@@ -401,6 +409,51 @@ class ShopRetailNicheTests(unittest.TestCase):
         faq = build_ai_knowledge_seed_sql("DOM-SHOP", title, body)
         self.assertIn("手办模型", faq)
         self.assertNotIn("配件缺货", faq)
+
+    def test_restamp_replaces_gov_carousel_leads(self) -> None:
+        import tempfile
+
+        from app.bake.portal_banners import restamp_shop_gov_portal_captions
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fe = root / "frontend" / "src"
+            fe.mkdir(parents=True)
+            (fe / "appDelivered.js").write_text(
+                'export const APP_DELIVERED = {\n'
+                '  "portalBanners": [\n'
+                '    {"title": "欢迎使用", "lead": "买家选购下单。" },\n'
+                '    {"title": "使用须知", "lead": "请按流程申请，按时完结单据。" },\n'
+                '    {"title": "服务时间", "lead": "工作日开放办理，详见公告。" },\n'
+                '    {"title": "便捷办理", "lead": "在线提交、进度可查，少跑腿。" },\n'
+                '    {"title": "公告提醒", "lead": "重要变更与临时通知见公告栏。" }\n'
+                "  ]\n};\n",
+                encoding="utf-8",
+            )
+            sql = root / "sql"
+            sql.mkdir()
+            (sql / "schema.sql").write_text(
+                "SELECT 'home', '使用须知', '请按流程申请，按时完结单据。', '/portal-banners/2.jpg'\n",
+                encoding="utf-8",
+            )
+            notes = restamp_shop_gov_portal_captions(
+                root,
+                {"domain": "DOM-SHOP", "title": "超新农产品销售网站的设计与实现"},
+            )
+            self.assertTrue(notes)
+            delivered = (fe / "appDelivered.js").read_text(encoding="utf-8")
+            self.assertIn("当季农产品", delivered)
+            self.assertIn("采摘", delivered)
+            self.assertNotIn("完结单据", delivered)
+            self.assertNotIn("少跑腿", delivered)
+            self.assertIn("买家选购下单", delivered)
+            sql_text = (sql / "schema.sql").read_text(encoding="utf-8")
+            self.assertNotIn("完结单据", sql_text)
+            again = restamp_shop_gov_portal_captions(
+                root,
+                {"domain": "DOM-SHOP", "title": "超新农产品销售网站的设计与实现"},
+            )
+            self.assertEqual(again, [])
 
 
 if __name__ == "__main__":

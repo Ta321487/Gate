@@ -317,6 +317,59 @@ _DEFAULT_CAPTIONS = [
     {"title": "公告提醒", "lead": "重要变更与临时通知见公告栏。"},
 ]
 
+# 第 2 帧起的办事句。只许当「没有本域轮播」时的最后兜底，禁止拿去给商城/点餐等凑满 5 帧。
+_GOV_PAD_CAPTIONS = [dict(c) for c in _DEFAULT_CAPTIONS[1:]]
+_GOV_PAD_LEADS = {c["lead"] for c in _GOV_PAD_CAPTIONS}
+
+
+def shop_portal_banners(kind: str, *, notice_title: str = "") -> list[dict[str, str]]:
+    """商城门户第 2 帧起的导语。第一帧「欢迎使用」由 authLead 另接。"""
+    notice = (notice_title or "").strip() or (
+        "农产活动" if kind == "farm" else "商城公告"
+    )
+    if kind == "farm":
+        return [
+            {"title": "当季农产品", "lead": "按产地、采摘时间与分类浏览水果、蔬菜和粮油，看清规格与库存。"},
+            {"title": "加入购物车", "lead": "选好规格后加入购物车，确认收货地址再提交订单。"},
+            {"title": "发货进度", "lead": "下单后在订单页查看确认、发货与签收进度。"},
+            {"title": "售后说明", "lead": "收货后如需退换，在订单里提交售后并填写原因。"},
+            {"title": notice, "lead": "产地活动与到货通知见公告栏。"},
+        ]
+    noun = {
+        "print": "文印服务",
+        "flowers": "鲜花",
+        "errand": "代买项目",
+        "points": "积分商品",
+        "campus": "闲置商品",
+    }.get(kind, "商品")
+    return [
+        {"title": f"浏览{noun}", "lead": f"按分类查看{noun}、价格与库存，再决定是否下单。"},
+        {"title": "加入购物车", "lead": "选好后加入购物车，确认地址再提交订单。"},
+        {"title": "订单进度", "lead": "下单后在订单页查看确认、发货与完成进度。"},
+        {"title": "售后说明", "lead": "如需退换，在订单里提交售后并填写原因。"},
+        {"title": notice, "lead": "活动与到货通知见公告栏。"},
+    ]
+
+
+def food_portal_banners(*, canteen: bool) -> list[dict[str, str]]:
+    """点餐门户第 2 帧起。第一帧「欢迎使用」由 authLead 另接。"""
+    if canteen:
+        return [
+            {"title": "今日菜品", "lead": "按窗口和分类选菜，看清单价与可售份数。"},
+            {"title": "加入清单", "lead": "选好后加入清单，确认取餐方式再下单。"},
+            {"title": "出餐进度", "lead": "下单后在订单页查看出餐与取餐进度。"},
+            {"title": "取餐说明", "lead": "凭取餐码到对应窗口取餐。"},
+            {"title": "食堂公告", "lead": "供餐时间与窗口调整见公告栏。"},
+        ]
+    return [
+        {"title": "今日菜品", "lead": "按分类选菜，看清单价与可售份数。"},
+        {"title": "加入清单", "lead": "选好后加入清单，确认堂食、自取或配送再下单。"},
+        {"title": "出餐进度", "lead": "下单后在订单页查看出餐与配送进度。"},
+        {"title": "订单说明", "lead": "未出餐前可在订单里取消。"},
+        {"title": "门店公告", "lead": "供餐时间与临时调整见公告栏。"},
+    ]
+
+
 _WELCOME_TITLE = "欢迎使用"
 
 
@@ -379,7 +432,12 @@ def domain_wants_portal_banners(domain: str) -> bool:
     return bool(runtime.get("portal_banners"))
 
 
-def _caption_seeds(schema: dict[str, Any] | None) -> list[dict[str, str]]:
+def _caption_seeds(
+    schema: dict[str, Any] | None,
+    *,
+    domain: str = "",
+    catalog_kind: str = "",
+) -> list[dict[str, str]]:
     from app.bake.domain_schema import ui_copy_polluted
 
     schema = schema or {}
@@ -397,27 +455,66 @@ def _caption_seeds(schema: dict[str, Any] | None) -> list[dict[str, str]]:
                 out.append({"title": title or "通知", "lead": lead})
         if out:
             return _ensure_welcome_first(out, schema)
+    dom = (domain or str(schema.get("domain") or "")).strip()
+    if dom == "DOM-SHOP":
+        kind = (catalog_kind or str(schema.get("shopCatalogKind") or "")).strip()
+        if not kind:
+            from app.bake.scene_scan import shop_product_kind
+
+            kind = shop_product_kind(str(schema.get("title") or ""), "")
+        return _ensure_welcome_first(
+            shop_portal_banners(kind),
+            schema,
+        )
+    if dom == "DOM-FOOD":
+        from app.bake.scene_scan import food_product_kind
+
+        canteen = food_product_kind(str(schema.get("title") or ""), "") == "canteen"
+        return _ensure_welcome_first(
+            food_portal_banners(canteen=canteen),
+            schema,
+        )
     labels = schema.get("labels") or {}
-    lead0 = str(labels.get("portalBannerLead") or _DEFAULT_CAPTIONS[0]["lead"]).strip()
+    lead0 = str(labels.get("portalBannerLead") or "").strip()
     if ui_copy_polluted(lead0):
-        lead0 = _DEFAULT_CAPTIONS[0]["lead"]
-    base = [
-        {
-            "title": str(labels.get("portalBannerTitle") or _DEFAULT_CAPTIONS[0]["title"]),
-            "lead": lead0,
-        },
-        *[dict(c) for c in _DEFAULT_CAPTIONS[1:]],
-    ]
-    return _ensure_welcome_first(base, schema)
+        lead0 = ""
+    if lead0:
+        return _ensure_welcome_first(
+            [
+                {
+                    "title": str(labels.get("portalBannerTitle") or _WELCOME_TITLE),
+                    "lead": lead0,
+                }
+            ],
+            schema,
+        )
+    return _ensure_welcome_first([], schema)
 
 
-def _expand_captions(captions: list[dict[str, str]], count: int) -> list[dict[str, str]]:
-    """不足 count 时用通用句补齐（不重复同一条领域文案）。"""
+def _expand_captions(
+    captions: list[dict[str, str]],
+    count: int,
+    *,
+    domain: str = "",
+    catalog_kind: str = "",
+) -> list[dict[str, str]]:
+    """不足 count 时只补本域自己的句，不用办事兜底凑满。"""
     if not captions:
-        captions = [dict(c) for c in _DEFAULT_CAPTIONS]
+        if domain == "DOM-SHOP":
+            captions = shop_portal_banners(catalog_kind or "retail")
+        elif domain == "DOM-FOOD":
+            captions = food_portal_banners(canteen=False)
+        else:
+            captions = [dict(_DEFAULT_CAPTIONS[0])]
     out = [dict(c) for c in captions]
     seen = {(c["title"], c["lead"]) for c in out}
-    for pad in _DEFAULT_CAPTIONS:
+    if domain == "DOM-SHOP":
+        pads = shop_portal_banners(catalog_kind or "retail")
+    elif domain == "DOM-FOOD":
+        pads = food_portal_banners(canteen=False)
+    else:
+        pads = [c for c in captions if c.get("lead") not in _GOV_PAD_LEADS]
+    for pad in pads:
         if len(out) >= count:
             break
         key = (pad["title"], pad["lead"])
@@ -534,7 +631,12 @@ def fetch_portal_banners(
 
     kind = _normalize_shop_kind(catalog_kind)
     salt = (bake_salt or Path(workspace).name or "").strip() or "-"
-    captions = _expand_captions(_caption_seeds(schema), count)
+    captions = _expand_captions(
+        _caption_seeds(schema, domain=domain, catalog_kind=kind),
+        count,
+        domain=domain,
+        catalog_kind=kind,
+    )
     # 多备几张，失败可换；池已按域/货皮隔离，不会串邻域图
     candidates = _pick_portal_ids(
         domain, theme, max(count * 2, 12), catalog_kind=kind
@@ -685,7 +787,12 @@ def portal_banners_from_workspace(
     public = workspace / "frontend" / "public" / "portal-banners"
     if not public.is_dir():
         return []
-    captions = _expand_captions(_caption_seeds(schema), PORTAL_BANNER_COUNT)
+    dom = str((schema or {}).get("domain") or "")
+    captions = _expand_captions(
+        _caption_seeds(schema, domain=dom),
+        PORTAL_BANNER_COUNT,
+        domain=dom,
+    )
     slides: list[dict[str, str]] = []
     used_hashes: set[str] = set()
     for i in range(1, 9):
@@ -791,3 +898,71 @@ def inject_portal_banner_seeds(sql: str, banners: list[dict[str, Any]] | None) -
     if semi < 0:
         return text.rstrip() + "\n\n" + seed
     return text[: semi + 1] + "\n\n" + seed + text[semi + 1 :]
+
+
+def restamp_gov_portal_captions(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> list[str]:
+    """已出包若轮播仍是办事兜底四句，收口时换成该域自己的导语。
+
+    只替换这四句的标题和导语，不动欢迎帧与图片路径。各域都走，不限商城。
+    """
+    spec = spec if isinstance(spec, dict) else {}
+    schema = dict(spec.get("schema") or {}) if isinstance(spec.get("schema"), dict) else {}
+    domain = str(spec.get("domain") or schema.get("domain") or "").strip()
+    if not domain:
+        return []
+    title = str(spec.get("title") or schema.get("title") or "")
+    body = str(spec.get("proposal_text") or spec.get("proposal") or "")
+    schema.setdefault("domain", domain)
+    schema.setdefault("title", title)
+    raw_banners = schema.get("portalBanners")
+    if isinstance(raw_banners, list):
+        schema["portalBanners"] = [
+            b
+            for b in raw_banners
+            if isinstance(b, dict) and str(b.get("lead") or "") not in _GOV_PAD_LEADS
+        ]
+    kind = ""
+    if domain == "DOM-SHOP":
+        from app.bake.scene_scan import shop_product_kind
+
+        kind = shop_product_kind(title, body)
+    seeded = _caption_seeds(schema, domain=domain, catalog_kind=kind)
+    caps = [
+        c
+        for c in seeded
+        if str(c.get("lead") or "") not in _GOV_PAD_LEADS
+        and not _is_welcome_title(str(c.get("title") or ""))
+    ]
+    if len(caps) < len(_GOV_PAD_CAPTIONS):
+        return []
+    notes: list[str] = []
+    targets = (
+        workspace / "frontend" / "src" / "appDelivered.js",
+        workspace / "sql" / "schema.sql",
+        workspace / "domain.schema.json",
+        workspace / "frontend" / "public" / "domain.schema.json",
+    )
+    for path in targets:
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        if not any(old["lead"] in text for old in _GOV_PAD_CAPTIONS):
+            continue
+        new = text
+        for old, cap in zip(_GOV_PAD_CAPTIONS, caps):
+            new = new.replace(old["lead"], cap["lead"])
+            new = new.replace(old["title"], cap["title"])
+        if new == text:
+            continue
+        path.write_text(new, encoding="utf-8")
+        notes.append(path.relative_to(workspace).as_posix())
+    return notes
+
+
+def restamp_shop_gov_portal_captions(
+    workspace: Path, spec: dict[str, Any] | None = None
+) -> list[str]:
+    """兼容旧名。各域都收。"""
+    return restamp_gov_portal_captions(workspace, spec)
