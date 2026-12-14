@@ -29,7 +29,7 @@
 |------|----|-------------|------|
 | 1 | **词表待补消缺** | `做词表建议稿` | **已齐**（建议字段+一键填+草稿；`test_zh_lexicon` 14） |
 | 2 | **资产台落地** | parked **q**；真源 [`docs/factory-asset-catalogs.md`](./docs/factory-asset-catalogs.md) | A～D+#14 已齐；**波次 F·68 域加厚已齐**；余 #13；口令 `做功能名台` |
-| 3 | **D1 论文图几何** | parked **m**；模块/序列/活动厂内排版仍债 | 导出/rubric 已齐 ≠ 初开可读 |
+| 3 | **D1 论文图几何** | parked **m** | 2026-12-11：功能结构图按身份分页（操作第三层）、论文类图零交叉+中文动词+实心箭头、实体属性椭圆改到矩形下。序列/活动几何与总 E-R 疏排仍债 |
 | 4 | **旧题 canary** | `test_audit_group_canaries` ACTIVITY/CLUB | **已修**（2026-11-19）：题名裸「社团」不再改 CLUB |
 | 5 | **AOCI 收尾** | 本批新路径（含 `status_copy` / `dict_values` / 侧栏页 / 词表建议等）→ scope acknowledge → `aoci_maintain` | 推送后做；MCP 挂则停手重启 |
 
@@ -37,12 +37,41 @@
 **本批已拆推**（2026-12-11）：出包水位 → 皮登记/`cinemaSkin` → 登录失败提示 → 论文 E-R 动词与库表概念/物理稿 → 流程台圈名 → 商城点餐轮播 → AI 业务上下文 → 裁剪 lean 与工作台改名 → 控制台生成中/取消/冒烟分组 → 本交接。下文各会话里写的「未提交」以 `git log` 为准，代码已进这批。  
 **勿提交**：根目录学生 `.docx`、`er-*.drawio` 草稿、`backend/` 下短随机名临时文件、本机 `.cursor/permissions.json`、`agri` 笔记、`backend/ArchiveBrowse.*` 与 `cardVoice.css` 草稿。
 
+### 本会话（2026-12-14）· 功能清单口径入册（未改代码）
+
+- **站队**：修工厂，本轮只入册。真源 [`docs/material-function-diagram.md`](./docs/material-function-diagram.md)。
+- **下一步**：按该册改 `parse_identity_modules`、功能图对齐、序列图默认选题。几何 / 三线表 / 图题名词不在这批。
+- **关胜样例已补进册 §9**：任务书与开题同一份清单；「客户支持」不得因含「支持」被当成散文丢掉。
+
 ### 本会话（2026-12-10）· 演艺公告圈名与留言买家腔 ✅
 
 - **站队**：**修工厂**（潮汐仅探针）。完成态「已观影」仍靠 `status_copy` 演艺皮回写（工作区已有，重匹配才进这张单）。
 - **改**：用例一级「公告」不再收成「活动」；影院/演艺多主办方留言导语用观众/观影者与主办方，商城仍用买家。
 - **测**：`test_schema_usecases`、`test_cinema_marketplace`、`test_status_copy` 绿。`test_shop_marketplace::test_student_pack_exposes_shop_name_and_pay` 仍红（骨架是 `待{{ userLabel }}付款`，旧债）。
 - **潮汐单** `gf-20261207-111145`：代码不会改已入库 schema。原单「恢复推荐」再确认，然后生成。
+
+### 本会话（2026-12-11）· AI 图文同选：软品类 + 多轮上文 ✅
+
+**表态：修工厂** + 李锐莹 agri 当班落地。
+
+| 项 | 说明 |
+|----|------|
+| 根因 | 分类+图片时硬锁品类盖过文字；LLM 补答未显式要求承接上文；Float 有字仍覆盖下拉 |
+| 改 | `ask(..., softCategory)`；`askDomainOpen`/`润色` 带【参考品类】+「必须承接上文」；`ask-image` 有字→`askCat=""`+`softCat`；Float 有字不改分类并提示「结合上文」 |
+| 面 | 基线+mybatis+jpa Store；Controller；Float；agri 包同口径 |
+| 测 | `test_ai_reply_polish_default_off_decoupled_from_key` 绿（钉 softCat/参考品类/结合上文） |
+| 包 | **重启 agri 后端**再验：先问 A，再图+追问「那个呢」应接上文 |
+
+### 本会话（2026-12-11）· AI 未命中可补答 + 润色提示中性化 ✅
+
+**表态：修工厂** + 李锐莹包当班落地。
+
+| 项 | 说明 |
+|----|------|
+| 根因 | 未命中不调 DeepSeek；回落「在售商品」；命中润色 system 仍商城腔 |
+| 改 | `askDomainOpen`；中性回落；润色提示去商品/购物车/货架；三套 Store + agri 包 |
+| 包 | 重启后端再验 |
+| 测 | `admin_knowledge` / `reply_polish_default` |
 
 ### 本会话（2026-12-10）· 登录凭证失败静默（注册半截去登录）✅
 
