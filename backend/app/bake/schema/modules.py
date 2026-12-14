@@ -1327,11 +1327,108 @@ def honest_shop_promo_material_text(text: str) -> str:
     return s
 
 
+_OP_VERBS = (
+    "查看",
+    "打开",
+    "查询",
+    "浏览",
+    "添加",
+    "新增",
+    "修改",
+    "删除",
+    "提交",
+    "办理",
+    "审核",
+    "发布",
+)
+
+
+def _clip_operation_label(text: str, module_lab: str) -> str:
+    """操作框要短：能进竖排，且不超过叶子闸。"""
+    s = re.sub(r"\s+", "", str(text or ""))
+    lab = str(module_lab or "").strip()
+    if lab and lab in s and len(s) > _LEAF_GATE_MAX_LEN:
+        s = s.replace(lab, "", 1)
+    s = s.strip("的了")
+    if not s:
+        return ""
+    if len(s) <= _LEAF_GATE_MAX_LEN:
+        return s
+    for verb in _OP_VERBS:
+        if s.startswith(verb):
+            return verb
+    return s[:_LEAF_GATE_MAX_LEN]
+
+
+def _operations_for_menu(
+    *,
+    key: str,
+    label: str,
+    side: str,
+    schema: dict[str, Any] | None,
+) -> list[str]:
+    """操作名与用例图 include 同一流程台，不另写一套动词。"""
+    try:
+        from app.bake.schema.usecase_descriptions import _case_kind
+        from app.services.usecase_flows import diagram_phrases
+    except Exception:  # noqa: BLE001
+        return ["查看", "办理" if side == "user" else "维护"]
+    kind = ""
+    if key:
+        kind = _case_kind(key, "user" if side == "user" else "admin")
+    ph = diagram_phrases(kind or "open", label=label or "功能", schema=schema)
+    if not ph:
+        ph = diagram_phrases("open", label=label or "功能")
+    out: list[str] = []
+    for raw in (ph or {}).get("includes") or []:
+        s = _clip_operation_label(str(raw), label)
+        if s and s not in out and s != label:
+            out.append(s)
+        if len(out) >= 2:
+            break
+    fallback = ("查看", "办理") if side == "user" else ("查看", "维护")
+    for extra in fallback:
+        if len(out) >= 2:
+            break
+        if extra not in out:
+            out.append(extra)
+    return out[:2]
+
+
+def _attach_operation_details(
+    mods: list[dict[str, Any]],
+    *,
+    side: str,
+    menu_items: list[dict[str, Any]],
+    schema: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """材料没写操作时，用已交付菜单的流程台补两笔，供功能结构图第三层。"""
+    for mod in mods:
+        if not isinstance(mod, dict):
+            continue
+        if any(str(d).strip() for d in (mod.get("details") or [])):
+            continue
+        lab = str(mod.get("label") or "").strip()
+        if not lab:
+            continue
+        if _is_auth_module_label(lab):
+            mod["details"] = ["登录", "注册"] if "注册" in lab else ["登录"]
+            continue
+        keys = _menu_keys_for_module_text(lab, menu_items) if menu_items else []
+        key = keys[0] if keys else ""
+        mod["details"] = _operations_for_menu(
+            key=key, label=lab, side=side, schema=schema
+        )
+    return mods
+
+
 def _polish_identity_modules(
     mods: list[dict[str, Any]],
     *,
     role_lab: str,
     menu_items: list[dict[str, Any]] | None = None,
+    side: str = "",
+    schema: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """对齐/回落之后统一短签；丢散文；全选题同一过滤器。"""
     out: list[dict[str, Any]] = []
@@ -1363,7 +1460,9 @@ def _polish_identity_modules(
             continue
         seen.add(short)
         out.append({"label": short, "details": details})
-    return out
+    return _attach_operation_details(
+        out, side=side, menu_items=list(menu_items or []), schema=schema
+    )
 
 
 def _align_material_modules_to_menus(
@@ -1386,6 +1485,7 @@ def _align_material_modules_to_menus_with_stats(
     side: str,
     menus: list[Any],
     role_lab: str = "",
+    schema: dict[str, Any] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """同 :func:`_align_material_modules_to_menus`，并返回材料对齐覆盖统计。
 
@@ -1463,7 +1563,9 @@ def _align_material_modules_to_menus_with_stats(
         pad_lab = _format_menu_module_label(menu_lab)
         padded_labs.append(pad_lab)
         out.append({"label": pad_lab, "details": []})
-    polished = _polish_identity_modules(out, role_lab=role_lab, menu_items=menu_items)
+    polished = _polish_identity_modules(
+        out, role_lab=role_lab, menu_items=menu_items, side=side, schema=schema
+    )
     return polished, {
         "eligible": eligible,
         "kept": kept,
@@ -1607,6 +1709,7 @@ def _menu_as_identity_modules(
     *,
     side: str,
     role_lab: str = "",
+    schema: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """menus → 一级模块；登录注册合成一项以贴近论文口径；出列表前短签化。"""
     nodes = _menu_nodes(menus, side=side)
@@ -1621,7 +1724,9 @@ def _menu_as_identity_modules(
         if not lab:
             continue
         mods.append({"label": _format_menu_module_label(lab), "details": []})
-    return _polish_identity_modules(mods, role_lab=role_lab, menu_items=menu_items)
+    return _polish_identity_modules(
+        mods, role_lab=role_lab, menu_items=menu_items, side=side, schema=schema
+    )
 
 
 def _staff_identity_section(
@@ -1655,13 +1760,14 @@ def _staff_identity_section(
             side="admin",
             menus=staff_menus,
             role_lab=branch_lab,
+            schema=schema,
         )
         return {"label": branch_lab, "modules": mods}, stats
     return (
         {
             "label": post_lab,
             "modules": _menu_as_identity_modules(
-                staff_menus, side="admin", role_lab=post_lab
+                staff_menus, side="admin", role_lab=post_lab, schema=schema
             ),
         },
         empty,
@@ -1672,7 +1778,7 @@ def _model_by_identity_from_schema(
     schema: dict[str, Any],
     *,
     title: str,
-    expand_details: bool = False,
+    expand_details: bool = True,
     proposal_text: str = "",
 ) -> dict[str, Any]:
     roles = schema.get("roles") if isinstance(schema.get("roles"), dict) else {}
@@ -1694,7 +1800,7 @@ def _model_by_identity_from_schema(
             {
                 "label": user_lab,
                 "modules": _menu_as_identity_modules(
-                    user_menus, side="user", role_lab=user_lab
+                    user_menus, side="user", role_lab=user_lab, schema=schema
                 ),
             }
         )
@@ -1710,7 +1816,7 @@ def _model_by_identity_from_schema(
             {
                 "label": admin_lab,
                 "modules": _menu_as_identity_modules(
-                    admin_menus, side="admin", role_lab=admin_lab
+                    admin_menus, side="admin", role_lab=admin_lab, schema=schema
                 ),
             }
         )
@@ -1730,7 +1836,7 @@ def _model_by_identity(
     *,
     title: str,
     proposal_text: str = "",
-    expand_details: bool = False,
+    expand_details: bool = True,
 ) -> dict[str, Any]:
     """按身份：交付 menus 为真源；开题枚举只辅助命名，未交付模块丢弃。"""
     base = _model_by_identity_from_schema(
@@ -1782,6 +1888,7 @@ def _model_by_identity(
                 side="user",
                 menus=user_menus,
                 role_lab=branch_lab,
+                schema=schema,
             )
             if stats["eligible"] >= 4 and stats["kept"] * 2 < stats["eligible"]:
                 weak_cover = True
@@ -1797,7 +1904,7 @@ def _model_by_identity(
                 {
                     "label": role_lab,
                     "modules": _menu_as_identity_modules(
-                        user_menus, side="user", role_lab=role_lab
+                        user_menus, side="user", role_lab=role_lab, schema=schema
                     ),
                 }
             )
@@ -1835,6 +1942,7 @@ def _model_by_identity(
                 side="admin",
                 menus=admin_menus,
                 role_lab=branch_lab,
+                schema=schema,
             )
             if stats["eligible"] >= 4 and stats["kept"] * 2 < stats["eligible"]:
                 weak_cover = True
@@ -1850,7 +1958,7 @@ def _model_by_identity(
                 {
                     "label": role_lab,
                     "modules": _menu_as_identity_modules(
-                        admin_menus, side="admin", role_lab=role_lab
+                        admin_menus, side="admin", role_lab=role_lab, schema=schema
                     ),
                 }
             )
@@ -2074,7 +2182,7 @@ def module_model(
     proposal_text: str = "",
     title_fallback: str = "管理系统",
     layout: str = DEFAULT_MODULE_LAYOUT,
-    expand_details: bool = False,
+    expand_details: bool = True,
 ) -> dict[str, Any]:
     schema = schema if isinstance(schema, dict) else {}
     labels = schema.get("labels") if isinstance(schema.get("labels"), dict) else {}
@@ -2142,7 +2250,7 @@ def build_module_model(
     apply_hide: bool = True,
     proposal_text: str = "",
     layout: str = DEFAULT_MODULE_LAYOUT,
-    expand_details: bool = False,
+    expand_details: bool = True,
 ) -> dict[str, Any] | None:
     schema = _read_json(workspace / "domain.schema.json")
     if not schema:
@@ -2182,7 +2290,7 @@ def load_module_model(
     *,
     proposal_text: str = "",
     layout: str = DEFAULT_MODULE_LAYOUT,
-    expand_details: bool = False,
+    expand_details: bool = True,
 ) -> dict[str, Any] | None:
     return build_module_model(
         workspace,
@@ -2442,6 +2550,9 @@ def _presentation_tree(
             out["orient"] = "v"
         elif depth == 1:
             out["orient"] = "h"
+    elif layout == "identity_page":
+        # 论文功能结构图：身份横、模块横、操作竖
+        out["orient"] = "v" if depth >= 2 else "h"
     elif depth >= 1:
         out["orient"] = "v"
     kids = [c for c in (node.get("children") or []) if isinstance(c, dict)]
@@ -2451,17 +2562,9 @@ def _presentation_tree(
     return out
 
 
-def render_module_svg(model: dict[str, Any] | None) -> str:
-    layout_tag = str((model or {}).get("layout") or "")
-    if not model or not isinstance(model.get("root"), dict):
-        return _svg_wrap(
-            320,
-            120,
-            '<text x="24" y="64" fill="#000">暂无模块数据</text>',
-            layout=layout_tag,
-        )
-
-    root = _presentation_tree(model["root"], layout=layout_tag)
+def _render_tree_svg(root: dict[str, Any], layout_tag: str) -> str:
+    """把一棵模块树画成一张图。identity_page 时 root 就是该身份。"""
+    root = _presentation_tree(root, layout=layout_tag)
     positions: dict[str, dict] = {}
     tree_w = _subtree_width(root, layout=layout_tag)
     _layout(root, tree_w / 2 + _PAD, _PAD, positions, layout=layout_tag)
@@ -2493,7 +2596,7 @@ def render_module_svg(model: dict[str, Any] | None) -> str:
 
     node_parts: list[str] = []
     for p in positions.values():
-        is_root = p["id"] == "root"
+        is_root = p["id"] == "root" or str(p.get("source") or "") == "identity"
         sw = "1.5" if is_root else "1"
         if p.get("orient") == "v":
             text = _vtext(str(p["label"]), p["cx"], p["y"], p["h"])
@@ -2521,6 +2624,63 @@ def render_module_svg(model: dict[str, Any] | None) -> str:
     )
     return _svg_wrap(W, H, inner, layout=layout_tag)
 
+
+def module_figures(model: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """论文功能结构图：按身份一张。其它布局仍一张。"""
+    layout_tag = str((model or {}).get("layout") or "")
+    root = (model or {}).get("root") if isinstance((model or {}).get("root"), dict) else None
+    if not root:
+        return [
+            {
+                "id": "empty",
+                "label": "",
+                "figure_title": "功能结构图",
+                "svg": _svg_wrap(
+                    320,
+                    120,
+                    '<text x="24" y="64" fill="#000">暂无模块数据</text>',
+                    layout=layout_tag,
+                ),
+            }
+        ]
+    if layout_tag == "identity":
+        kids = [c for c in (root.get("children") or []) if isinstance(c, dict)]
+        pages: list[dict[str, Any]] = []
+        for i, child in enumerate(kids):
+            lab = str(child.get("label") or f"身份{i + 1}").strip() or f"身份{i + 1}"
+            pages.append(
+                {
+                    "id": str(child.get("id") or f"identity:{i}"),
+                    "label": lab,
+                    "figure_title": f"{lab}功能结构图",
+                    "svg": _render_tree_svg(child, "identity_page"),
+                }
+            )
+        if pages:
+            return pages
+    title = str((model or {}).get("figure_title") or (model or {}).get("title") or "功能结构图")
+    return [
+        {
+            "id": "root",
+            "label": str(root.get("label") or ""),
+            "figure_title": title,
+            "svg": _render_tree_svg(root, layout_tag),
+        }
+    ]
+
+
+def render_module_overview_svg(model: dict[str, Any] | None) -> str:
+    """对照：全部身份仍画在同一棵树上，不作为论文插图。"""
+    layout_tag = str((model or {}).get("layout") or "")
+    root = (model or {}).get("root") if isinstance((model or {}).get("root"), dict) else None
+    if not root:
+        return module_figures(model)[0]["svg"]
+    return _render_tree_svg(root, layout_tag if layout_tag != "identity_page" else "identity")
+
+
+def render_module_svg(model: dict[str, Any] | None) -> str:
+    figs = module_figures(model)
+    return str(figs[0]["svg"]) if figs else ""
 
 
 def _svg_wrap(w: int, h: int, inner: str, *, layout: str = "") -> str:

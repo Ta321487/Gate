@@ -192,14 +192,15 @@ def pack_modules(
     workspace: Path,
     *,
     layout: str = "identity",
-    expand_details: bool = False,
+    expand_details: bool = True,
     proposal_text: str = "",
     force: bool = False,
 ) -> dict[str, Any] | None:
     from app.bake.schema.modules import (
         load_module_model,
+        module_figures,
         normalize_module_layout,
-        render_module_svg,
+        render_module_overview_svg,
     )
 
     layout_n = normalize_module_layout(layout)
@@ -221,10 +222,13 @@ def pack_modules(
             raise FileNotFoundError("modules: no domain.schema")
         model_ms = (time.perf_counter() - t0) * 1000.0
         t1 = time.perf_counter()
-        svg = render_module_svg(model)
+        figs = module_figures(model)
         svg_ms = (time.perf_counter() - t1) * 1000.0
         packed = dict(model)
-        packed["svg"] = svg
+        packed["figures"] = figs
+        packed["svg"] = str(figs[0]["svg"]) if figs else ""
+        if layout_n == "identity":
+            packed["svg_overview"] = render_module_overview_svg(model)
         return packed, {"model_ms": model_ms, "layout_ms": 0.0, "svg_ms": svg_ms}
 
     try:
@@ -466,7 +470,7 @@ def warm_default_diagrams(
         lambda: pack_modules(
             ws,
             layout="identity",
-            expand_details=False,
+            expand_details=True,
             proposal_text=proposal_text,
             force=True,
         ),

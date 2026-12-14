@@ -549,9 +549,9 @@ class ModuleDiagramTests(unittest.TestCase):
         self.assertNotIn("客服", user_labs)
         blob = " ".join(self._walk_labels(model))
         self.assertNotIn("区块链", blob)
-        # 默认不展开细节
+        # 论文默认展开操作（材料括号或流程台）
         goods = next(c for c in branches["用户"]["children"] if c["label"] == "商品")
-        self.assertNotIn("children", goods)
+        self.assertTrue(goods.get("children"))
         svg = render_module_svg(model)
         self.assertNotIn(_ALIGNED_LEAF_NOTE, svg)
 
@@ -806,7 +806,15 @@ class ModuleDiagramTests(unittest.TestCase):
             svg = render_module_svg(model)
             self.assertIn("<svg", svg)
             self.assertIn("mod-node", svg)
-            self.assertIn("测试课题", svg)
+            if layout == "identity":
+                from app.bake.schema.modules import module_figures
+
+                figs = module_figures(model)
+                roles = [c["label"] for c in model["root"]["children"]]
+                self.assertEqual([f["label"] for f in figs], roles)
+                self.assertIn(roles[0], svg)
+            else:
+                self.assertIn("测试课题", svg)
             self.assertIn('stroke="#000"', svg)
             self.assertIn('fill="#fff"', svg)
             self.assertNotIn("#eef2ff", svg)

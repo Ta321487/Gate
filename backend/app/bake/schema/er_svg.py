@@ -39,6 +39,27 @@ def _attr_rx(label: str) -> float:
     return max(28.0, _text_w(label, 10) / 2 + 12)
 
 
+def attr_row_center(
+    index: int,
+    count: int,
+    cx: float,
+    cy: float,
+    rx: float,
+    *,
+    below: float,
+    pitch: float,
+) -> tuple[float, float]:
+    """实体属性图：椭圆中心全部在矩形底边之下，横向排开，中间略低。"""
+    n = max(1, int(count))
+    i = min(max(0, int(index)), n - 1)
+    total = (n - 1) * pitch
+    ax = cx - total / 2.0 + i * pitch
+    mid = (n - 1) / 2.0
+    sag = 0.0 if n <= 2 else 18.0 * (1.0 - abs(i - mid) / mid)
+    ay = cy + below + rx + 22.0 + sag
+    return ax, ay
+
+
 def _attr_cloud_radius(attrs: list[dict], entity_hw: float) -> float:
     m = len(attrs)
     if m == 0:
@@ -1399,11 +1420,32 @@ def render_er_svg(
     }
     max_cloud = max(clouds.values()) if clouds else 80
     n = len(names)
+    pad = 72.0 if show_attrs else _ELK_PAD
 
-    # 总图：ELK 分层 + 几何外页；分图单实体仍居中
+    # 总图：ELK 分层 + 几何外页；分图把实体放在上沿，属性扇形在下
     outer_pairs: set[tuple[str, str]] = set()
     freeze_entity_pos = False
-    if show_attrs or n <= 1:
+    part_canvas = False
+    if show_attrs and names:
+        part_attrs = _attrs_for(tables[0]) if tables else []
+        part_rx = [
+            _attr_rx(c.get("label") or c.get("name") or "")
+            for c in part_attrs
+            if isinstance(c, dict)
+        ] or [28.0]
+        pitch0 = max(part_rx) * 2 + 18.0
+        row_w = max(0, len(part_rx) - 1) * pitch0 + max(part_rx) * 2
+        half = row_w / 2.0 + 40.0
+        shift_x = pad + half
+        shift_y = pad + ENTITY_HH + 8.0
+        entity_pos = {names[0]: (shift_x, shift_y)}
+        order = list(names)
+        cx, cy = shift_x, shift_y
+        w = int(shift_x + half + pad)
+        h = int(shift_y + ENTITY_HH + max(part_rx) * 2 + 80.0 + pad)
+        w, h = max(w, 360), max(h, 280)
+        part_canvas = True
+    elif show_attrs or n <= 1:
         order = list(names)
         entity_pos = {names[0]: (0.0, 0.0)} if names else {}
     else:
@@ -1414,24 +1456,26 @@ def render_er_svg(
     hull_cx, hull_cy, hull_r = _layout_hull(entity_pos)
 
     # 画布：实体包围盒 + 属性云（总图走正交折线，不再为外页弧预留大片空白）
-    pad = 72.0 if show_attrs else _ELK_PAD
-    if entity_pos:
+    if part_canvas:
+        ring_r = 0.0
+    elif entity_pos:
         xs = [p[0] for p in entity_pos.values()]
         ys = [p[1] for p in entity_pos.values()]
         min_x, max_x = min(xs), max(xs)
         min_y, max_y = min(ys), max(ys)
     else:
         min_x = max_x = min_y = max_y = 0.0
-    margin = max_cloud + 48.0
-    shift_x = pad + margin - min_x
-    shift_y = pad + margin - min_y
-    entity_pos = {k: (x + shift_x, y + shift_y) for k, (x, y) in entity_pos.items()}
-    cx = hull_cx + shift_x
-    cy = hull_cy + shift_y
-    ring_r = hull_r + 28.0
-    w = int(max_x - min_x + 2 * (pad + margin))
-    h = int(max_y - min_y + 2 * (pad + margin))
-    w, h = max(w, 360), max(h, 280)
+    if not part_canvas:
+        margin = max_cloud + 48.0
+        shift_x = pad + margin - min_x
+        shift_y = pad + margin - min_y
+        entity_pos = {k: (x + shift_x, y + shift_y) for k, (x, y) in entity_pos.items()}
+        cx = hull_cx + shift_x
+        cy = hull_cy + shift_y
+        ring_r = hull_r + 28.0
+        w = int(max_x - min_x + 2 * (pad + margin))
+        h = int(max_y - min_y + 2 * (pad + margin))
+        w, h = max(w, 360), max(h, 280)
     ordered_tables = [by_name[nm] for nm in order if nm in by_name]
 
     # 同对联系计数，便于垂线错开
@@ -1895,14 +1939,14 @@ def render_er_svg(
         m = len(attrs)
         if m == 0:
             continue
-        ar = clouds[name]
-        base = math.atan2(y - cy, x - cx) if n > 1 else -math.pi / 2
+        radii = [_attr_rx(c.get("label") or c["name"]) for c in attrs]
+        pitch = (max(radii) * 2 + 18.0) if radii else 80.0
         for ai, col in enumerate(attrs):
-            ang = base + 2 * math.pi * ai / m
-            ax = x + ar * math.cos(ang)
-            ay = y + ar * math.sin(ang)
             alabel = col.get("label") or col["name"]
-            rx = _attr_rx(alabel)
+            rx = radii[ai]
+            ax, ay = attr_row_center(
+                ai, m, x, y, rx, below=ENTITY_HH, pitch=pitch
+            )
             attr_id = f"attr:{name}.{col['name']}"
             p0 = _rect_edge(x, y, ax, ay, hw, ENTITY_HH)
             p1 = _ellipse_edge(ax, ay, rx, ATTR_RH, x, y)

@@ -766,6 +766,41 @@ _SAMPLE_METHOD_PREF: tuple[str, ...] = (
     "reply",
 )
 _SAMPLE_METHOD_LIMIT = 4
+# 论文示例一张图上的业务类上限（样例关键类图约七八个；壳表另藏）
+_SAMPLE_CLASS_LIMIT = 8
+
+# 论文示例方法栏写中文动词，不写 Java 标识。只映射实包里已有的方法，禁止无代码填空。
+_SAMPLE_VERB_RULES: tuple[tuple[str, str], ...] = (
+    ("placeorder", "下单"),
+    ("place", "下单"),
+    ("refund", "退款"),
+    ("pay", "支付"),
+    ("cancel", "取消"),
+    ("approve", "通过"),
+    ("reject", "驳回"),
+    ("complete", "完成"),
+    ("withdraw", "撤回"),
+    ("ship", "发货"),
+    ("cart", "加购"),
+    ("follow", "关注"),
+    ("reply", "回复"),
+    ("submit", "提交"),
+    ("page", "查询"),
+    ("list", "查询"),
+    ("query", "查询"),
+    ("getlist", "查询"),
+    ("detail", "查看"),
+    ("find", "查询"),
+    ("add", "添加"),
+    ("create", "添加"),
+    ("insert", "添加"),
+    ("save", "保存"),
+    ("update", "修改"),
+    ("edit", "修改"),
+    ("modify", "修改"),
+    ("delete", "删除"),
+    ("remove", "删除"),
+)
 
 # 共享 Store 挂到多表时：sample 只留与本表语义沾边的方法名
 _SAMPLE_METHOD_TABLE_HINTS: dict[str, tuple[str, ...]] = {
@@ -1017,6 +1052,7 @@ def _sample_methods(
     ranked = sorted(real, key=sort_key)
     picked: list[dict[str, Any]] = []
     seen: set[str] = set()
+    seen_verb: set[str] = set()
     for m in ranked:
         n = str(m.get("name") or "")
         key = n.lower()
@@ -1036,12 +1072,27 @@ def _sample_methods(
             row["visibility"] = "+"
         if row.get("visibility") == "-":
             continue
-        row["display"] = _format_method_display(row, sample=True)
+        verb = _sample_method_verb(n)
+        if not verb or verb in seen_verb:
+            continue
+        seen_verb.add(verb)
+        row["display"] = f"+ {verb}()"
         row["source"] = str(row.get("source") or "java")
         picked.append(row)
         if len(picked) >= _SAMPLE_METHOD_LIMIT:
             break
     return picked
+
+
+def _sample_method_verb(name: str) -> str:
+    """Java 方法名 → 论文示例上的中文动词。对不上就留空，不把标识符画进框。"""
+    low = re.sub(r"[^a-z]", "", str(name or "").lower())
+    if not low:
+        return ""
+    for pref, zh in _SAMPLE_VERB_RULES:
+        if low == pref or low.startswith(pref):
+            return zh
+    return ""
 
 
 def _filter_sample_shell_classes(model: dict[str, Any]) -> list[str]:
@@ -1061,12 +1112,22 @@ def _filter_sample_shell_classes(model: dict[str, Any]) -> list[str]:
             omitted.append(tid)
             continue
         keep.append(cls)
-    if not omitted:
+    if omitted:
+        _retain_classes(model, keep, omitted)
+    else:
         model["classes_omitted_sample"] = []
-        return []
+    _cap_sample_classes(model)
+    return list(model.get("classes_omitted_sample") or [])
+
+
+def _retain_classes(
+    model: dict[str, Any],
+    keep: list[dict[str, Any]],
+    omitted: list[str],
+) -> None:
     keep_ids = {str(c.get("id") or "") for c in keep}
     model["classes"] = keep
-    model["classes_omitted_sample"] = omitted
+    model["classes_omitted_sample"] = list(omitted)
     assocs = []
     for a in model.get("associations") or []:
         if not isinstance(a, dict):
@@ -1087,7 +1148,39 @@ def _filter_sample_shell_classes(model: dict[str, Any]) -> list[str]:
     layout = model.get("layout")
     if isinstance(layout, dict):
         model["layout"] = {k: v for k, v in layout.items() if k in keep_ids}
-    return omitted
+
+
+def _cap_sample_classes(model: dict[str, Any]) -> None:
+    """论文示例只留关联度最高的若干业务类，避免一张图铺满壳外长尾表。"""
+    classes = [c for c in (model.get("classes") or []) if isinstance(c, dict)]
+    if len(classes) <= _SAMPLE_CLASS_LIMIT:
+        return
+    deg: dict[str, int] = {}
+    for a in model.get("associations") or []:
+        if not isinstance(a, dict):
+            continue
+        for end in (a.get("from"), a.get("to")):
+            key = str(end or "")
+            if key:
+                deg[key] = deg.get(key, 0) + 1
+    prefer = {"sys_user", "biz_order", "product", "category", "book", "borrow"}
+
+    def rank(cls: dict[str, Any]) -> tuple[int, int, str]:
+        cid = str(cls.get("id") or "")
+        tid = str(cls.get("table") or cid)
+        pinned = 0 if cid in prefer or tid in prefer else 1
+        return (pinned, -deg.get(cid, 0), cid)
+
+    ranked = sorted(classes, key=rank)
+    keep = ranked[:_SAMPLE_CLASS_LIMIT]
+    drop = ranked[_SAMPLE_CLASS_LIMIT:]
+    omitted = list(model.get("classes_omitted_sample") or [])
+    omitted.extend(
+        str(c.get("table") or c.get("id") or "")
+        for c in drop
+        if str(c.get("table") or c.get("id") or "")
+    )
+    _retain_classes(model, keep, omitted)
 
 
 def apply_class_display_mode(model: dict[str, Any], mode: str | None = "sample") -> dict[str, Any]:
@@ -1121,7 +1214,7 @@ def apply_class_display_mode(model: dict[str, Any], mode: str | None = "sample")
             cls["methods"] = full_m
             cls["display_skin"] = "full"
     model["_display_mode_note"] = (
-        "显示规则：论文示例（藏登录会话/日志等壳表；属性业务优先截断；方法取实包 CRUD 语义，去 Spring 注解噪音；私有方法不展示）。"
+        "显示规则：论文示例（藏登录会话/日志等壳表，业务类不超过 8 个；属性业务优先截断；方法写成中文动词；私有方法不展示；连线零交叉）。"
         if mode_n == "sample"
         else "显示规则：代码全量（全部表；属性与方法签名含 public+/protected#/private-）。"
     )

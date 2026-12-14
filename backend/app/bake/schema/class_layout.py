@@ -624,6 +624,10 @@ def attach_layout(model: dict[str, Any], *, assoc_mode: str | None = None) -> di
             layout_algo="elk",
             elapsed_ms=(time.perf_counter() - t0) * 1000.0,
         )
+        model["zero_crossing"] = True
+        ev = model.setdefault("evidence", {})
+        if isinstance(ev, dict):
+            ev["zero_crossing"] = True
         _refresh_assoc_note(model)
         return model
 
@@ -654,8 +658,31 @@ def attach_layout(model: dict[str, Any], *, assoc_mode: str | None = None) -> di
         elapsed_ms=(time.perf_counter() - t0) * 1000.0,
     )
     model["associations_all"] = kept
+    _lock_drawn_zero_crossing(model)
     _refresh_assoc_note(model)
     return model
+
+
+def _lock_drawn_zero_crossing(model: dict[str, Any]) -> None:
+    """论文类图：画上去的线不得交叉。画不上的边进 omitted，不画过桥。"""
+    layout = model.get("layout") or {}
+    pos = {
+        str(k): (float(v["x"]), float(v["y"]), float(v["w"]), float(v["h"]))
+        for k, v in layout.items()
+        if isinstance(v, dict) and all(x in v for x in ("x", "y", "w", "h"))
+    }
+    if not pos:
+        model["zero_crossing"] = True
+        return
+    if not model.get("associations_all"):
+        model["associations_all"] = list(model.get("associations") or [])
+    _select_crossing_free_assocs(model, pos)
+    model["zero_crossing"] = True
+    ev = model.setdefault("evidence", {})
+    if isinstance(ev, dict):
+        ev["zero_crossing"] = True
+        ev["assoc_drawn"] = len(model.get("associations") or [])
+        ev["assoc_omitted"] = len(model.get("associations_omitted") or [])
 
 
 def _box_hits(

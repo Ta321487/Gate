@@ -193,6 +193,8 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
             "page_h": 400,
         }
 
+    from app.bake.schema.er_svg import attr_row_center
+
     title = str(table.get("label") or ent)
     attrs = _er_part_attr_cols(table)
     m = len(attrs)
@@ -202,15 +204,13 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
     for c in attrs:
         lab = str(c.get("label") or c.get("name") or "")
         max_rx = max(max_rx, max(28.0, _er_text_w(lab, 11) / 2 + 12))
-    clear_box = math.hypot(ent_w / 2, ent_h / 2) + max_rx + 36
-    if m <= 1:
-        ar = clear_box
-    else:
-        need = (2 * max_rx + 24) / (2 * math.sin(math.pi / m))
-        ar = max(clear_box, need)
-    page_w = int(max(600, 2 * ar + max_rx * 2 + 120))
-    page_h = int(max(500, 2 * ar + max_rx * 2 + 120))
-    cx, cy = page_w / 2.0, page_h / 2.0
+    # 实体在上，属性椭圆排在底边之下
+    pitch = max_rx * 2 + 18.0
+    row_w = max(0, m - 1) * pitch + max_rx * 2
+    page_w = int(max(640, row_w + 120))
+    page_h = int(max(420, 36 + ent_h + max_rx * 2 + 90))
+    cx = page_w / 2.0
+    cy = 24.0 + ent_h / 2.0
 
     cells: list[str] = []
     box_id = stable_cell_id("erp", ent)
@@ -230,9 +230,9 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
         if not cname:
             continue
         lab = str(col.get("label") or cname).strip() or cname
-        ang = (-math.pi / 2.0) if m == 1 else (-math.pi / 2.0 + 2 * math.pi * ai / m)
-        ax = cx + ar * math.cos(ang)
-        ay = cy + ar * math.sin(ang)
+        ax, ay = attr_row_center(
+            ai, m, cx, cy, max_rx, below=ent_h / 2.0, pitch=pitch
+        )
         aw = max(56.0, _er_text_w(lab, 11) + 24)
         ah = 36.0
         attr_id = stable_cell_id("era", f"{ent}.{cname}")
@@ -376,10 +376,77 @@ def class_model_to_drawio(model: dict[str, Any] | None) -> str:
     )
 
 
+def _module_tree_page(node: dict[str, Any], layout_tag: str, *, name: str) -> dict[str, Any]:
+    """一棵功能结构树 → 一页 draw.io，坐标与 SVG 同一套排布。"""
+    from app.bake.schema.modules import (
+        _PAD,
+        _edges,
+        _layout,
+        _presentation_tree,
+        _subtree_width,
+    )
+
+    tree = _presentation_tree(node, layout=layout_tag)
+    positions: dict[str, dict] = {}
+    tree_w = _subtree_width(tree, layout=layout_tag)
+    _layout(tree, tree_w / 2 + _PAD, _PAD, positions, layout=layout_tag)
+    cells: list[str] = []
+    id_map: dict[str, str] = {}
+    max_r = 0.0
+    max_b = 0.0
+    for nid, p in positions.items():
+        cid = stable_cell_id("mod", nid)
+        id_map[nid] = cid
+        style = _MODULE_STYLE
+        if str(p.get("orient") or "") == "v":
+            style = style + "horizontal=0;"
+        cells.append(
+            mx_vertex(
+                cid,
+                str(p.get("label") or nid),
+                x=float(p["x"]),
+                y=float(p["y"]),
+                w=float(p["w"]),
+                h=float(p["h"]),
+                style=style,
+            )
+        )
+        max_r = max(max_r, float(p["x"]) + float(p["w"]))
+        max_b = max(max_b, float(p["y"]) + float(p["h"]))
+    for a, b in _edges(tree):
+        if a not in id_map or b not in id_map:
+            continue
+        cells.append(
+            mx_edge(
+                stable_cell_id("mode", f"{a}_{b}"),
+                source=id_map[a],
+                target=id_map[b],
+                style=_EDGE_CARD,
+            )
+        )
+    return {
+        "id": stable_cell_id("page", str(node.get("id") or name)),
+        "name": name,
+        "cells": cells,
+        "page_w": int(max(640, max_r + 48)),
+        "page_h": int(max(480, max_b + 48)),
+    }
+
+
 def module_model_to_drawio(model: dict[str, Any] | None) -> str:
     from app.bake.schema.modules import iter_nodes
 
     model = model if isinstance(model, dict) else {}
+    if str(model.get("layout") or "") == "identity":
+        root = model.get("root") if isinstance(model.get("root"), dict) else {}
+        pages = []
+        for child in root.get("children") or []:
+            if not isinstance(child, dict):
+                continue
+            lab = str(child.get("label") or "功能结构").strip() or "功能结构"
+            pages.append(_module_tree_page(child, "identity_page", name=f"{lab}功能结构图"))
+        if pages:
+            return build_mxfile_pages(pages)
     nodes = [n for n in iter_nodes(model) if isinstance(n, dict) and n.get("id")]
     # 隐藏节点跳过
     nodes = [n for n in nodes if not n.get("hidden")]

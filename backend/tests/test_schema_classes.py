@@ -387,7 +387,7 @@ class ClassDiagramTests(unittest.TestCase):
         meth = user["methods"][0]["display"]
         self.assertNotIn("@RequestBody", meth)
         self.assertNotIn("HttpSession", meth)
-        self.assertIn("Map", meth)
+        self.assertRegex(meth, r"^\+ [\u4e00-\u9fff]+\(\)$")
 
         full = {
             "classes": [
@@ -647,15 +647,20 @@ public class CategoryController {
                     ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay
                 )
                 self.assertFalse(overlap, f"{ids[i]} overlaps {ids[j]}")
-        self.assertFalse(model.get("zero_crossing"))
+        self.assertTrue(model.get("zero_crossing"))
         self.assertEqual(model.get("assoc_mode"), "elk")
         # 初局改栅格（对齐样例类图的等宽成排），稠密（≥20 边）才退回 ELK
         self.assertEqual(model.get("evidence", {}).get("layout_algo"), "grid")
-        self.assertEqual(len(model["associations"]), 7)
         paths = model.get("_assoc_paths") or []
         self.assertEqual(len(paths), len(model["associations"]))
+        self.assertGreaterEqual(len(model["associations"]), 5)
+        from app.bake.schema.classes import _paths_conflict
+
+        for i in range(len(paths)):
+            for j in range(i + 1, len(paths)):
+                self.assertFalse(_paths_conflict(paths[i], paths[j]))
         svg = render_class_svg(model)
-        self.assertNotIn('data-zero-crossing="1"', svg)
+        self.assertIn('data-zero-crossing="1"', svg)
 
     def test_dense_assoc_svg_draws_all(self) -> None:
         """稠密关联：ELK 初局尽量画全边（允许交叉）。"""
@@ -684,9 +689,15 @@ public class CategoryController {
                 assocs.append({"from": names[0], "to": b})
         model = {"classes": classes, "associations": assocs}
         attach_layout(model)
-        # 同一对类同种关系只画一根线（重合线并成一条）
-        self.assertEqual(len(model["associations"]), len(pairs))
-        self.assertEqual(len(model.get("associations_omitted") or []), 0)
+        # 同一对类同种关系只画一根线；交叉的边不画
+        self.assertLessEqual(len(model["associations"]), len(pairs))
+        self.assertTrue(model.get("zero_crossing"))
+        paths = model.get("_assoc_paths") or []
+        from app.bake.schema.classes import _paths_conflict
+
+        for i in range(len(paths)):
+            for j in range(i + 1, len(paths)):
+                self.assertFalse(_paths_conflict(paths[i], paths[j]))
         svg = render_class_svg(model)
         self.assertIn("uml-assoc", svg)
 
@@ -726,8 +737,9 @@ public class CategoryController {
             ],
         }
         attach_layout(model)
-        self.assertFalse(model.get("zero_crossing"))
-        self.assertEqual(len(model["associations"]), 3)
+        self.assertTrue(model.get("zero_crossing"))
+        self.assertGreaterEqual(len(model["associations"]), 2)
+        self.assertLessEqual(len(model["associations"]), 3)
         svg = render_class_svg(model)
         self.assertIn("uml-assoc", svg)
 
@@ -1086,9 +1098,7 @@ public class CategoryController {
             self.assertNotIn("getList", meth_names)
             for m in notice["methods"]:
                 disp = str(m.get("display") or "")
-                self.assertIn("(", disp)
-                self.assertIn(")", disp)
-                self.assertIn(":", disp)
+                self.assertRegex(disp, r"^\+ [\u4e00-\u9fff]+\(\)$")
 
             # full：保留代码真实方法名
             full = build_class_model(root, display_mode="full")
@@ -1116,14 +1126,14 @@ public class CategoryController {
             self.assertIn("uml-assoc", svg)
             self.assertIn('<path class="uml-assoc"', svg)
             self.assertIn("data-kind=", svg)
-            self.assertIn("uml-open", svg)
+            self.assertIn("uml-fill", svg)
             self.assertIn('data-from=', svg)
             self.assertIn('class="uml-node"', svg)
             self.assertIn("data-cx=", svg)
             self.assertIn("Notice", svg)
             self.assertNotIn(" A ", svg)  # 不过桥
             # 方法栏应有括号形式
-            self.assertRegex(svg, r"\+ (page|add|delete)\(")
+            self.assertRegex(svg, r"\+ (查询|添加|删除)\(")
 
     def test_nudge_layout_improves_cramped_boxes(self) -> None:
         """挤在一起的框：挪框开槽后画线数不降，且路径零交叉。"""
@@ -1489,7 +1499,7 @@ CREATE TABLE `user_favorite` (
             self.assertEqual(class_box_title(by_id["sys_user"]), "User (用户)")
             self.assertEqual(class_box_title(by_id["product"]), "Product (商品)")
             self.assertEqual(
-                class_box_title(by_id["user_favorite"]), "UserFavorite (用户收藏)"
+                class_box_title(by_id["user_favorite"]), "UserFavorite (收藏记录)"
             )
             # 收藏走中间表两端
             fav_ends = {

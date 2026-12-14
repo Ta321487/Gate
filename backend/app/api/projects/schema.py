@@ -526,7 +526,7 @@ async def download_er_mmd(
 async def get_modules(
     project_id: str,
     layout: str = Query("identity", description="identity=按身份 · biz=按业务"),
-    expand_details: bool = Query(False, description="展开【】（）内细节为下一层"),
+    expand_details: bool = Query(True, description="展开操作为功能结构图第三层"),
     force: bool = Query(
         False,
         description="强制重算（绕过图缓存；修 modules.py 清洗后须 true）",
@@ -563,7 +563,7 @@ async def get_modules(
 async def download_modules_svg(
     project_id: str,
     layout: str = Query("identity", description="identity=按身份 · biz=按业务"),
-    expand_details: bool = Query(False, description="展开【】（）内细节为下一层"),
+    expand_details: bool = Query(True, description="展开操作为功能结构图第三层"),
     force: bool = Query(False, description="强制重算（绕过图缓存）"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -610,7 +610,7 @@ async def download_modules_svg(
 async def download_modules_drawio(
     project_id: str,
     layout: str = Query("identity", description="identity=按身份 · biz=按业务"),
-    expand_details: bool = Query(False, description="展开【】（）内细节为下一层"),
+    expand_details: bool = Query(True, description="展开操作为功能结构图第三层"),
     force: bool = Query(False, description="强制重算（绕过图缓存）"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -658,7 +658,7 @@ async def download_modules_drawio(
 async def download_modules_mmd(
     project_id: str,
     layout: str = Query("identity", description="identity=按身份 · biz=按业务"),
-    expand_details: bool = Query(False, description="展开【】（）内细节为下一层"),
+    expand_details: bool = Query(True, description="展开操作为功能结构图第三层"),
     force: bool = Query(False, description="强制重算（绕过图缓存）"),
     db: AsyncSession = Depends(get_db),
 ):

@@ -147,6 +147,14 @@ def _marker_defs() -> str:
         '<path d="M1,1 L10,5 L1,9" fill="none" stroke="#0d9488" stroke-width="1.2"/>'
         "</marker>"
         # 兼容旧 id（悬停脚本可能仍写 uml-assoc）
+        '<marker id="uml-fill" markerWidth="9" markerHeight="8" '
+        'refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">'
+        '<path d="M0,0 L9,4 L0,8 Z" fill="#000" stroke="#000" stroke-width="0.6"/>'
+        "</marker>"
+        '<marker id="uml-fill-hot" markerWidth="9" markerHeight="8" '
+        'refX="9" refY="4" orient="auto" markerUnits="userSpaceOnUse">'
+        '<path d="M0,0 L9,4 L0,8 Z" fill="#0d9488" stroke="#0d9488" stroke-width="0.6"/>'
+        "</marker>"
         '<marker id="uml-assoc" markerWidth="12" markerHeight="10" '
         'refX="10" refY="5" orient="auto" markerUnits="userSpaceOnUse">'
         '<path d="M1,1 L10,5 L1,9" fill="none" stroke="#000" stroke-width="1.2"/>'
@@ -200,16 +208,16 @@ def _edge_marker_attrs(kind: str, *, hot: bool = False) -> tuple[str, str, str]:
         return (
             "",
             f' marker-start="url(#uml-agg{suf})"',
-            f' marker-end="url(#uml-open{suf})"',
+            f' marker-end="url(#uml-fill{suf})"',
         )
     if k == "composition":
         return (
             "",
             f' marker-start="url(#uml-comp{suf})"',
-            f' marker-end="url(#uml-open{suf})"',
+            f' marker-end="url(#uml-fill{suf})"',
         )
-    # association
-    return ("", "", f' marker-end="url(#uml-open{suf})"')
+    # 论文示例的关联是贴边实心箭头，不是开口燕尾
+    return ("", "", f' marker-end="url(#uml-fill{suf})"')
 
 
 def _draw_assoc_path(

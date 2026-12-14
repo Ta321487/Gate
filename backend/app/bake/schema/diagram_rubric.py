@@ -668,6 +668,16 @@ def audit_class_rubric(model: dict[str, Any] | None) -> list[dict[str, str]]:
     if not classes:
         findings.append(_finding("error", "类图无 classes", where="classes"))
         return findings
+    mode = str(model.get("display_mode") or "")
+    assoc_mode = str(model.get("assoc_mode") or "")
+    if mode == "sample" and assoc_mode in ("elk", "grid") and not model.get("zero_crossing"):
+        findings.append(
+            _finding(
+                "error",
+                "论文示例类图仍有交叉线",
+                where="classes.zero_crossing",
+            )
+        )
     for i, a in enumerate(model.get("associations") or []):
         if not isinstance(a, dict):
             continue
@@ -810,12 +820,27 @@ def audit_architecture_rubric(model: dict[str, Any] | None) -> list[dict[str, st
 
 
 def audit_modules_rubric(model: dict[str, Any] | None) -> list[dict[str, str]]:
-    """模块图：有 root；叶子须有 id（文案细则仍走 label_gate）。"""
+    """模块图：有 root；按身份时论文图须一身份一页。"""
     model = model if isinstance(model, dict) else {}
     findings: list[dict[str, str]] = []
     root = model.get("root")
     if not isinstance(root, dict) or not root.get("id"):
         findings.append(_finding("error", "功能模块图缺 root", where="modules.root"))
+        return findings
+    if str(model.get("layout") or "") != "identity":
+        return findings
+    if "figures" not in model:
+        return findings
+    kids = [c for c in (root.get("children") or []) if isinstance(c, dict) and c.get("id")]
+    figs = [f for f in (model.get("figures") or []) if isinstance(f, dict)]
+    if len(figs) != len(kids):
+        findings.append(
+            _finding(
+                "error",
+                f"功能结构图应按身份分页（身份 {len(kids)}，图 {len(figs)}）",
+                where="modules.figures",
+            )
+        )
     return findings
 
 
