@@ -13,7 +13,7 @@
       <ul>
         <li>文字问答（知识库 + 只读查询本系统商品/订单/办理进度等）</li>
         <li>热门问答、满意度反馈、浏览器语音播报</li>
-        <li>上传图片按品类匹配相关知识</li>
+        <li>上传图片：按文件名匹配品类后查知识（不是图像识别）</li>
       </ul>
     </section>
   </div>
@@ -30,7 +30,7 @@ const pageTitle = computed(() => labels.value.aiAssistantPageTitle || 'AI智能�
 const pageLead = computed(
   () =>
     labels.value.aiAssistantPageLead ||
-    '对话咨询、知识问答；可上传图片按品类匹配知识；支持语音播报与满意度反馈。',
+    '对话咨询、知识问答；可上传图片并按文件名匹配品类；支持语音播报与满意度反馈。',
 )
 
 function openFloat() {

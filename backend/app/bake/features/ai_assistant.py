@@ -107,7 +107,7 @@ def attach_ai_assistant_menus(schema: dict[str, Any], proposal_text: str = "") -
         labels.setdefault("aiAssistantPageTitle", "AI智能助手")
         labels.setdefault(
             "aiAssistantPageLead",
-            "对话咨询、知识问答；可上传图片按品类匹配知识；支持语音播报与满意度反馈。",
+            "对话咨询、知识问答；可上传图片并按文件名匹配品类；支持语音播报与满意度反馈。",
         )
     labels.setdefault("aiKnowledgePageTitle", "AI知识库")
     ents = schema.setdefault("entities", {})

@@ -133,17 +133,21 @@ public class AiAssistantController {
         String uid = AdminAuth.requireLogin(session);
         String filename = file == null ? "" : file.getOriginalFilename();
         String cat = AiAssistantStore.resolveCategoryHint(category, filename);
-        String q = question == null || question.isBlank()
-                ? ("请介绍一下" + (cat.isBlank() ? "这类商品" : cat) + "的挑选与保存要点")
-                : question;
-        // 未识别品类时用空串走全库匹配；界面仍显示「通用」（勿把检索锁死在 category=通用）
-        String askCat = cat.isBlank() ? "" : cat;
+        boolean hasUserQuestion = question != null && !question.isBlank();
+        String q = hasUserQuestion
+                ? question.trim()
+                : ("请介绍一下" + (cat.isBlank() ? "相关内容" : cat) + "的要点与注意事项");
+        // 有用户文字：文字+多轮上文为主；品类作软参考不锁知识库
+        // 无文字：按解析品类硬检索；未解析到则全库
+        String askCat = hasUserQuestion ? "" : (cat.isBlank() ? "" : cat);
+        String softCat = hasUserQuestion && !cat.isBlank() ? cat : "";
         String showCat = cat.isBlank() ? "通用" : cat;
-        Map<String, Object> out = AiAssistantStore.ask(uid, q, askCat, appTitle);
+        Map<String, Object> out = AiAssistantStore.ask(uid, q, askCat, appTitle, softCat);
         if (out == null) throw new BizException(ErrorCode.BAD_REQUEST, "问答失败");
         out.put("resolvedCategory", showCat);
         out.put("filename", filename == null ? "" : filename);
         out.put("imageDemo", true);
+        out.put("questionDriven", hasUserQuestion);
         return R.ok(out);
     }
 

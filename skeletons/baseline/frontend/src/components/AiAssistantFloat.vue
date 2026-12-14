@@ -154,9 +154,9 @@ const replyPolishEnabled = ref(false)
 const scrollEl = ref(null)
 
 const statusHint = computed(() => {
-  if (!deepseekConfigured.value) return '未配置 Key · FAQ 回落'
-  if (replyPolishEnabled.value) return 'DeepSeek 优先 · 知识表作上下文'
-  return '已配 Key · 当前直出知识库'
+  if (!deepseekConfigured.value) return '未配置 Key · 知识库回落'
+  if (replyPolishEnabled.value) return 'DeepSeek 已接入 · 知识优先，相关问题可补答'
+  return '已配 Key · 相关问题可补答 · 命中直出知识库'
 })
 
 function toggle() {
@@ -274,14 +274,24 @@ async function ask() {
 async function uploadAsk(option) {
   const fd = new FormData()
   fd.append('file', option.file)
-  if (draft.value.trim()) fd.append('question', draft.value.trim())
+  const typed = draft.value.trim()
+  if (typed) fd.append('question', typed)
   if (category.value.trim()) fd.append('category', category.value.trim())
   asking.value = true
   try {
     const res = await http.post('/api/ai-assistant/ask-image', fd)
-    if (res.data?.resolvedCategory) {
-      category.value = res.data.resolvedCategory
-      ElMessage.success(`已识别品类：${res.data.resolvedCategory}`)
+    const resolved = res.data?.resolvedCategory
+    if (typed) {
+      // 文字为主：不覆盖用户下拉，保留会话里的分类上下文
+      ElMessage.success(
+        resolved && resolved !== '通用'
+          ? `已按文字提问（结合上文）；文件名参考品类：${resolved}`
+          : '已按文字提问（结合上文）',
+      )
+      draft.value = ''
+    } else if (resolved) {
+      category.value = resolved
+      ElMessage.success(`已按文件名匹配品类：${resolved}`)
     }
     await loadMessages()
     await loadHot()

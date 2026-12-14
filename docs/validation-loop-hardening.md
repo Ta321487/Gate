@@ -81,7 +81,7 @@
 
 | 子项 | 落点 | 验收 |
 |------|------|------|
-| 未命中 | 保持：无 FAQ 且无业务摘录 → `REPLY_NO_FAQ`，**不调** DeepSeek | 契约测钉死 |
+| 未命中 | 无 FAQ/业务摘录：有 Key → `askDomainOpen` 域内常识补答（`deepseek+domain`）；无 Key/失败 → 中性 `REPLY_NO_FAQ`（禁「在售商品」腔） | 契约测钉死 |
 | 交付默认 | `thesis.ai-reply-polish` 默认关 → 命中只返回种子 `content` | 有 Key 也不改写 |
 | 演示可开 | 开关 / `AI_REPLY_POLISH=true` 时允许口语化 | 与交付默认分测 |
 

@@ -358,14 +358,26 @@ class TestAiAssistantScan(unittest.TestCase):
         self.assertIn("/admin/feedback", ctrl)
         self.assertIn("pageAdminMessages", store)
         self.assertIn("pageAdminFeedback", store)
-        self.assertIn("列出商品时必须带上业务数据里的规格", store)
+        self.assertIn("不得编造摘录中不存在的业务记录或数据", store)
+        self.assertIn("须分别写清各自规格或关键属性", store)
         self.assertIn("keepCatalogSpecs", store)
         self.assertIn("toBuyerReply", store)
         self.assertIn("sanitizeUserReply", store)
-        self.assertIn("禁止把【条目】", store)
+        self.assertIn("禁止把内部摘录标记", store)
+        self.assertNotIn("列出商品时必须带上业务数据里的规格", store)
+        self.assertNotIn("货架上没写这项", store)
         self.assertNotIn("请管理员", store)
-        self.assertIn("没查到对应的在售商品或说明", store)
+        self.assertIn("暂时没有匹配到相关说明", store)
+        self.assertNotIn("没查到对应的在售商品或说明", store)
+        self.assertIn("askDomainOpen", store)
+        self.assertIn("deepseek+domain", store)
+        self.assertIn("softTopicHints", store)
         self.assertNotIn("answer = bizExcerpt;", store)
+        vue_float_hint = (sk / "frontend/src/components/AiAssistantFloat.vue").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("相关问题可补答", vue_float_hint)
+        self.assertNotIn("DeepSeek 优先 · 知识表作上下文", vue_float_hint)
         vue_float = (sk / "frontend/src/components/AiAssistantFloat.vue").read_text(
             encoding="utf-8"
         )
@@ -383,7 +395,8 @@ class TestAiAssistantScan(unittest.TestCase):
         self.assertIn("answerMentionsSpec", biz)
         self.assertIn("compactText", biz)
         self.assertNotIn('answer.trim() + "\\n\\n"', biz)
-        self.assertIn("禁止再问要哪一种", store)
+        self.assertIn("禁止再罗列其它选项反复追问", store)
+        self.assertNotIn("禁止再问要哪一种", store)
         self.assertIn("appendPublicAttrs", biz)
         self.assertIn("appendCatalogByPublicValue", biz)
         self.assertIn("questionMentionsPublicValue", biz)
@@ -731,6 +744,16 @@ class TestAiAssistantBake(unittest.TestCase):
         ).read_text(encoding="utf-8")
         # 图片未识别品类时显示「通用」须全库检索，禁止只查 category=通用
         self.assertIn("isBroadKnowledgeCategory", store_java)
+        self.assertIn("categoryFromFilename", store_java)
+        # 分类与图片同选：文件名能识别时优先图片侧（先 fromFile，再用户分类）
+        hint_block = store_java.split(
+            "public static String resolveCategoryHint", 1
+        )[1].split("static String categoryFromFilename", 1)[0]
+        self.assertIn("fromFile = categoryFromFilename", hint_block)
+        self.assertLess(
+            hint_block.find("fromFile = categoryFromFilename"),
+            hint_block.find("category == null"),
+        )
         ctrl_java = (
             root
             / "skeletons"
@@ -745,6 +768,33 @@ class TestAiAssistantBake(unittest.TestCase):
             / "AiAssistantController.java"
         ).read_text(encoding="utf-8")
         self.assertIn("askCat", ctrl_java)
+        self.assertIn("softCat", ctrl_java)
+        self.assertIn("questionDriven", ctrl_java)
+        self.assertIn("hasUserQuestion", ctrl_java)
+        # 有文字时不锁分类；无文字才按解析品类检索
+        self.assertIn('askCat = hasUserQuestion ? ""', ctrl_java)
+        # 有文字时品类作软参考，并带入多轮上文对齐
+        self.assertIn("softCat = hasUserQuestion && !cat.isBlank() ? cat : \"\"", ctrl_java)
+        self.assertIn("ask(uid, q, askCat, appTitle, softCat)", ctrl_java)
+        float_vue = (
+            root
+            / "skeletons"
+            / "baseline"
+            / "frontend"
+            / "src"
+            / "components"
+            / "AiAssistantFloat.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn("结合上文", float_vue)
+        # 有文字提问时不覆盖用户已选分类，避免冲掉会话上下文
+        upload_block = float_vue.split("async function uploadAsk", 1)[1].split(
+            "function stopSpeak", 1
+        )[0]
+        self.assertIn("if (typed)", upload_block)
+        typed_idx = upload_block.find("if (typed)")
+        overwrite_idx = upload_block.find("category.value = resolved")
+        self.assertGreater(overwrite_idx, typed_idx)
+        self.assertIn("else if (resolved)", upload_block[typed_idx:])
 
         stores = [
             root
@@ -786,6 +836,16 @@ class TestAiAssistantBake(unittest.TestCase):
         for path in stores:
             txt = path.read_text(encoding="utf-8")
             self.assertIn("REPLY_NO_FAQ", txt, path.name)
+            self.assertIn("暂时没有匹配到相关说明", txt, path.name)
+            self.assertNotIn("没查到对应的在售商品或说明", txt, path.name)
+            self.assertIn("askDomainOpen", txt, path.name)
+            self.assertIn("softCategory", txt, path.name)
+            self.assertIn("excerptCat", txt, path.name)
+            self.assertIn("参考品类", txt, path.name)
+            self.assertIn("必须承接本会话上文", txt, path.name)
+            self.assertIn("askDomainOpen(appTitle, username, q, soft)", txt, path.name)
+            self.assertIn("deepseek+domain", txt, path.name)
+            self.assertIn("categoryFromFilename", txt, path.name)
             self.assertIn("isReplyPolishEnabled", txt, path.name)
             self.assertIn("DeepSeekClient.configured() && isReplyPolishEnabled()", txt, path.name)
             self.assertIn('faq.get("content")', txt, path.name)

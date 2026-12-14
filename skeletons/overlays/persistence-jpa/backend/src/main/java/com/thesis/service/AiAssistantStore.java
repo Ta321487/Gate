@@ -17,10 +17,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
- * AI 助手岛：知识条目 + 会话消息 + 满意度。
- * 回答优先只读业务摘录（AiBizContext→现有 Store）与 FAQ；无命中不调用大模型自由发挥。
+ * AI 助手：知识条目 + 会话消息 + 满意度。
+ * 回答优先只读业务摘录（AiBizContext→现有 Store）与知识库；
+ * 未命中但已过偏题/敏感闸时，有 DeepSeek Key 可按业务相关常识补答（禁止编造未提供的业务数据）。
  */
 public class AiAssistantStore {
 
@@ -30,13 +32,13 @@ public class AiAssistantStore {
     /** 无关问题固定婉拒 */
     private static final String REPLY_OFF_TOPIC =
             "我只能回答与本系统业务、流程或知识库相关的问题。请换一个与本平台功能有关的问法。";
-    /** 无 FAQ 且无业务数据：不调大模型补答 */
+    /** 无 FAQ/业务摘录且无 Key 或补答失败时的回落提示 */
     private static final String REPLY_NO_FAQ =
-            "没查到对应的在售商品或说明。换个品名或问法再试试。";
+            "暂时没有匹配到相关说明。可以换个问法，或点上方热门问题试试。";
     private static Boolean tableReady;
     /**
-     * 交付默认关润色：有 Key 也只吐 FAQ/业务摘录原文。
-     * 由 {@code thesis.ai-reply-polish} / 环境变量 {@code AI_REPLY_POLISH} 打开；禁止靠拔 Key 关润色。
+     * 默认关润色：有 Key 也只返回知识库/业务摘录原文。
+     * 由 {@code thesis.ai-reply-polish} / 环境变量 {@code AI_REPLY_POLISH} 打开。
      */
     private static volatile boolean replyPolishEnabled = false;
 
@@ -122,11 +124,22 @@ public class AiAssistantStore {
         return m;
     }
 
-    /** 图片品类映射：文件名/用户指定分类 → 规范化分类名（跨域常见词，非 CNN） */
+    /**
+     * 图片品类映射：文件名 / 用户指定分类 → 规范化分类名（跨域常见词，非 CNN）。
+     * 文件名能识别时优先图片侧，避免下拉分类盖住识图结果；文件名无线索时再用用户分类。
+     */
     public static String resolveCategoryHint(String category, String filename) {
+        String fromFile = categoryFromFilename(filename);
+        if (!fromFile.isBlank()) return clip(fromFile, 64);
         String c = category == null ? "" : category.trim();
         if (!c.isBlank()) return clip(c, 64);
+        return "";
+    }
+
+    /** 仅从文件名启发式映射；无命中返回空串。 */
+    static String categoryFromFilename(String filename) {
         String f = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
+        if (f.isBlank()) return "";
         if (f.contains("水果") || f.contains("fruit") || f.contains("apple") || f.contains("橙") || f.contains("莓")) {
             return "水果";
         }
@@ -203,6 +216,62 @@ public class AiAssistantStore {
         return best;
     }
 
+    /** 口令、令牌等敏感列名的匹配规则（对照当前库 COLUMN_NAME）。 */
+    private static final Pattern SENSITIVE_COL_NAME = Pattern.compile(
+            "(?i)(password|passwd|(^|_)pwd($|_)|secret|salt|token|api_?key|access_key|"
+                    + "private_key|public_key|id_card|idcard|bank_card|credit_card|"
+                    + "access_password|session_?id|jdbc)");
+
+    private static volatile List<String> sensitiveColumnCache;
+
+    /** 读取当前库中的敏感列名；读失败则视为无敏感列。 */
+    static List<String> sensitiveColumns() {
+        List<String> cached = sensitiveColumnCache;
+        if (cached != null) return cached;
+        List<String> out = new ArrayList<>();
+        try {
+            List<String> cols = db().query(
+                    "SELECT DISTINCT COLUMN_NAME FROM information_schema.COLUMNS "
+                            + "WHERE TABLE_SCHEMA=DATABASE()",
+                    (rs, i) -> rs.getString(1));
+            if (cols != null) {
+                for (String col : cols) {
+                    if (col == null || col.isBlank()) continue;
+                    if (SENSITIVE_COL_NAME.matcher(col).find()) {
+                        out.add(col.trim().toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            out = List.of();
+        }
+        sensitiveColumnCache = List.copyOf(out);
+        return sensitiveColumnCache;
+    }
+
+    /**
+     * 是否在打听敏感字段：问句命中当前库敏感列名则拒答；
+     * 若库中有 password 类列，同时把「密码」「口令」视为同义问法。
+     */
+    static boolean looksSensitive(String question) {
+        if (question == null || question.isBlank()) return false;
+        String q = question.toLowerCase(Locale.ROOT);
+        List<String> cols = sensitiveColumns();
+        boolean hasPasswordCol = false;
+        for (String col : cols) {
+            if (q.contains(col)) return true;
+            String compact = col.replace("_", "");
+            if (compact.length() >= 4 && q.contains(compact)) return true;
+            if (col.contains("password") || col.contains("passwd") || col.contains("pwd")) {
+                hasPasswordCol = true;
+            }
+        }
+        if (hasPasswordCol && (q.contains("密码") || q.contains("口令"))) {
+            return true;
+        }
+        return false;
+    }
+
     /** 明显偏离业务助手：写诗/写代码/算题/闲聊等 */
     static boolean looksOffTopic(String question) {
         if (question == null || question.isBlank()) return false;
@@ -264,59 +333,132 @@ public class AiAssistantStore {
         db().update("UPDATE sys_ai_knowledge SET hit_count=hit_count+1 WHERE id=?", id);
     }
 
+    /** 未命中时可选话题对齐：热门知识标题，不全文喂模型 */
+    static String softTopicHints(int limit) {
+        List<Map<String, Object>> hot = hotKnowledge(limit);
+        if (hot == null || hot.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (Map<String, Object> row : hot) {
+            String t = String.valueOf(row.getOrDefault("title", "")).trim();
+            String c = String.valueOf(row.getOrDefault("category", "")).trim();
+            if (t.isBlank()) continue;
+            if (sb.length() > 0) sb.append("；");
+            sb.append(t);
+            if (!c.isBlank()) sb.append("（").append(c).append("）");
+        }
+        return sb.toString();
+    }
+
+    /** 知识/业务未命中时的相关补答：可用常识，禁止编造本系统未提供的业务数据。 */
+    static String askDomainOpen(String appTitle, String username, String question, String softCategory) {
+        String title = (appTitle == null || appTitle.isBlank()) ? "本系统" : clip(appTitle, 80);
+        StringBuilder sys = new StringBuilder();
+        sys.append("你是「").append(title).append("」的智能助手。");
+        sys.append("本地知识库与业务摘录未直接命中本问题。");
+        sys.append("请用简洁中文，结合本系统业务相关的常识回答。");
+        sys.append("禁止编造本系统未在知识库或业务摘录中提供的具体业务数据（如单号、状态、数量、金额、账号口令等）。");
+        sys.append("若问题与本平台业务明显无关，简短说明只能回答业务相关问题。");
+        sys.append("不得写诗、写代码、闲聊，不得替用户提交业务操作或改状态。");
+        sys.append("必须承接本会话上文已提到的对象或问题，用户短追问时不要装作不记得。");
+        String soft = clip(softCategory, 64);
+        if (!soft.isBlank()) {
+            sys.append("\n【参考品类（来自文件名或下拉，仅供对齐，以用户文字与上文为准）】").append(soft);
+        }
+        String hints = softTopicHints(6);
+        if (!hints.isBlank()) {
+            sys.append("\n【本站相关话题（仅供对齐，不是唯一依据）】").append(hints);
+        }
+        List<Map<String, String>> msgs = new ArrayList<>();
+        msgs.add(Map.of("role", "system", "content", sys.toString()));
+        appendRecentChatTurns(msgs, username, question);
+        msgs.add(Map.of("role", "user", "content", question));
+        return DeepSeekClient.chat(msgs);
+    }
+
     public static Map<String, Object> ask(String username, String question, String categoryHint) {
-        return ask(username, question, categoryHint, null);
+        return ask(username, question, categoryHint, null, null);
     }
 
     public static Map<String, Object> ask(
             String username, String question, String categoryHint, String appTitle) {
+        return ask(username, question, categoryHint, appTitle, null);
+    }
+
+    /**
+     * @param categoryHint 硬分类：非空则知识匹配锁在该分类
+     * @param softCategory 软参考：不锁知识库，供业务摘录与大模型对齐（图片+文字同选时用）
+     */
+    public static Map<String, Object> ask(
+            String username, String question, String categoryHint, String appTitle, String softCategory) {
         if (!ready()) return null;
         String q = clip(question, MSG_MAX);
         if (q.isBlank()) return null;
         String cat = clip(categoryHint, 64);
-        saveMessage(username, "user", q, "user", cat);
+        String soft = clip(softCategory, 64);
+        String excerptCat = !cat.isBlank() ? cat : soft;
+        String saveCat = !cat.isBlank() ? cat : soft;
+        saveMessage(username, "user", q, "user", saveCat);
 
         String answer;
         String source;
         Map<String, Object> faq = null;
         String bizExcerpt = null;
 
-        if (looksOffTopic(q)) {
+        if (looksSensitive(q)) {
+            answer = REPLY_SENSITIVE;
+            source = "sensitive";
+        } else if (looksOffTopic(q)) {
             answer = REPLY_OFF_TOPIC;
             source = "off_topic";
         } else {
             String priorUser = findPriorSubstantiveUserQuestion(username, q);
-            bizExcerpt = AiBizContext.buildExcerpt(username, q, cat, priorUser);
+            bizExcerpt = AiBizContext.buildExcerpt(username, q, excerptCat, priorUser);
             faq = matchFaq(q, cat);
+            // 业务摘录已命中条目时，勿用常识类知识盖住摘录里的数量/金额等事实
             if (AiBizContext.hasCatalogItems(bizExcerpt)
                     && (AiBizContext.looksLikeShelfProbe(q) || AiBizContext.isSessionFollowUp(q)
                     || (priorUser != null && !priorUser.isBlank()))) {
                 faq = null;
             }
             if ((bizExcerpt == null || bizExcerpt.isBlank()) && faq == null) {
-                answer = REPLY_NO_FAQ;
+                // 未命中：有 Key 则允许业务相关常识补答（带多轮上文 + 软品类）
+                answer = null;
                 source = "fallback";
+                if (DeepSeekClient.configured()) {
+                    String llm = askDomainOpen(appTitle, username, q, soft);
+                    if (llm != null && !llm.isBlank()) {
+                        answer = llm;
+                        source = "deepseek+domain";
+                    }
+                }
+                if (answer == null || answer.isBlank()) {
+                    answer = REPLY_NO_FAQ;
+                    source = "fallback";
+                }
             } else {
                 if (faq != null && cat.isBlank() && faq.get("category") != null) {
                     cat = String.valueOf(faq.get("category"));
                 }
                 answer = null;
                 source = faq != null ? "faq" : "biz";
-                // 交付默认不润色：有 Key 也不改写；仅开关打开才走口语化
+                // 默认不润色：有 Key 也不改写；仅开关打开才走口语化
                 if (DeepSeekClient.configured() && isReplyPolishEnabled()) {
                     String title = (appTitle == null || appTitle.isBlank()) ? "本系统" : clip(appTitle, 80);
                     StringBuilder sys = new StringBuilder();
                     sys.append("你是「").append(title).append("」的智能助手。");
                     sys.append("只能依据下方提供的【业务数据】与【知识摘录】用简洁中文回答，");
-                    sys.append("可稍作口语化改写，不得编造列表中不存在的商品/订单/工单，");
-                    sys.append("不得写诗、写代码或闲聊，不得替用户下单或改状态。");
-                    sys.append("列出商品时必须带上业务数据里的规格（同名不同价的两条要写出各自规格，禁止只报品名和价格）。");
-                    sys.append("禁止把【条目】【购物车】【我的订单】等内部摘录原样贴进回答，禁止输出 available 等英文状态。");
-                    sys.append("用户问商品时根据条目里的非敏感字段回答（规格、库存、价格、产地、采摘、简介等）；");
-                    sys.append("条目没写的字段就说货架上没写这项，禁止让用户去找管理员补知识库。");
-                    sys.append("空购物车和暂无订单不要主动说。");
-                    sys.append("必须承接本会话上文已提到的商品/问题，用户短追问时不要装作不记得。");
-                    sys.append("用户已选定某一规格后只确认该规格、价格和库存，禁止再列出其它规格，禁止再问要哪一种。");
+                    sys.append("可稍作口语化改写，不得编造摘录中不存在的业务记录或数据，");
+                    sys.append("不得写诗、写代码或闲聊，不得替用户提交业务操作或改状态。");
+                    sys.append("若业务数据中有多条同名不同规格或属性的记录，须分别写清各自规格或关键属性，禁止只报名称和金额。");
+                    sys.append("禁止把内部摘录标记或英文状态字段原样贴进回答。");
+                    sys.append("用户问某条业务记录时，只根据摘录里已有的非敏感字段回答；");
+                    sys.append("摘录没写的字段就说明当前没有这项信息，禁止让用户去找管理员补知识库。");
+                    sys.append("不要主动汇报空列表或「暂无」类状态，除非用户明确在问。");
+                    sys.append("必须承接本会话上文已提到的对象或问题，用户短追问时不要装作不记得。");
+                    sys.append("用户已选定某一规格或某一条记录后，只确认该条及相关数据，禁止再罗列其它选项反复追问。");
+                    if (!soft.isBlank() && cat.isBlank()) {
+                        sys.append("\n【参考品类（来自文件名或下拉，仅供对齐，以用户文字与上文为准）】").append(soft);
+                    }
                     if (bizExcerpt != null && !bizExcerpt.isBlank()) {
                         sys.append("\n【业务数据】\n").append(clip(bizExcerpt, 2500));
                     }
@@ -341,7 +483,7 @@ public class AiAssistantStore {
                         }
                     }
                 }
-                // 关润色 / 无 Key / LLM 失败：有 FAQ 则吐种子原文（契约）；勿让空货架 biz 抢答
+                // 关润色 / 无 Key / LLM 失败：有知识则吐原文（契约）；勿让空业务摘录抢答
                 if (answer == null || answer.isBlank()) {
                     if (faq != null) {
                         answer = String.valueOf(faq.get("content"));
@@ -359,7 +501,8 @@ public class AiAssistantStore {
         if (answer != null && !answer.isBlank()) {
             answer = AiBizContext.sanitizeUserReply(answer, bizExcerpt);
         }
-        Map<String, Object> assistant = saveMessage(username, "assistant", answer, source, cat);
+        String outCat = !cat.isBlank() ? cat : soft;
+        Map<String, Object> assistant = saveMessage(username, "assistant", answer, source, outCat);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("reply", assistant);
         out.put("source", source);
