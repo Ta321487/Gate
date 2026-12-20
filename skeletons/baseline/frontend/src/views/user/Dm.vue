@@ -136,7 +136,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../../api/http'
 import { formatRelative } from '../../utils/dates.js'
-import { schemaLabels } from '../../utils/domainSchema.js'
+import { getSchema, schemaLabels } from '../../utils/domainSchema.js'
 
 /** 常用表情条：毕设沉浸，非独立表情包工程 */
 const emojiPreset = [
@@ -145,6 +145,7 @@ const emojiPreset = [
 ]
 
 const labels = computed(() => schemaLabels())
+const shopCs = computed(() => !!getSchema()?.dmShopCs)
 /** 仅商家岗位用「买家」话术；勿把 /admin 平台总管也当成商家台 */
 const merchantDesk = computed(() => {
   const post = (localStorage.getItem('staffPost') || '').trim()
@@ -257,9 +258,29 @@ async function loadConversations() {
   conversations.value = res.data || []
 }
 
+function isShopMerchantPeer(p) {
+  if (!p || p.superAdmin === true || Number(p.superAdmin) === 1) return false
+  const post = String(p.staffPost || p.staff_post || '').trim()
+  return p.role === 'admin' && post === 'shop_merchant'
+}
+
+function isBuyerPeer(p) {
+  if (!p || p.superAdmin === true || Number(p.superAdmin) === 1) return false
+  return p.role !== 'admin'
+}
+
 async function loadPeers() {
   const res = await http.get('/api/dm/peers')
-  peerOptions.value = res.data || []
+  let list = Array.isArray(res.data) ? res.data : []
+  // 店铺客服：按当前台再收窄，避免总管/错台把买家塞进「选择店铺商家」
+  if (shopCs.value) {
+    if (merchantDesk.value || platformDesk.value) {
+      list = list.filter(isBuyerPeer)
+    } else {
+      list = list.filter(isShopMerchantPeer)
+    }
+  }
+  peerOptions.value = list
 }
 
 async function loadMessages({ full = false } = {}) {

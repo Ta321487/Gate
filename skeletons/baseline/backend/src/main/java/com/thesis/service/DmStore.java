@@ -125,19 +125,23 @@ public class DmStore {
             if (self == null) return out;
             String sql;
             if (self.superAdmin) {
-                sql = "SELECT username, nickname, role, avatar_url FROM sys_user "
+                // 总管：买家 + 入驻商家（禁止无过滤全站，否则用户端「联系商家」会列出买家）
+                sql = "SELECT username, nickname, role, avatar_url, staff_post, super_admin FROM sys_user "
                         + "WHERE username<>? AND (enabled IS NULL OR enabled=1) "
+                        + "AND IFNULL(super_admin,0)=0 "
+                        + "AND (role<>'admin' OR (role='admin' AND IFNULL(staff_post,'')='shop_merchant')) "
                         + "ORDER BY role DESC, id ASC LIMIT ?";
                 return db().query(sql, (rs, i) -> mapPeer(rs), u, lim);
             }
             if (isMerchant(self)) {
-                sql = "SELECT username, nickname, role, avatar_url FROM sys_user "
+                sql = "SELECT username, nickname, role, avatar_url, staff_post, super_admin FROM sys_user "
                         + "WHERE username<>? AND (enabled IS NULL OR enabled=1) "
                         + "AND role<>'admin' "
                         + "ORDER BY id ASC LIMIT ?";
                 return db().query(sql, (rs, i) -> mapPeer(rs), u, lim);
             }
-            sql = "SELECT username, nickname, role, avatar_url FROM sys_user "
+            // 买家：只能选入驻商家
+            sql = "SELECT username, nickname, role, avatar_url, staff_post, super_admin FROM sys_user "
                     + "WHERE username<>? AND (enabled IS NULL OR enabled=1) "
                     + "AND role='admin' AND IFNULL(super_admin,0)=0 "
                     + "AND IFNULL(staff_post,'')='shop_merchant' "
@@ -145,7 +149,7 @@ public class DmStore {
             return db().query(sql, (rs, i) -> mapPeer(rs), u, lim);
         }
         return db().query(
-                "SELECT username, nickname, role, avatar_url FROM sys_user "
+                "SELECT username, nickname, role, avatar_url, staff_post, super_admin FROM sys_user "
                         + "WHERE username<>? AND (enabled IS NULL OR enabled=1) "
                         + "ORDER BY role DESC, id ASC LIMIT ?",
                 (rs, i) -> mapPeer(rs),
@@ -160,6 +164,16 @@ public class DmStore {
         m.put("role", rs.getString("role"));
         String av = rs.getString("avatar_url");
         m.put("avatarUrl", av == null ? "" : av.trim());
+        String post = rs.getString("staff_post");
+        m.put("staffPost", post == null ? "" : post.trim());
+        Object sa = rs.getObject("super_admin");
+        boolean superAdmin = false;
+        if (sa instanceof Number) {
+            superAdmin = ((Number) sa).intValue() != 0;
+        } else if (sa instanceof Boolean) {
+            superAdmin = (Boolean) sa;
+        }
+        m.put("superAdmin", superAdmin);
         return m;
     }
 

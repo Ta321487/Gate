@@ -20,6 +20,9 @@ public interface DmMapper {
 
     List<Map<String, Object>> selectBuyerPeers(@Param("me") String me, @Param("limit") int limit);
 
+    /** 店铺客服·总管：买家 + 入驻商家 */
+    List<Map<String, Object>> selectShopCsAdminPeers(@Param("me") String me, @Param("limit") int limit);
+
     List<Map<String, Object>> selectConversationPeers(@Param("me") String me);
 
     List<Map<String, Object>> selectMessages(

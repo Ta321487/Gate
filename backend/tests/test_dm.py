@@ -337,6 +337,38 @@ class DmCapabilityTests(unittest.TestCase):
         self.assertIn("删除会话", vue)
         self.assertIn("/api/dm/conversations", vue)
 
+    def test_shop_cs_peers_exclude_buyers_on_user_desk(self) -> None:
+        """店铺客服：用户端「联系商家」不得列出买家；总管 peers 也不得全站无滤。"""
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[2]
+        narrow = (
+            "role<>'admin' OR (role='admin' AND IFNULL(staff_post,'')='shop_merchant')"
+        )
+        for rel in (
+            "skeletons/baseline/backend/src/main/java/com/thesis/service/DmStore.java",
+            "skeletons/overlays/persistence-jpa/backend/src/main/java/com/thesis/service/DmStore.java",
+        ):
+            text = (root / rel).read_text(encoding="utf-8")
+            self.assertIn("shop_merchant", text, rel)
+            self.assertIn(narrow, text, rel)
+        mybatis_store = (
+            root
+            / "skeletons/overlays/persistence-mybatis/backend/src/main/java/com/thesis/service/DmStore.java"
+        ).read_text(encoding="utf-8")
+        self.assertIn("selectShopCsAdminPeers", mybatis_store)
+        mybatis_xml = (
+            root
+            / "skeletons/overlays/persistence-mybatis/backend/src/main/resources/mapper/DmMapper.xml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("selectShopCsAdminPeers", mybatis_xml)
+        self.assertIn(narrow, mybatis_xml.replace("&lt;", "<").replace("&gt;", ">"))
+        vue = (
+            root / "skeletons/baseline/frontend/src/views/user/Dm.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn("isShopMerchantPeer", vue)
+        self.assertIn("shopCs.value", vue)
+
 
 if __name__ == "__main__":
     unittest.main()

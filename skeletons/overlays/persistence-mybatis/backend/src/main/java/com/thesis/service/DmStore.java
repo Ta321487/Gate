@@ -112,17 +112,40 @@ public class DmStore {
         int lim = limit < 1 ? 50 : Math.min(limit, 100);
         String u = me.trim();
         if (!shopCustomerService) {
-            return mapper().selectPeers(u, lim);
+            return normalizePeers(mapper().selectPeers(u, lim));
         }
         UserStore.Profile self = UserStore.get(u);
         if (self == null) return List.of();
         if (self.superAdmin) {
-            return mapper().selectPeers(u, lim);
+            return normalizePeers(mapper().selectShopCsAdminPeers(u, lim));
         }
         if (isMerchant(self)) {
-            return mapper().selectBuyerPeers(u, lim);
+            return normalizePeers(mapper().selectBuyerPeers(u, lim));
         }
-        return mapper().selectMerchantPeers(u, lim);
+        return normalizePeers(mapper().selectMerchantPeers(u, lim));
+    }
+
+    private static List<Map<String, Object>> normalizePeers(List<Map<String, Object>> raw) {
+        if (raw == null || raw.isEmpty()) return List.of();
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> row : raw) {
+            if (row == null) continue;
+            Map<String, Object> m = new LinkedHashMap<>(row);
+            Object sa = m.get("superAdmin");
+            if (sa == null) sa = m.get("super_admin");
+            boolean superAdmin = false;
+            if (sa instanceof Number) {
+                superAdmin = ((Number) sa).intValue() != 0;
+            } else if (sa instanceof Boolean) {
+                superAdmin = (Boolean) sa;
+            }
+            m.put("superAdmin", superAdmin);
+            Object post = m.get("staffPost");
+            if (post == null) post = m.get("staff_post");
+            m.put("staffPost", post == null ? "" : String.valueOf(post).trim());
+            out.add(m);
+        }
+        return out;
     }
 
     public static List<Map<String, Object>> conversations(String me) {

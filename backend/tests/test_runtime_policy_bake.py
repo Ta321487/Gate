@@ -191,10 +191,16 @@ def test_trade_binder_render_has_no_ticket_or_foreign_yml():
     assert "thesis.use-quota" in out
     assert "thesis.after-sale-days" in out
     assert "BrowseHistoryStore" not in out
+    assert "SeatStore" not in out
     mounted = render_trade_domain_binder(
         "com.campus.agri_mall.config", browse_history=True
     )
     assert "BrowseHistoryStore.configure" in mounted
+    seated = render_trade_domain_binder(
+        "com.campus.perf_ticket_seat.config", seat_select=True
+    )
+    assert "SeatStore.configure(AppPolicy.SEAT_SELECT_ENABLED)" in seated
+    assert "import com.campus.perf_ticket_seat.service.SeatStore;" in seated
 
 
 def test_partial_runtime_uses_catalog_item_table_not_skeleton_default():
@@ -388,6 +394,7 @@ def test_scrub_archive_and_login(tmp_path: Path):
     assert "查寝" not in arch
     login = (fe / "Login.vue").read_text(encoding="utf-8")
     assert "DOM-[A-Z]{2,}" not in login
+    assert "开题报告" not in login
     leaks = scan_policy_lean_leaks(tmp_path, spec)
     assert not any(x.startswith("archive_foreign:") for x in leaks)
     assert "login_factory:DOM_pattern" not in leaks
