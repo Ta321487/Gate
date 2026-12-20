@@ -1,12 +1,14 @@
 """人工拖过的 E-R 图：按当前表结构指纹存整张 SVG。
 
 指纹对得上才在打开时盖过自动排版。网格不在这张 SVG 里。
+也可从 SVG 抽出框心坐标，供 Draw.io 导出对齐厂内手调/预览。
 """
 
 from __future__ import annotations
 
 import json
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,10 @@ from app.bake.schema.diagram_cache import param_key, source_fingerprint
 _DIR = Path("islands") / "er_view"
 _MAX_SVG = 1_500_000
 _SVG_RE = re.compile(r"<svg\b", re.I)
+_TRANSLATE_RE = re.compile(
+    r"translate\(\s*([-\d.]+)(?:[,\s]+)([-\d.]+)\s*\)",
+    re.I,
+)
 
 
 def view_params(
@@ -100,3 +106,106 @@ def clear_user_svg(
         return False
     path.unlink()
     return True
+
+
+def _svg_local(tag: str) -> str:
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
+
+def _svg_translate(transform: str | None) -> tuple[float, float]:
+    m = _TRANSLATE_RE.search(transform or "")
+    if not m:
+        return 0.0, 0.0
+    return float(m.group(1)), float(m.group(2))
+
+
+def _svg_text(el: ET.Element) -> str:
+    parts: list[str] = []
+    for node in el.iter():
+        if _svg_local(node.tag) == "text" and node.text:
+            parts.append(str(node.text).strip())
+    return "".join(parts).strip()
+
+
+def layout_boxes_from_er_svg(svg: str | None) -> dict[str, Any]:
+    """从厂内 E-R SVG（含手调 transform）抽出节点框。
+
+    返回::
+        {
+          "entities": {表名: {cx, cy, hw, hh}},
+          "rels": [{left, right, label, cx, cy, hw, hh}],
+          "attrs": { "表.列": {cx, cy, rx, ry} },
+        }
+    解析失败或无节点 → 空字典字段，调用方回退栅格排版。
+    """
+    empty: dict[str, Any] = {"entities": {}, "rels": [], "attrs": {}}
+    text = (svg or "").strip()
+    if not text or not _SVG_RE.search(text):
+        return empty
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return empty
+
+    entities: dict[str, dict[str, float]] = {}
+    rels: list[dict[str, Any]] = []
+    attrs: dict[str, dict[str, float]] = {}
+
+    for el in root.iter():
+        if _svg_local(el.tag) != "g":
+            continue
+        cls = str(el.get("class") or "")
+        if "er-node" not in cls.split():
+            continue
+        kind = str(el.get("data-kind") or "").strip()
+        nid = str(el.get("data-id") or "").strip()
+        if not nid:
+            continue
+        dx, dy = _svg_translate(el.get("transform"))
+        try:
+            cx = float(el.get("data-cx") or 0) + dx
+            cy = float(el.get("data-cy") or 0) + dy
+        except (TypeError, ValueError):
+            continue
+
+        if kind == "entity" and nid.startswith("entity:"):
+            name = nid[7:]
+            try:
+                hw = float(el.get("data-hw") or 40)
+                hh = float(el.get("data-hh") or 22)
+            except (TypeError, ValueError):
+                hw, hh = 40.0, 22.0
+            entities[name] = {"cx": cx, "cy": cy, "hw": hw, "hh": hh}
+        elif kind == "rel":
+            left = str(el.get("data-left") or "")
+            right = str(el.get("data-right") or "")
+            if left.startswith("entity:"):
+                left = left[7:]
+            if right.startswith("entity:"):
+                right = right[7:]
+            try:
+                hw = float(el.get("data-hw") or 36)
+                hh = float(el.get("data-hh") or 22)
+            except (TypeError, ValueError):
+                hw, hh = 36.0, 22.0
+            rels.append(
+                {
+                    "left": left,
+                    "right": right,
+                    "label": _svg_text(el),
+                    "cx": cx,
+                    "cy": cy,
+                    "hw": hw,
+                    "hh": hh,
+                }
+            )
+        elif kind == "attr" and nid.startswith("attr:"):
+            key = nid[5:]  # table.col
+            try:
+                rx = float(el.get("data-rx") or 28)
+                ry = float(el.get("data-ry") or 14)
+            except (TypeError, ValueError):
+                rx, ry = 28.0, 14.0
+            attrs[key] = {"cx": cx, "cy": cy, "rx": rx, "ry": ry}
+
+    return {"entities": entities, "rels": rels, "attrs": attrs}

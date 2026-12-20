@@ -1,6 +1,7 @@
 """论文图 → Draw.io（.drawio / mxGraph），只读 pack_* 叠补丁后的 model。
 
-几何允许丑；必须可拖。结构 id 与 model 对齐，供同源测试。
+几何优先跟厂内预览/手调：E-R 读 model.svg 框心；类图读 model.layout。
+无手调坐标时回退栅格。结构 id 与 model 对齐，供同源测试。
 实体属性分图与预览同构：陈氏矩形实体 + 椭圆属性 + 无箭头连线（禁止糊成单框换行列表）。
 """
 
@@ -73,7 +74,41 @@ def er_model_to_drawio(
     return _er_total_drawio(model)
 
 
+def _pick_svg_rel(
+    pool: list[dict[str, Any]],
+    *,
+    left: str,
+    right: str,
+    label: str,
+) -> dict[str, Any] | None:
+    """按左右实体 + 联系名从 SVG 菱形池取一条（同对多联按标签优先）。"""
+    cands = [
+        r
+        for r in pool
+        if str(r.get("left") or "") == left and str(r.get("right") or "") == right
+    ]
+    if not cands:
+        cands = [
+            r
+            for r in pool
+            if str(r.get("left") or "") == right and str(r.get("right") or "") == left
+        ]
+    if not cands:
+        return None
+    lab = (label or "").strip()
+    if lab:
+        for r in cands:
+            if str(r.get("label") or "").strip() == lab:
+                pool.remove(r)
+                return r
+    hit = cands[0]
+    pool.remove(hit)
+    return hit
+
+
 def _er_total_drawio(model: dict[str, Any]) -> str:
+    from app.bake.schema.er_view import layout_boxes_from_er_svg
+
     tables = [
         t
         for t in (model.get("tables") or [])
@@ -91,20 +126,36 @@ def _er_total_drawio(model: dict[str, Any]) -> str:
         ]
         tables = tables + role_tables
     rels = [r for r in (model.get("relations") or []) if isinstance(r, dict)]
+    geo = layout_boxes_from_er_svg(model.get("svg") if isinstance(model.get("svg"), str) else None)
+    ent_geo = geo.get("entities") if isinstance(geo.get("entities"), dict) else {}
+    rel_pool = list(geo.get("rels") or []) if isinstance(geo.get("rels"), list) else []
+    use_geo = bool(ent_geo)
 
     cells: list[str] = []
     id_by_name: dict[str, str] = {}
     cols = max(1, int(len(tables) ** 0.5 + 0.99))
+    max_r = 0.0
+    max_b = 0.0
     for i, t in enumerate(tables):
         name = str(t.get("name") or "")
         lab = str(t.get("label") or name)
         cid = stable_cell_id("er", name)
         id_by_name[name] = cid
-        x = (i % cols) * 200 + 40
-        y = (i // cols) * 120 + 40
-        cells.append(
-            mx_vertex(cid, lab, x=x, y=y, w=140, h=48, style=_ENT_STYLE)
-        )
+        box = ent_geo.get(name) if use_geo else None
+        if isinstance(box, dict) and "cx" in box and "cy" in box:
+            hw = float(box.get("hw") or 40)
+            hh = float(box.get("hh") or 22)
+            w = max(80.0, hw * 2)
+            h = max(36.0, hh * 2)
+            x = float(box["cx"]) - w / 2
+            y = float(box["cy"]) - h / 2
+        else:
+            x = (i % cols) * 200 + 40
+            y = (i // cols) * 120 + 40
+            w, h = 140.0, 48.0
+        cells.append(mx_vertex(cid, lab, x=x, y=y, w=w, h=h, style=_ENT_STYLE))
+        max_r = max(max_r, x + w)
+        max_b = max(max_b, y + h)
 
     for j, r in enumerate(rels):
         left = str(r.get("left") or "")
@@ -113,13 +164,21 @@ def _er_total_drawio(model: dict[str, Any]) -> str:
             continue
         rid = stable_cell_id("err", str(r.get("name") or f"r{j}"))
         lab = str(r.get("label") or r.get("via") or "关联")
-        # 菱形放两实体中间偏上
-        # 粗排：跟边序号走
-        dx = 80 + (j % cols) * 200
-        dy = 80 + (j // cols) * 120 + 60
+        hit = _pick_svg_rel(rel_pool, left=left, right=right, label=lab) if use_geo else None
+        if isinstance(hit, dict) and "cx" in hit and "cy" in hit:
+            dw = max(72.0, float(hit.get("hw") or 36) * 2)
+            dh = max(40.0, float(hit.get("hh") or 22) * 2)
+            dx = float(hit["cx"]) - dw / 2
+            dy = float(hit["cy"]) - dh / 2
+        else:
+            dx = 80 + (j % cols) * 200
+            dy = 80 + (j // cols) * 120 + 60
+            dw, dh = 100.0, 56.0
         cells.append(
-            mx_vertex(rid, lab, x=dx, y=dy, w=100, h=56, style=_DIAMOND_STYLE)
+            mx_vertex(rid, lab, x=dx, y=dy, w=dw, h=dh, style=_DIAMOND_STYLE)
         )
+        max_r = max(max_r, dx + dw)
+        max_b = max(max_b, dy + dh)
         cl = str(r.get("card_left") or "1")
         cr = str(r.get("card_right") or "n")
         cells.append(
@@ -143,11 +202,13 @@ def _er_total_drawio(model: dict[str, Any]) -> str:
 
     title = str(model.get("title") or "E-R图")
     rows = max(1, (len(tables) + cols - 1) // cols)
+    page_w = int(max(1200, max_r + 80 if use_geo else cols * 220))
+    page_h = int(max(900, max_b + 80 if use_geo else rows * 160 + 200))
     return build_mxfile(
         cells,
         diagram_name=title,
-        page_w=max(1200, cols * 220),
-        page_h=max(900, rows * 160 + 200),
+        page_w=page_w,
+        page_h=page_h,
     )
 
 
@@ -194,10 +255,16 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
         }
 
     from app.bake.schema.er_svg import attr_row_center
+    from app.bake.schema.er_view import layout_boxes_from_er_svg
 
     title = str(table.get("label") or ent)
     attrs = _er_part_attr_cols(table)
     m = len(attrs)
+    geo = layout_boxes_from_er_svg(model.get("svg") if isinstance(model.get("svg"), str) else None)
+    ent_geo = (geo.get("entities") or {}).get(ent) if isinstance(geo.get("entities"), dict) else None
+    attr_geo = geo.get("attrs") if isinstance(geo.get("attrs"), dict) else {}
+    use_geo = isinstance(ent_geo, dict) and "cx" in ent_geo and "cy" in ent_geo
+
     ent_w = max(100.0, _er_text_w(title, 13) + 28)
     ent_h = 44.0
     max_rx = 28.0
@@ -211,6 +278,13 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
     page_h = int(max(420, 36 + ent_h + max_rx * 2 + 90))
     cx = page_w / 2.0
     cy = 24.0 + ent_h / 2.0
+    if use_geo:
+        hw = float(ent_geo.get("hw") or ent_w / 2)
+        hh = float(ent_geo.get("hh") or ent_h / 2)
+        ent_w = max(ent_w, hw * 2)
+        ent_h = max(ent_h, hh * 2)
+        cx = float(ent_geo["cx"])
+        cy = float(ent_geo["cy"])
 
     cells: list[str] = []
     box_id = stable_cell_id("erp", ent)
@@ -225,16 +299,25 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
             style=_ENT_STYLE,
         )
     )
+    max_r = cx + ent_w / 2
+    max_b = cy + ent_h / 2
     for ai, col in enumerate(attrs):
         cname = str(col.get("name") or "").strip()
         if not cname:
             continue
         lab = str(col.get("label") or cname).strip() or cname
-        ax, ay = attr_row_center(
-            ai, m, cx, cy, max_rx, below=ent_h / 2.0, pitch=pitch
-        )
-        aw = max(56.0, _er_text_w(lab, 11) + 24)
-        ah = 36.0
+        gbox = attr_geo.get(f"{ent}.{cname}") if use_geo else None
+        if isinstance(gbox, dict) and "cx" in gbox and "cy" in gbox:
+            ax, ay = float(gbox["cx"]), float(gbox["cy"])
+            rx = float(gbox.get("rx") or max_rx)
+            aw = max(56.0, rx * 2, _er_text_w(lab, 11) + 24)
+            ah = max(36.0, float(gbox.get("ry") or 14) * 2)
+        else:
+            ax, ay = attr_row_center(
+                ai, m, cx, cy, max_rx, below=ent_h / 2.0, pitch=pitch
+            )
+            aw = max(56.0, _er_text_w(lab, 11) + 24)
+            ah = 36.0
         attr_id = stable_cell_id("era", f"{ent}.{cname}")
         style = _ATTR_ELLIPSE_STYLE
         if col.get("pk"):
@@ -250,6 +333,8 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
                 style=style,
             )
         )
+        max_r = max(max_r, ax + aw / 2)
+        max_b = max(max_b, ay + ah / 2)
         cells.append(
             mx_edge(
                 stable_cell_id("ere", f"{ent}.{cname}"),
@@ -259,6 +344,10 @@ def _er_part_page(model: dict[str, Any], *, entity: str | None) -> dict[str, Any
                 style=_ATTR_EDGE,
             )
         )
+
+    if use_geo:
+        page_w = int(max(640, max_r + 64))
+        page_h = int(max(420, max_b + 64))
 
     return {
         "id": stable_cell_id("page", ent),
@@ -303,6 +392,9 @@ def class_model_to_drawio(model: dict[str, Any] | None) -> str:
     cells: list[str] = []
     id_map: dict[str, str] = {}
     cols = max(1, int(len(classes) ** 0.5 + 0.99))
+    layout = model.get("layout") if isinstance(model.get("layout"), dict) else {}
+    max_r = 0.0
+    max_b = 0.0
     for i, cls in enumerate(classes):
         tid = str(cls.get("id") or "")
         cid = stable_cell_id("cls", tid)
@@ -320,12 +412,22 @@ def class_model_to_drawio(model: dict[str, Any] | None) -> str:
         ][:8]
         lines = [name] + [x for x in attrs if x] + [x for x in methods if x]
         value = "\n".join(lines)
-        x = (i % cols) * 220 + 40
-        y = (i // cols) * 200 + 40
-        h = max(72, 28 + len(lines) * 16)
+        box = layout.get(tid) if isinstance(layout.get(tid), dict) else None
+        if box and "x" in box and "y" in box:
+            x = float(box["x"])
+            y = float(box["y"])
+            w = float(box["w"]) if box.get("w") is not None else 180.0
+            h = float(box["h"]) if box.get("h") is not None else max(72, 28 + len(lines) * 16)
+        else:
+            x = (i % cols) * 220 + 40
+            y = (i // cols) * 200 + 40
+            w = 180.0
+            h = max(72, 28 + len(lines) * 16)
         cells.append(
-            mx_vertex(cid, value, x=x, y=y, w=180, h=h, style=_CLASS_STYLE)
+            mx_vertex(cid, value, x=x, y=y, w=w, h=h, style=_CLASS_STYLE)
         )
+        max_r = max(max_r, x + w)
+        max_b = max(max_b, y + h)
 
     for j, a in enumerate(assocs):
         frm = str(a.get("from") or a.get("from_class") or "")
@@ -368,11 +470,14 @@ def class_model_to_drawio(model: dict[str, Any] | None) -> str:
 
     title = str(model.get("figure_title") or model.get("title") or "系统类图")
     rows = max(1, (len(classes) + cols - 1) // cols)
+    use_layout = bool(layout)
+    page_w = int(max(1200, max_r + 80 if use_layout else cols * 240))
+    page_h = int(max(900, max_b + 80 if use_layout else rows * 220))
     return build_mxfile(
         cells,
         diagram_name=title,
-        page_w=max(1200, cols * 240),
-        page_h=max(900, rows * 220),
+        page_w=page_w,
+        page_h=page_h,
     )
 
 
@@ -382,11 +487,11 @@ def _module_tree_page(node: dict[str, Any], layout_tag: str, *, name: str) -> di
         _PAD,
         _edges,
         _layout,
-        _presentation_tree,
+        _prepare_module_tree,
         _subtree_width,
     )
 
-    tree = _presentation_tree(node, layout=layout_tag)
+    tree = _prepare_module_tree(node, layout_tag)
     positions: dict[str, dict] = {}
     tree_w = _subtree_width(tree, layout=layout_tag)
     _layout(tree, tree_w / 2 + _PAD, _PAD, positions, layout=layout_tag)

@@ -287,3 +287,77 @@ def test_architecture_drawio_homology():
     assert "买家" in xml
     assert "SpringBoot" in xml
     assert "MySQL" in xml
+
+
+def test_er_drawio_uses_hand_tuned_svg_geometry():
+    """厂内手调 SVG（data-cx + translate）须写进 .drawio 坐标，禁止回退栅格。"""
+    svg = """<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600">
+  <g class="er-node" data-kind="entity" data-id="entity:users" data-shape="rect"
+     data-cx="100" data-cy="200" data-hw="50" data-hh="22"
+     transform="translate(20, 10)">
+    <rect/><text>用户</text>
+  </g>
+  <g class="er-node" data-kind="entity" data-id="entity:orders" data-shape="rect"
+     data-cx="400" data-cy="200" data-hw="50" data-hh="22">
+    <rect/><text>订单</text>
+  </g>
+  <g class="er-node" data-kind="rel" data-id="rel:0" data-shape="diamond"
+     data-left="entity:users" data-right="entity:orders"
+     data-cx="260" data-cy="180" data-hw="36" data-hh="22">
+    <polygon/><text>下单</text>
+  </g>
+</svg>
+"""
+    model = {
+        "title": "手调E-R",
+        "svg": svg,
+        "er_view": "user",
+        "tables": [
+            {"name": "users", "label": "用户"},
+            {"name": "orders", "label": "订单"},
+        ],
+        "relations": [
+            {
+                "name": "place",
+                "left": "users",
+                "right": "orders",
+                "label": "下单",
+                "card_left": "1",
+                "card_right": "n",
+            }
+        ],
+    }
+    xml = er_model_to_drawio(model, mode="total")
+    assert_drawio_ids_subset(
+        xml, expected_vertex_ids=expected_er_vertex_ids(model, mode="total")
+    )
+    # users: cx=120 cy=210 → top-left (70, 188) w=100 h=44
+    assert 'x="70.0" y="188.0" width="100.0" height="44.0"' in xml
+    # orders: cx=400 cy=200 → (350, 178)
+    assert 'x="350.0" y="178.0" width="100.0" height="44.0"' in xml
+    # diamond 下单: cx=260 cy=180 → (224, 158) w=72 h=44
+    assert 'x="224.0" y="158.0" width="72.0" height="44.0"' in xml
+
+
+def test_class_drawio_uses_model_layout():
+    model = {
+        "title": "类图",
+        "layout": {
+            "users": {"x": 55.0, "y": 77.0, "w": 160.0, "h": 90.0},
+            "orders": {"x": 300.0, "y": 120.0, "w": 180.0, "h": 80.0},
+        },
+        "classes": [
+            {
+                "id": "users",
+                "name": "User",
+                "attributes": [{"name": "id", "display": "+ id"}],
+                "methods": [],
+            },
+            {"id": "orders", "name": "Order", "attributes": [], "methods": []},
+        ],
+        "associations": [],
+    }
+    xml = class_model_to_drawio(model)
+    assert 'x="55.0" y="77.0" width="160.0" height="90.0"' in xml
+    assert 'x="300.0" y="120.0" width="180.0" height="80.0"' in xml

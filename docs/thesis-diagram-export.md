@@ -2,6 +2,7 @@
 
 > **本文只负责**：论文阶段三档导出合同、正确性红线、分期与几何债延期口径。  
 > **不负责**：厂内排版刀实现细节（见 parked **m** / 产品化 D1）；Overrides 手调 UI（见 [`pack-overrides.md`](./pack-overrides.md)）。  
+> **旁证**：draw.io 布局语义（**只对工厂用**）见 [`drawio-arrange-my-diagram.md`](./drawio-arrange-my-diagram.md)（整理 ≠ 流程重排；无落点不学）。  
 > **索引**：[README.md](./README.md) · 搁置 [`parked-work.md`](./parked-work.md) **m** · 不变量 [`invariants.md`](./invariants.md)
 
 ---
@@ -28,7 +29,7 @@
 |----|------|------|
 | A | PNG / SVG | 几何可交时贴论文 |
 | B | Mermaid `.mmd` | 老师路径：粘 [diagrams.net](https://app.diagrams.net/) 出参考 |
-| C | Draw.io `.drawio` | **框可拖、线可改**；论文阶段几何翻车时的主兜底 |
+| C | Draw.io `.drawio` | **框可拖、线可改**；坐标优先跟厂内预览/手调（E-R 读 `model.svg` / `er_view`，类图读 `layout`）；无手调则栅格粗排 |
 
 表类材料（用例描述表、测例、物理设计表）不进本册图格式，继续 Markdown / Word。
 
