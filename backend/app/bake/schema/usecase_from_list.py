@@ -169,64 +169,30 @@ def _match_section_for_actor(
     actor_id: str,
     actor_lab: str,
 ) -> dict[str, Any] | None:
+    """材料身份段 → 参与者：打分只走 `_score_identity_section`（一家词表）。"""
     if not sections:
         return None
+    from app.bake.schema.module_figure_match import _score_identity_section
+
     aid = _normalize_actor_id(actor_id)
     lab = (actor_lab or "").strip()
+    if aid == "admin":
+        slot = "admin"
+    elif aid.startswith("staff:") or aid == "subadmin":
+        slot = "staff"
+    else:
+        slot = "user"
 
     def score(sec_lab: str) -> int:
-        s = _strip_module_word(sec_lab)
-        sc = 0
-        if lab and (lab in s or s in lab):
-            sc += 10
-        if aid == "user" and any(
-            t in s for t in ("用户", "买家", "读者", "学生", "住客", "顾客", "会员")
-        ):
-            sc += 8
-        if aid == "admin" and any(
-            t in s for t in ("管理员", "平台", "总管", "馆长", "主管")
-        ):
-            sc += 8
-        if aid.startswith("staff:") or aid == "subadmin":
-            if any(
-                t in s
-                for t in (
-                    "商家",
-                    "商户",
-                    "店家",
-                    "馆员",
-                    "前台",
-                    "店员",
-                    "骑手",
-                    "专员",
-                    "主办方",
-                )
-            ):
-                sc += 8
-            if lab and any(t in s for t in (lab,)):
-                sc += 6
-        # 与 modules._score_identity_section 同口径：商家/主办方段不得被 admin 抢走
-        if aid == "admin" and any(
-            t in s for t in ("商家", "商户", "店家", "骑手", "主办方")
-        ):
-            if not any(t in s for t in ("管理员", "总管", "馆长", "主管")):
-                sc -= 20
-        return sc
+        return _score_identity_section(
+            _strip_module_word(sec_lab) or str(sec_lab or ""),
+            slot=slot,
+            role_lab=lab,
+        )
 
     ranked = sorted(sections, key=lambda sec: -score(str(sec.get("label") or "")))
     best = ranked[0]
     if score(str(best.get("label") or "")) <= 0:
-        # 回落：user→首段非管理/商家；admin→含管理；staff→含商家等
-        for sec in sections:
-            s = str(sec.get("label") or "")
-            if aid == "user" and not any(t in s for t in ("管理", "商家")):
-                return sec
-            if aid == "admin" and "管理" in s:
-                return sec
-            if (aid.startswith("staff:") or aid == "subadmin") and any(
-                t in s for t in ("商家", "商户", lab)
-            ):
-                return sec
         return None
     return best
 
@@ -238,6 +204,11 @@ def _normalize_material_modules(
     style: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """开题一级模块 → 落在 [min,max]；区间内原样保留，禁止为凑 preferred 吞掉业务名。"""
+    from app.bake.schema.module_figure_match import (
+        _MERGE_MARK_STAFF,
+        _MERGE_MARK_USER,
+    )
+
     mn, mx, _pref = l1_count_bounds(style)
     cur: list[dict[str, Any]] = []
     for m in modules:
@@ -262,12 +233,12 @@ def _normalize_material_modules(
                     t in cur[j]["label"] for t in ("登录", "注册")
                 ):
                     pen = 3
-                # 跨业务主桶额外惩罚：用户/商家/分类/商品互不吞并
+                # 跨业务主桶：身份两桶与 module_figure_match 同源；业务桶仍本地
                 cross_pen = 0
                 labs = cur[i]["label"] + cur[j]["label"]
                 buckets_hit = [
-                    any(t in labs for t in ("用户",)),
-                    any(t in labs for t in ("商家", "商户")),
+                    any(t in labs for t in _MERGE_MARK_USER),
+                    any(t in labs for t in _MERGE_MARK_STAFF),
                     any(t in labs for t in ("分类", "类目")),
                     any(t in labs for t in ("农产品", "商品", "图书")),
                     any(t in labs for t in ("订单",)),
@@ -284,7 +255,10 @@ def _normalize_material_modules(
                 ):
                     cross_pen = 5
                 elif aff >= 5 and any(t in labs for t in ("农产品", "商品", "图书")) and any(
-                    t in labs for t in ("订单", "售后", "活动", "数据", "用户", "商家")
+                    t in labs
+                    for t in ("订单", "售后", "活动", "数据")
+                    + _MERGE_MARK_USER
+                    + _MERGE_MARK_STAFF
                 ):
                     cross_pen = 4
                 key = (

@@ -217,8 +217,11 @@ async def put_er_view(
     body: ErViewUpdate,
     db: AsyncSession = Depends(get_db),
 ):
-    """把当前 E-R 图落盘。表结构变了再打开会回到自动排版。"""
-    from app.bake.schema.er_view import clear_user_svg, save_user_svg
+    """把当前 E-R 图落盘。表结构变了再打开会回到自动排版。
+
+    reroute=true：实体框心冻结，只重选正交折线（整理连线），返回新 svg。
+    """
+    from app.bake.schema.er_view import clear_user_svg, load_user_svg, reroute_er_from_svg, save_user_svg
 
     p = await db.get(Project, project_id)
     if not p:
@@ -232,6 +235,30 @@ async def put_er_view(
     if body.reset:
         clear_user_svg(ws, mode, entity, display=display)
         return {"ok": True, "reset": True, "message": "已恢复自动排版"}
+    if body.reroute:
+        from app.bake.schema.diagram_geom_health import audit_er_svg_geom
+        from app.bake.schema.er import apply_er_display_mode, load_schema_model, normalize_er_display
+
+        model = load_schema_model(ws)
+        if not model:
+            raise HTTPException(404, "未找到 sql/schema.sql")
+        model = apply_er_display_mode(model, normalize_er_display(display))
+        svg_in = (body.svg or "").strip() or (load_user_svg(ws, mode, entity, display=display) or "")
+        if not svg_in:
+            raise HTTPException(400, "没有可整理的图，请先打开总图")
+        try:
+            new_svg = reroute_er_from_svg(model, svg_in, mode=mode, entity=entity)
+            saved = save_user_svg(ws, mode, entity, new_svg, display=display)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return {
+            "ok": True,
+            "reset": False,
+            "reroute": True,
+            "svg": new_svg,
+            "geom_health": audit_er_svg_geom(new_svg),
+            **saved,
+        }
     try:
         saved = save_user_svg(ws, mode, entity, body.svg, display=display)
     except ValueError as e:
@@ -526,6 +553,21 @@ async def download_er_mmd(
     )
 
 
+class ImplShotCredIn(BaseModel):
+    username: str = ""
+    password: str = ""
+
+
+class ImplShotsCaptureIn(BaseModel):
+    """工厂弹层填写的采图账号；空则用建议账号。"""
+
+    user: ImplShotCredIn | None = None
+    admin: ImplShotCredIn | None = None
+    staff: ImplShotCredIn | None = None
+    # 默认只采缺图；false=全量重采
+    only_missing: bool = True
+
+
 class FunctionSeparateIn(BaseModel):
     identity: str = Field(..., min_length=1)
     task: str = Field(..., min_length=1)
@@ -596,6 +638,167 @@ async def get_modules(
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
     return model
+
+
+def _impl_figures_from_modules(model: dict | None) -> list[dict]:
+    if not isinstance(model, dict):
+        return []
+    figs = model.get("impl_figures")
+    if isinstance(figs, list) and figs:
+        return [f for f in figs if isinstance(f, dict)]
+    # 旧图缓存无 impl_figures：按 figure_modules 回填（图号与正文一致）
+    from app.bake.schema.module_figure_tree import impl_figures_from_figure_modules
+
+    schema = model.get("schema") if isinstance(model.get("schema"), dict) else None
+    return impl_figures_from_figure_modules(
+        model.get("figure_modules"), schema=schema
+    )
+
+
+def _preview_both_ok(p: Project) -> bool:
+    fe = int(p.frontend_port or 0)
+    be = int(p.backend_port or 0)
+    return bool(
+        fe
+        and be
+        and rt.frontend_port_healthy(fe)
+        and rt.backend_port_healthy(be)
+    )
+
+
+@router.get("/{project_id}/schema/impl-shots", summary="系统实现截图齐度")
+async def get_impl_shots(
+    project_id: str,
+    layout: str = Query("identity"),
+    expand_details: bool = Query(True),
+    force: bool = Query(
+        True,
+        description="默认强制重算：旧 modules 缓存常缺 menu_key/impl_figures",
+    ),
+    db: AsyncSession = Depends(get_db),
+):
+    """图位与功能模块图同源；对账 workspace/thesis/impl-shots。"""
+    from app.bake.schema.diagram_pack import pack_modules
+    from app.services.proposal import load_merged_proposal_text
+    from app.services.thesis_impl_shots import merge_status
+
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    ws = _workspace_or_400(p)
+    prop = ""
+    try:
+        if p.source_path:
+            prop = load_merged_proposal_text(p.source_path) or ""
+    except Exception:
+        prop = ""
+    await _ensure_function_align(db, p, ws, prop)
+    model = pack_modules(
+        ws,
+        layout=layout,
+        expand_details=expand_details,
+        proposal_text=prop,
+        force=force,
+    )
+    if not model:
+        raise HTTPException(404, "未找到 domain.schema.json")
+    figures = _impl_figures_from_modules(model)
+    status = merge_status(figures, ws, preview_ok=_preview_both_ok(p))
+    status["chapter5_plain"] = str(model.get("chapter5_plain") or "")
+    from app.services.thesis_impl_shots import suggest_capture_creds
+
+    status["creds_suggest"] = suggest_capture_creds(p, ws)
+    return status
+
+
+@router.post("/{project_id}/schema/impl-shots/capture", summary="静默采系统实现截图")
+async def capture_impl_shots_api(
+    project_id: str,
+    body: ImplShotsCaptureIn | None = None,
+    layout: str = Query("identity"),
+    expand_details: bool = Query(True),
+    db: AsyncSession = Depends(get_db),
+):
+    """须预览双端已起；账号以弹层填写为准（可先回显建议再改）。"""
+    from app.bake.schema.diagram_pack import pack_modules
+    from app.services.proposal import load_merged_proposal_text
+    from app.services.thesis_impl_shots import capture_impl_shots, merge_status, suggest_capture_creds
+
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    ws = _workspace_or_400(p)
+    if not _preview_both_ok(p):
+        raise HTTPException(400, "请先启动预览（前后端都就绪）再采图")
+    prop = ""
+    try:
+        if p.source_path:
+            prop = load_merged_proposal_text(p.source_path) or ""
+    except Exception:
+        prop = ""
+    await _ensure_function_align(db, p, ws, prop)
+    model = pack_modules(
+        ws,
+        layout=layout,
+        expand_details=expand_details,
+        proposal_text=prop,
+        force=True,
+    )
+    if not model:
+        raise HTTPException(404, "未找到 domain.schema.json")
+    figures = _impl_figures_from_modules(model)
+    override: dict = {}
+    if body:
+        if body.user and (body.user.username or body.user.password):
+            override["user"] = {
+                "username": body.user.username,
+                "password": body.user.password,
+            }
+        if body.admin and (body.admin.username or body.admin.password):
+            override["admin"] = {
+                "username": body.admin.username,
+                "password": body.admin.password,
+            }
+        if body.staff and (body.staff.username or body.staff.password):
+            override["staff"] = {
+                "username": body.staff.username,
+                "password": body.staff.password,
+            }
+    only_missing = True if body is None else bool(body.only_missing)
+    try:
+        summary = await asyncio.to_thread(
+            capture_impl_shots,
+            p,
+            ws,
+            figures,
+            creds_override=override or None,
+            only_missing=only_missing,
+        )
+    except RuntimeError as e:
+        raise HTTPException(400, str(e)) from e
+    status = merge_status(figures, ws, preview_ok=True)
+    status["chapter5_plain"] = str(model.get("chapter5_plain") or "")
+    status["capture"] = summary
+    status["creds_suggest"] = suggest_capture_creds(p, ws)
+    return status
+
+
+@router.get("/{project_id}/schema/impl-shots/{figure_no}/image", summary="系统实现截图文件")
+async def get_impl_shot_image(
+    project_id: str,
+    figure_no: int,
+    db: AsyncSession = Depends(get_db),
+):
+    from app.services.thesis_impl_shots.store import impl_shots_dir, shot_file_name
+
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    ws = _workspace_or_400(p)
+    path = impl_shots_dir(ws) / shot_file_name(int(figure_no))
+    if not path.is_file():
+        raise HTTPException(404, "截图不存在")
+    return FileResponse(path, media_type="image/png", filename=path.name)
 
 
 @router.post("/{project_id}/schema/modules/separate", summary="标明两个功能不是同一个")

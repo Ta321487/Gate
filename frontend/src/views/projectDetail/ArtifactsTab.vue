@@ -759,7 +759,7 @@ const {
   logSide, logSides, logText, markDelivery, matchAltsText, matchBusy, matchMeta, matchPath,
   matchPillClass, matchPillText, matchSourceLabel, matchWarnings, modDownloadBase, modLayoutKey, modLoading, modSvgSource,
   modulesLayout, modulesMeta, modulesOk, modulesLabelOk, modulesLabelPending, modulesLabelRed, narrativeDualText, normalizeStepStatus, onArchDomChange, onArtifactView, onDelete,
-  onErEntity, onErMode, onModulesLayout, onPathChange, onTcFields, openArchitecture, openClasses, openSequences, openActivities, openEr, openFillPlan, openImpl, openModules,
+  onErEntity, onErMode, onModulesLayout, onPathChange, onTcFields, openArchitecture, openClasses, openSequences, openActivities, openEr, openFillPlan, openImpl, openModules, implShotsOk,
   openPreview, openTestcases, openThesisOverrides, closeThesisOverrides, openUsecaseDescriptions, openUsecases, p, parseMysqlType, passwordHashOptions, pathEntryDeviant, pathSceneDeviant, persistenceDeviant,
   thesisSurface,
   persistenceLabel, persistenceOptions, planSteps, pollFailStreak, pollInFlight, pollSyncHint, pollTimer, portalHomeOptions,
@@ -952,7 +952,7 @@ function thesisCardOk(card) {
   if (!card) return false
   if (thesisRubricRed(card)) return false
   if (card.id === 'modules') return !!modulesOk.value && !!modulesLabelOk.value
-  if (card.id === 'impl') return !!modulesOk.value && !!String(modulesMeta.value?.chapter5_plain || '').trim()
+  if (card.id === 'impl') return !!implShotsOk.value
   return !!modulesOk.value
 }
 
@@ -977,6 +977,7 @@ function thesisCardPillText(card) {
   if (card.id === 'modules' && modulesLabelRed.value) return '文案红'
   if (thesisRubricRed(card)) return '规则红'
   if (card.id === 'modules' && modulesLabelPending.value) return '待核验'
+  if (card.id === 'impl' && !implShotsOk.value && p.value?.workspace_path) return '缺图'
   if (thesisCardOk(card)) return '可导出'
   return p.value?.workspace_path ? '待生成' : '未生成'
 }
@@ -1040,7 +1041,7 @@ const thesisGroups = computed(() => [
       {
         id: 'impl',
         title: '系统实现',
-        desc: '各端页面与功能结构图对齐 · 复制可贴 Word',
+        desc: '正文 + 页面截图（预览已起后静默采）· 缺图不算齐 · 复制可贴 Word',
         action: '打开',
         loading: modLoading.value,
         open: openImpl,

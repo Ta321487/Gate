@@ -27,6 +27,7 @@ from app.bake.schema.module_figure_match import (
     _is_prose_module_label,
     _menu_keys_for_module_text,
     _menu_keys_in_order,
+    _match_staff_post,
     _menu_nodes,
     _menus_for_thesis_modules,
     _merge_slot_order_buckets,
@@ -38,6 +39,7 @@ from app.bake.schema.module_figure_match import (
     _role_prefix_candidates,
     _same_function_name,
     _score_identity_section,
+    _admin_menu_items,
     _side_menu_items,
     _staff_menu_items,
     compound_task_needs_two_boxes,
@@ -101,19 +103,33 @@ def _menu_as_identity_modules(
     role_lab: str = "",
     schema: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """menus → 一级模块；登录注册合成一项以贴近论文口径；出列表前短签化。"""
+    """menus → 一级模块；登录注册合成一项以贴近论文口径；出列表前短签化。
+
+    带上 menu_key（从菜单节点 id ``side:key``），避免后文只靠短签重猜丢 path。
+    """
     nodes = _menu_nodes(menus, side=side)
     menu_items = _side_menu_items(menus)
     mods: list[dict[str, Any]] = []
     if side == "user" and nodes:
-        mods.append({"label": "登录注册模块", "details": []})
+        mods.append({"label": "登录注册模块", "details": [], "menu_key": ""})
     elif side == "admin" and nodes:
-        mods.append({"label": "登录模块", "details": []})
+        mods.append({"label": "登录模块", "details": [], "menu_key": ""})
     for n in nodes:
         lab = str(n.get("label") or "").strip()
         if not lab:
             continue
-        mods.append({"label": _format_menu_module_label(lab), "details": []})
+        nid = str(n.get("id") or "")
+        mkey = ""
+        if ":" in nid:
+            # id 形如 admin:orders / user:cart
+            mkey = nid.split(":", 1)[1].strip()
+        mods.append(
+            {
+                "label": _format_menu_module_label(lab),
+                "details": [],
+                "menu_key": mkey,
+            }
+        )
     return _polish_identity_modules(
         mods, role_lab=role_lab, menu_items=menu_items, side=side, schema=schema
     )
@@ -178,7 +194,7 @@ def _model_by_identity_from_schema(
         menus.get("user") or [], proposal_text=proposal_text
     )
     admin_menus = _menus_for_thesis_modules(
-        menus.get("admin") or [], proposal_text=proposal_text
+        _admin_menu_items(schema), proposal_text=proposal_text
     )
     has_user = bool(user_menus) or "org_users" in caps
 
@@ -232,15 +248,14 @@ def is_login_module_label(lab: str) -> bool:
 
 
 def _side_for_identity(label: str, schema: dict[str, Any]) -> str:
+    """身份 → user|admin（岗位菜单仍挂 admin 表 /admin/*）。打分家：`_score_identity_section`。"""
     roles = schema.get("roles") if isinstance(schema.get("roles"), dict) else {}
     user_lab = _identity_label_from_slot(roles, "user")
     admin_lab = _identity_label_from_slot(roles, "admin")
     su = _score_identity_section(label, slot="user", role_lab=user_lab)
     sa = _score_identity_section(label, slot="admin", role_lab=admin_lab)
-    # 商家、主办方不是买家。竖框按受理端说，不说成申请售后。
-    if any(t in label for t in ("商家", "商户", "店家", "主办方", "馆员")) and not any(
-        t in label for t in ("管理员", "总管", "馆长", "主管")
-    ):
+    # 岗位身份不是买家：侧栏操作用 admin 口径，菜单清单另走 _match_staff_post
+    if _match_staff_post(label, schema):
         return "admin"
     return "admin" if sa > su else "user"
 
@@ -340,6 +355,21 @@ def _operations_for_stat_module(lab: str, details: list[str], *, side: str) -> l
     return fb if fb and fb != details else details
 
 
+def _menu_items_for_identity(
+    identity: str,
+    side: str,
+    schema: dict[str, Any],
+    menus: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """身份段菜单：命中岗位 → `_staff_menu_items`；总管 → `_admin_menu_items`。"""
+    post = _match_staff_post(identity, schema)
+    if post:
+        return _side_menu_items(_staff_menu_items(schema, post))
+    if side == "admin":
+        return _side_menu_items(_admin_menu_items(schema) or list(menus.get("admin") or []))
+    return _side_menu_items(list(menus.get(side) or []))
+
+
 def _with_figure_operations(
     sections: list[dict[str, Any]],
     schema: dict[str, Any],
@@ -347,8 +377,9 @@ def _with_figure_operations(
     menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
     out: list[dict[str, Any]] = []
     for sec in sections:
-        side = _side_for_identity(str(sec.get("label") or ""), schema)
-        items = _side_menu_items(list(menus.get(side) or []))
+        ident = str(sec.get("label") or "")
+        side = _side_for_identity(ident, schema)
+        items = _menu_items_for_identity(ident, side, schema, menus)
         mods: list[dict[str, Any]] = []
         for mod in sec.get("modules") or []:
             lab = str(mod.get("label") or "").strip()
@@ -357,7 +388,14 @@ def _with_figure_operations(
                 details = [_clip_operation_label(d, lab) or d for d in details]
             else:
                 details = _flow_operations(lab, side=side, schema=schema, menu_items=items)
-            mods.append({"label": lab, "details": [d for d in details if d]})
+            kept_key = str(mod.get("menu_key") or "").strip()
+            mods.append(
+                {
+                    "label": lab,
+                    "details": [d for d in details if d],
+                    "menu_key": kept_key,
+                }
+            )
         for mod in mods:
             lab = str(mod.get("label") or "")
             details = _operations_unlike_sibling(
@@ -369,12 +407,15 @@ def _with_figure_operations(
                 menu_items=items,
             )
             mod["details"] = _operations_for_stat_module(lab, details, side=side)
+            existing = str(mod.get("menu_key") or "").strip()
+            keys = _menu_keys_for_module_text(lab, items) if items else []
+            mod["side"] = side
+            # 已有 key 不覆盖；否则才短签重猜
+            mod["menu_key"] = existing or (str(keys[0]) if keys else "")
         out.append(
             {
-                "label": str(sec.get("label") or ""),
-                "modules": _drop_identity_echo_modules(
-                    str(sec.get("label") or ""), mods
-                ),
+                "label": ident,
+                "modules": _drop_identity_echo_modules(ident, mods),
             }
         )
     return out
@@ -421,14 +462,25 @@ def _drop_identity_echo_modules(
 
 
 def figure_modules_for_sections(sections: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """功能图上的模块，顺序与第 4 章句子相同。"""
+    """功能图上的模块，顺序与第 4 章句子相同。
+
+    带 side/menu_key（有则），供用例描述按键选题、不硬拷叶子当用例名。
+    """
     rows: list[dict[str, str]] = []
     for sec in sections:
         ident = str(sec.get("label") or "").strip()
         for mod in sec.get("modules") or []:
             name = str(mod.get("label") or "").strip()
-            if ident and name:
-                rows.append({"identity": ident, "name": name})
+            if not (ident and name):
+                continue
+            row: dict[str, str] = {"identity": ident, "name": name}
+            side = str(mod.get("side") or "").strip()
+            mkey = str(mod.get("menu_key") or "").strip()
+            if side:
+                row["side"] = side
+            if mkey:
+                row["menu_key"] = mkey
+            rows.append(row)
     return rows
 
 
@@ -448,37 +500,144 @@ def chapter_sentences_for_sections(sections: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+def _impl_capture_role(
+    *,
+    side: str,
+    identity: str,
+    schema: dict[str, Any] | None = None,
+) -> str:
+    """采图登录角色：命中 `staff_posts` → staff，否则 user/admin。"""
+    side_n = str(side or "").strip().lower() or "user"
+    if side_n == "user":
+        return "user"
+    if side_n == "staff" or _match_staff_post(identity, schema):
+        return "staff"
+    return "admin"
+
+
+def _impl_figure_row(
+    *,
+    fig: int,
+    identity: str,
+    name: str,
+    side: str,
+    menu_key: str,
+    schema: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    from app.bake.menu_routes import menu_path_for_key
+
+    side_n = str(side or "").strip() or "user"
+    mkey = str(menu_key or "").strip()
+    if is_login_module_label(name):
+        path = "/admin/login" if side_n in ("admin", "staff", "special") else "/login"
+    else:
+        path = menu_path_for_key(side_n, mkey) if mkey else ""
+    role = _impl_capture_role(side=side_n, identity=identity, schema=schema)
+    return {
+        "figure_no": fig,
+        "figure_id": f"5.{fig}",
+        "identity": identity,
+        "name": name,
+        "side": side_n,
+        "role": role,
+        "menu_key": mkey,
+        "path": path,
+    }
+
+
+def impl_figures_for_sections(
+    sections: list[dict[str, Any]],
+    *,
+    schema: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """系统实现图位：与 chapter5 图号同源（5.1 起），带 side/menu_key/path 供静默采图。"""
+    rows: list[dict[str, Any]] = []
+    fig = 1
+    for sec in sections:
+        ident = str(sec.get("label") or "").strip()
+        mods = [
+            m
+            for m in (sec.get("modules") or [])
+            if isinstance(m, dict) and str(m.get("label") or "").strip()
+        ]
+        if not ident or not mods:
+            continue
+        for mod in mods:
+            name = str(mod.get("label") or "").strip()
+            rows.append(
+                _impl_figure_row(
+                    fig=fig,
+                    identity=ident,
+                    name=name,
+                    side=str(mod.get("side") or ""),
+                    menu_key=str(mod.get("menu_key") or ""),
+                    schema=schema,
+                )
+            )
+            fig += 1
+    return rows
+
+
+def impl_figures_from_figure_modules(
+    figure_modules: list[dict[str, Any]] | None,
+    *,
+    schema: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """旧图缓存无 impl_figures 时，按 figure_modules 顺序回填图位（图号仍从 5.1）。"""
+    rows: list[dict[str, Any]] = []
+    fig = 1
+    for raw in figure_modules or []:
+        if not isinstance(raw, dict):
+            continue
+        ident = str(raw.get("identity") or "").strip()
+        name = str(raw.get("name") or "").strip()
+        if not (ident and name):
+            continue
+        rows.append(
+            _impl_figure_row(
+                fig=fig,
+                identity=ident,
+                name=name,
+                side=str(raw.get("side") or ""),
+                menu_key=str(raw.get("menu_key") or ""),
+                schema=schema,
+            )
+        )
+        fig += 1
+    return rows
+
+
 def chapter5_plain_for_sections(sections: list[dict[str, Any]], *, noun: str) -> str:
     """第 5 章系统实现。只写功能图上的模块，图号从 5.1 起，明年改 thesis_frames。"""
     from app.bake.schema.thesis_frames import (
         chapter5_heading,
         chapter5_intro,
         chapter5_module_line,
+        chapter5_module_line_no_page,
         chapter5_section_heading,
         chapter5_section_lead,
     )
 
     chunks = [chapter5_heading(noun), "", chapter5_intro(noun), ""]
-    fig = 1
-    wrote = False
-    for i, sec in enumerate(sections, start=1):
-        ident = str(sec.get("label") or "").strip()
-        names = [
-            str(m.get("label") or "").strip()
-            for m in (sec.get("modules") or [])
-            if str(m.get("label") or "").strip()
-        ]
-        if not ident or not names:
-            continue
-        wrote = True
+    figs = impl_figures_for_sections(sections)
+    if not figs:
+        return ""
+    by_ident: dict[str, list[dict[str, Any]]] = {}
+    for row in figs:
+        by_ident.setdefault(str(row.get("identity") or ""), []).append(row)
+    for i, (ident, rows) in enumerate(by_ident.items(), start=1):
+        names = [str(r.get("name") or "") for r in rows]
         chunks.append(chapter5_section_heading(i, ident))
         chunks.append(chapter5_section_lead(ident, "、".join(names)))
-        for j, name in enumerate(names, start=1):
-            chunks.append(chapter5_module_line(j, name, fig))
-            fig += 1
+        for j, row in enumerate(rows, start=1):
+            name = str(row.get("name") or "")
+            if str(row.get("path") or "").strip():
+                chunks.append(
+                    chapter5_module_line(j, name, int(row.get("figure_no") or j))
+                )
+            else:
+                chunks.append(chapter5_module_line_no_page(j, name))
         chunks.append("")
-    if not wrote:
-        return ""
     return "\n".join(chunks).rstrip() + "\n"
 
 
@@ -590,6 +749,7 @@ def _model_by_identity(
         blank["leaf_source_note"] = _MATERIAL_WEAK_NOTE
         blank["chapter_sentences"] = []
         blank["chapter5_plain"] = ""
+        blank["impl_figures"] = []
         blank["figure_modules"] = []
         blank["chapter_align_note"] = ""
         blank["capabilities"] = list(schema.get("capabilities") or [])
@@ -612,6 +772,7 @@ def _model_by_identity(
     from app.bake.schema.zh_copy import delivery_system_noun
 
     figure_rows = figure_modules_for_sections(drawn)
+    impl_figs = impl_figures_for_sections(drawn, schema=schema)
     chapter5 = chapter5_plain_for_sections(drawn, noun=delivery_system_noun(title))
     model = _model_from_parsed_identities(
         drawn,
@@ -622,6 +783,7 @@ def _model_by_identity(
     model["capabilities"] = list(schema.get("capabilities") or [])
     model["chapter_sentences"] = sentences
     model["figure_modules"] = figure_rows
+    model["impl_figures"] = impl_figs
     model["chapter5_plain"] = chapter5
     model["chapter_align_note"] = ""
     notes = []

@@ -41,6 +41,57 @@ from app.bake.schema.module_materials import (
 
 _LEAF_GATE_MAX_LEN = 8
 
+# ── 身份词唯一真源（打分 / 剥前缀 / 用例合并分桶都从这里取）──
+# 改词表只改此处；子集保持与历史行为一致，避免剥前缀/合并误伤。
+_IDENTITY_USER_TOKENS: tuple[str, ...] = (
+    "用户",
+    "买家",
+    "读者",
+    "学生",
+    "住客",
+    "顾客",
+    "会员",
+    "患者",
+)
+_IDENTITY_ADMIN_TOKENS: tuple[str, ...] = (
+    "管理员",
+    "平台",
+    "总管",
+    "馆长",
+    "主管",
+)
+# 岗位词误挂 admin 时豁免扣分的职称（历史不含「平台」单字豁免）
+_IDENTITY_ADMIN_TITLE_TOKENS: tuple[str, ...] = tuple(
+    t for t in _IDENTITY_ADMIN_TOKENS if t != "平台"
+)
+_IDENTITY_STAFF_TOKENS: tuple[str, ...] = (
+    "商家",
+    "商户",
+    "店家",
+    "馆员",
+    "骑手",
+    "店员",
+    "前台",
+    "楼管",
+    "主办方",
+)
+# 挂 user/admin 槽时扣分用（历史不含店员/前台/楼管）
+_IDENTITY_STAFF_BLOCK_ADMIN: tuple[str, ...] = (
+    "商家",
+    "商户",
+    "店家",
+    "馆员",
+    "骑手",
+    "主办方",
+)
+# 叶子可剥前缀（历史集合；店铺仅剥前缀用）
+_ROLE_STRIP_USER: tuple[str, ...] = ("用户", "买家", "顾客", "会员")
+_ROLE_STRIP_STAFF: tuple[str, ...] = ("商家", "商户", "店家", "店铺")
+_ROLE_STRIP_STAFF_DETECT: tuple[str, ...] = ("商家", "商户", "店家")
+# 用例一级合并跨桶标记（历史仅「用户」/「商家|商户」）
+_MERGE_MARK_USER: tuple[str, ...] = ("用户",)
+_MERGE_MARK_STAFF: tuple[str, ...] = ("商家", "商户")
+
 
 def apply_proposal_hints(model: dict[str, Any], proposal_text: str = "") -> dict[str, Any]:
     """用开题词微调「按业务」一级分支称呼（不增删节点；不改按身份框名）。"""
@@ -243,13 +294,22 @@ def _side_menu_items(menus: list[Any]) -> list[dict[str, Any]]:
 
 
 def _menu_keys_for_module_text(text: str, menu_items: list[dict[str, Any]]) -> list[str]:
-    """开题模块名/细节 → 交付 menu key；无命中则该模块不进按身份图。"""
+    """开题模块名/细节 → 交付 menu key；无命中则该模块不进按身份图。
+
+    先泛化：同功能名 / 共享词干对上菜单**实际 label**（不堆异名词表）。
+    """
     blob = text or ""
     hits: list[str] = []
     for it in menu_items:
         lab = str(it.get("label") or "")
         key = str(it.get("key") or "")
         if not key:
+            continue
+        if lab and (
+            _same_function_name(blob, lab)
+            or _labels_share_cover_stem(blob, lab, min_len=2)
+        ):
+            hits.append(key)
             continue
         stem = (
             lab.replace("管理", "")
@@ -396,7 +456,10 @@ def _is_auth_module_label(lab: str) -> bool:
 
 
 def _score_identity_section(sec_lab: str, *, slot: str, role_lab: str) -> int:
-    """材料身份段 → 交付 user/admin/staff 槽；未交付岗位不得挂枝。"""
+    """材料身份段 → 交付 user/admin/staff 槽；未交付岗位不得挂枝。
+
+    身份汉字只认本文件顶部 ``_IDENTITY_*_TOKENS``。
+    """
     s = (sec_lab or "").strip()
     if not s:
         return 0
@@ -404,27 +467,24 @@ def _score_identity_section(sec_lab: str, *, slot: str, role_lab: str) -> int:
     rl = (role_lab or "").strip()
     if rl and (rl in s or s in rl):
         sc += 10
-    if slot == "user" and any(
-        t in s for t in ("用户", "买家", "读者", "学生", "住客", "顾客", "会员", "患者")
-    ):
+    if slot == "user" and any(t in s for t in _IDENTITY_USER_TOKENS):
         sc += 8
-    if slot == "admin" and any(t in s for t in ("管理员", "平台", "总管", "馆长", "主管")):
+    if slot == "admin" and any(t in s for t in _IDENTITY_ADMIN_TOKENS):
         sc += 8
-    if slot == "staff" and any(
-        t in s
-        for t in ("商家", "商户", "店家", "馆员", "骑手", "店员", "前台", "楼管", "主办方")
-    ):
+    if slot == "staff" and any(t in s for t in _IDENTITY_STAFF_TOKENS):
         sc += 8
-    # 商家/馆员/主办方等非 user/admin 槽：挂 user/admin 时打低分，避免误占总管枝
-    if slot in ("user", "admin") and any(
-        t in s for t in ("商家", "商户", "店家", "馆员", "骑手", "主办方")
-    ):
-        # 「平台管理员」含「管理」但不应因误伤；仅当段头像商家/主办方时扣分
-        if not any(t in s for t in ("管理员", "总管", "馆长", "主管")):
+    # 岗位词挂 user/admin 槽打低分，避免误占总管枝
+    if slot in ("user", "admin") and any(t in s for t in _IDENTITY_STAFF_BLOCK_ADMIN):
+        # 「平台管理员」有职称词则不扣；仅段头像岗位时扣
+        if not any(t in s for t in _IDENTITY_ADMIN_TITLE_TOKENS):
             sc -= 20
     if slot == "user" and any(t in s for t in ("管理", "后台")):
         sc -= 6
-    if slot == "admin" and any(t in s for t in ("用户", "买家", "学生")) and "管理" not in s:
+    if (
+        slot == "admin"
+        and any(t in s for t in ("用户", "买家", "学生"))
+        and "管理" not in s
+    ):
         sc -= 6
     return sc
 
@@ -435,6 +495,29 @@ def _delivered_staff_posts(schema: dict[str, Any]) -> list[dict[str, Any]]:
     if not isinstance(posts, list):
         return []
     return [p for p in posts if isinstance(p, dict) and p.get("id")]
+
+
+def _match_staff_post(
+    identity: str, schema: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """身份段 → 已交付岗位：只走 `_score_identity_section`，禁止旁路汉字词表。"""
+    ident = str(identity or "").strip()
+    if not ident or not isinstance(schema, dict):
+        return None
+    roles = schema.get("roles") if isinstance(schema.get("roles"), dict) else {}
+    admin_lab = _identity_label_from_slot(roles, "admin")
+    sa = _score_identity_section(ident, slot="admin", role_lab=admin_lab)
+    best: dict[str, Any] | None = None
+    best_sc = 0
+    for post in _delivered_staff_posts(schema):
+        pl = str(post.get("label") or post.get("id") or "").strip()
+        sc = _score_identity_section(ident, slot="staff", role_lab=pl)
+        if sc > best_sc:
+            best_sc = sc
+            best = post
+    if best is None or best_sc <= 0 or sa > best_sc:
+        return None
+    return best
 
 
 def _staff_menu_items(schema: dict[str, Any], post: dict[str, Any]) -> list[dict[str, Any]]:
@@ -456,6 +539,19 @@ def _staff_menu_items(schema: dict[str, Any], post: dict[str, Any]) -> list[dict
             continue
         key = str(m.get("key"))
         if allowed and key not in allowed and key != "messages":
+            continue
+        out.append(m)
+    return out
+
+
+def _admin_menu_items(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    """平台总管可见管理菜单：非 clerkOnly（对偶 _staff_menu_items 跳过 superOnly）。"""
+    admin = (schema.get("menus") or {}).get("admin") or []
+    out: list[dict[str, Any]] = []
+    for m in admin:
+        if not isinstance(m, dict) or not m.get("key"):
+            continue
+        if m.get("clerkOnly"):
             continue
         out.append(m)
     return out
@@ -489,19 +585,22 @@ def _format_menu_module_label(lab: str) -> str:
 
 
 def _role_prefix_candidates(role_lab: str) -> list[str]:
-    """子节点可剥的角色前缀（最长优先）；父框已写身份则叶子不重复。"""
+    """子节点可剥的角色前缀（最长优先）；父框已写身份则叶子不重复。
+
+    探测/扩展词来自本文件 ``_IDENTITY_*`` / ``_ROLE_STRIP_*``，不另写汉字表。
+    """
     lab = (role_lab or "").strip()
     if not lab:
         return []
     cands: list[str] = [lab]
     if lab.startswith("平台") and len(lab) > 2:
         cands.append(lab[2:])
-    if "管理员" in lab:
+    if any(t in lab for t in _IDENTITY_ADMIN_TITLE_TOKENS):
         cands.append("管理员")
-    if any(t in lab for t in ("买家", "用户", "顾客", "会员", "读者", "学生")):
-        cands.extend(["用户", "买家", "顾客", "会员"])
-    if any(t in lab for t in ("商家", "商户", "店家")):
-        cands.extend(["商家", "商户", "店家", "店铺"])
+    if any(t in lab for t in _IDENTITY_USER_TOKENS):
+        cands.extend(_ROLE_STRIP_USER)
+    if any(t in lab for t in _ROLE_STRIP_STAFF_DETECT):
+        cands.extend(_ROLE_STRIP_STAFF)
     # 去重、最长优先，避免短前缀先吃掉
     uniq: list[str] = []
     seen: set[str] = set()
@@ -748,7 +847,15 @@ def _polish_identity_modules(
         if short in seen:
             continue
         seen.add(short)
-        out.append({"label": short, "details": details})
+        # 保留已有 menu_key；否则用短签/原名对菜单猜一次
+        mkey = str(mod.get("menu_key") or "").strip()
+        if not mkey and keys:
+            mkey = str(keys[0] or "").strip()
+        if not mkey and menu_items:
+            keys2 = _menu_keys_for_module_text(short, menu_items)
+            if keys2:
+                mkey = str(keys2[0] or "").strip()
+        out.append({"label": short, "details": details, "menu_key": mkey})
     return _attach_operation_details(
         out, side=side, menu_items=list(menu_items or []), schema=schema
     )
@@ -801,7 +908,7 @@ def _align_material_modules_to_menus_with_stats(
             continue
         details = [str(d).strip() for d in (mod.get("details") or []) if str(d).strip()]
         if _is_auth_module_label(lab):
-            out.append({"label": lab, "details": details})
+            out.append({"label": lab, "details": details, "menu_key": ""})
             details_pool.extend(details)
             kept += 1
             eligible += 1
@@ -822,7 +929,13 @@ def _align_material_modules_to_menus_with_stats(
             dropped_labs.append(lab)
             continue
         covered.update(keys)
-        out.append({"label": lab, "details": details})
+        out.append(
+            {
+                "label": lab,
+                "details": details,
+                "menu_key": str(keys[0] or "").strip(),
+            }
+        )
         details_pool.extend(details)
         kept += 1
 
@@ -851,7 +964,7 @@ def _align_material_modules_to_menus_with_stats(
         menu_pad += 1
         pad_lab = _format_menu_module_label(menu_lab)
         padded_labs.append(pad_lab)
-        out.append({"label": pad_lab, "details": []})
+        out.append({"label": pad_lab, "details": [], "menu_key": key})
     polished = _polish_identity_modules(
         out, role_lab=role_lab, menu_items=menu_items, side=side, schema=schema
     )

@@ -299,6 +299,45 @@ const preGenBusy = ref(false)
 const showEr = ref(false)
 const showModules = ref(false)
 const showImpl = ref(false)
+const implShots = ref(null)
+const implCaptureBusy = ref(false)
+/** 默认只采缺图；关掉则全量重采 */
+const implOnlyMissing = ref(true)
+let _implProgressTimer = null
+/** 工厂弹层回显可改：采图登录账号（与真包演示账号对齐，不瞎猜） */
+const implCreds = ref({
+  user: { username: '', password: '' },
+  admin: { username: '', password: '' },
+  staff: { username: '', password: '' },
+})
+
+const implHasStaff = computed(() => {
+  const sug = implShots.value?.creds_suggest
+  if (sug?.has_staff) return true
+  return !!(sug?.roles && sug.roles.staff)
+})
+
+function applyImplCredsSuggest(body) {
+  const roles = body?.creds_suggest?.roles
+  if (!roles || typeof roles !== 'object') return
+  const next = {
+    user: { ...implCreds.value.user },
+    admin: { ...implCreds.value.admin },
+    staff: { ...implCreds.value.staff },
+  }
+  for (const role of ['user', 'admin', 'staff']) {
+    const row = roles[role]
+    if (!row || typeof row !== 'object') continue
+    // 仅当当前为空时填建议，避免冲掉人已改的
+    if (!String(next[role].username || '').trim() && row.username) {
+      next[role].username = String(row.username)
+    }
+    if (!String(next[role].password || '') && row.password) {
+      next[role].password = String(row.password)
+    }
+  }
+  implCreds.value = next
+}
 const showUsecases = ref(false)
 const showTestcases = ref(false)
 const showUsecaseDescriptions = ref(false)
@@ -389,6 +428,7 @@ const ucdMarkdown = ref('')
 const ucdCount = ref(0)
 const ucdRubricGate = ref(null)
 const erRubricGate = computed(() => schema.value?.rubric_gate || null)
+const erGeomHealth = computed(() => schema.value?.geom_health || null)
 const thesisAuditBusy = ref(false)
 const thesisAuditReport = ref(null)
 const archOptions = computed(() => catalog.value.archetypes.map((x) => ({ label: x.label, value: x.id })))
@@ -2169,6 +2209,35 @@ async function saveErView(payload) {
   }
 }
 
+async function rerouteErView(payload) {
+  if (!p.value || erLoading.value) return
+  const mode = 'total'
+  const display = payload?.display === 'full' || erDisplay.value === 'full' ? 'full' : 'sample'
+  const svg = payload?.svg || erSvgSource.value || ''
+  if (!svg) {
+    message.warning('没有可整理的图')
+    return
+  }
+  erLoading.value = true
+  try {
+    await api.putErView(p.value.id, {
+      mode,
+      entity: '',
+      display,
+      svg,
+      reset: false,
+      reroute: true,
+    })
+    await loadErPack()
+    erLayoutKey.value += 1
+    message.success('已整理连线（框位未动）')
+  } catch {
+    message.error('整理连线失败')
+  } finally {
+    erLoading.value = false
+  }
+}
+
 async function resetErLayout() {
   if (!p.value || erLoading.value) return
   erLoading.value = true
@@ -2364,26 +2433,171 @@ async function openModules() {
   }
 }
 
-const implPlain = computed(() => String(modulesMeta.value?.chapter5_plain || '').trim())
+const implPlain = computed(() => {
+  const fromShots = String(implShots.value?.chapter5_plain || '').trim()
+  if (fromShots) return fromShots
+  return String(modulesMeta.value?.chapter5_plain || '').trim()
+})
+
+const implFigures = computed(() => {
+  const rows = implShots.value?.figures
+  return Array.isArray(rows) ? rows : []
+})
+
+const implShotsOk = computed(() => implShots.value?.ok === true)
+
+const implCaptureProgress = computed(() => {
+  const pr = implShots.value?.progress
+  if (!pr || typeof pr !== 'object') return null
+  return pr
+})
+
+const implCaptureProgressText = computed(() => {
+  const pr = implCaptureProgress.value
+  if (!pr) return ''
+  const done = Number(pr.done || 0)
+  const total = Number(pr.total || 0)
+  const detail = String(pr.detail || '').trim()
+  if (total > 0) {
+    return detail ? `采图 ${done}/${total} · ${detail}` : `采图 ${done}/${total}`
+  }
+  return detail || (pr.status === 'running' ? '采图中…' : '')
+})
+
+function stopImplProgressPoll() {
+  if (_implProgressTimer) {
+    clearInterval(_implProgressTimer)
+    _implProgressTimer = null
+  }
+}
+
+function startImplProgressPoll() {
+  stopImplProgressPoll()
+  if (!p.value?.id) return
+  _implProgressTimer = setInterval(async () => {
+    if (!p.value?.id || !implCaptureBusy.value) {
+      stopImplProgressPoll()
+      return
+    }
+    try {
+      const body = await api.getImplShots(p.value.id, {
+        layout: modulesLayout.value,
+        expandDetails: modulesExpandDetails.value,
+        force: false,
+      })
+      if (body && typeof body === 'object') {
+        // 采图中只合并进度与图位，避免冲掉弹层其它态
+        implShots.value = {
+          ...(implShots.value || {}),
+          ...body,
+          progress: body.progress,
+        }
+      }
+    } catch {
+      /* 轮询失败不打断采图请求 */
+    }
+  }, 1200)
+}
+
+const implShotImageSrc = computed(() => {
+  const id = p.value?.id
+  if (!id) return () => ''
+  const bust = String(implShots.value?.captured_at || Date.now())
+  return (figureNo) => {
+    const n = Number(figureNo)
+    if (!n) return ''
+    return `${api.implShotImageUrl(id, n)}?t=${encodeURIComponent(bust)}`
+  }
+})
+
+async function refreshImplShots({ force = false, quiet = false } = {}) {
+  if (!p.value) return null
+  try {
+    const body = await api.getImplShots(p.value.id, {
+      layout: modulesLayout.value,
+      expandDetails: modulesExpandDetails.value,
+      force,
+    })
+    implShots.value = body
+    applyImplCredsSuggest(body)
+    if (body?.chapter5_plain && modulesMeta.value) {
+      modulesMeta.value = { ...modulesMeta.value, chapter5_plain: body.chapter5_plain }
+    }
+    return body
+  } catch (e) {
+    if (!quiet) message.error(apiErrorMessage(e, '无法加载系统实现'))
+    throw e
+  }
+}
 
 async function openImpl() {
   if (!p.value || modLoading.value || artifactsFrozen.value) return
   modLoading.value = true
   try {
-    applyModulesPack(await api.getModules(p.value.id, {
-      layout: modulesLayout.value,
-      expandDetails: modulesExpandDetails.value,
-      force: modulesLabelRed.value,
-    }))
-    if (!String(modulesMeta.value?.chapter5_plain || '').trim()) {
+    const body = await refreshImplShots({ force: modulesLabelRed.value, quiet: true })
+    const plain = String(body?.chapter5_plain || '').trim()
+    if (!plain && !(Array.isArray(body?.figures) && body.figures.length)) {
       message.warning('未生成系统实现正文')
       return
     }
     showImpl.value = true
-  } catch {
-    message.error('无法加载系统实现')
+  } catch (e) {
+    message.error(apiErrorMessage(e, '无法加载系统实现'))
   } finally {
     modLoading.value = false
+  }
+}
+
+async function captureImpl() {
+  if (!p.value || implCaptureBusy.value || artifactsFrozen.value) return
+  const u = String(implCreds.value.user?.username || '').trim()
+  const up = String(implCreds.value.user?.password || '')
+  const a = String(implCreds.value.admin?.username || '').trim()
+  const ap = String(implCreds.value.admin?.password || '')
+  const s = String(implCreds.value.staff?.username || '').trim()
+  const sp = String(implCreds.value.staff?.password || '')
+  if (!u || !up) {
+    message.warning('请填写用户端账号和密码（可先点刷新齐度回显建议再改）')
+    return
+  }
+  if (implHasStaff.value && (!s || !sp)) {
+    message.warning('本题有岗位端，请填写岗位账号和密码')
+    return
+  }
+  implCaptureBusy.value = true
+  startImplProgressPoll()
+  try {
+    const body = await api.captureImplShots(p.value.id, {
+      layout: modulesLayout.value,
+      expandDetails: modulesExpandDetails.value,
+      onlyMissing: implOnlyMissing.value !== false,
+      creds: {
+        user: { username: u, password: up },
+        ...(a && ap ? { admin: { username: a, password: ap } } : {}),
+        ...(s && sp ? { staff: { username: s, password: sp } } : {}),
+      },
+    })
+    implShots.value = body
+    applyImplCredsSuggest(body)
+    const n = Array.isArray(body?.capture?.captured) ? body.capture.captured.length : 0
+    const skipN = Array.isArray(body?.capture?.skipped_existing)
+      ? body.capture.skipped_existing.length
+      : 0
+    const fail = Array.isArray(body?.capture?.failed) ? body.capture.failed.length : 0
+    if (body?.ok) {
+      if (n === 0 && skipN > 0) message.success(`缺图已齐（跳过已有 ${skipN} 张）`)
+      else message.success(`已采齐系统实现图（新采 ${n} 张${skipN ? ` · 跳过 ${skipN}` : ''}）`)
+    } else if (n) {
+      message.warning(`已采 ${n} 张，仍缺 ${body?.missing_count || fail} 张`)
+    } else {
+      message.error(body?.error || '采图失败 · 请用工厂「运行」起预览后再试')
+    }
+  } catch (e) {
+    // silent 请求：只在这里弹一次，文案带后端 detail（含登录失败原因）
+    message.error(apiErrorMessage(e, '采图失败'))
+  } finally {
+    stopImplProgressPoll()
+    implCaptureBusy.value = false
   }
 }
 
@@ -3772,6 +3986,18 @@ onUnmounted(() => {
     openFillPlan,
     openImpl,
     copyImpl,
+    captureImpl,
+    refreshImplShots,
+    implShots,
+    implFigures,
+    implShotsOk,
+    implShotImageSrc,
+    implCaptureBusy,
+    implOnlyMissing,
+    implCaptureProgress,
+    implCaptureProgressText,
+    implCreds,
+    implHasStaff,
     openModules,
     openPptCompare,
     goGeneratePpt,
@@ -3855,6 +4081,7 @@ onUnmounted(() => {
     resetClassLayout,
     reloadErSvg,
     saveErView,
+    rerouteErView,
     resetErLayout,
     reloadModSvg,
     reloadTestcases,
@@ -4027,6 +4254,7 @@ onUnmounted(() => {
     ucdRubricGate,
     ucdSourceNote,
     erRubricGate,
+    erGeomHealth,
     undoDelivery,
     undoDeliveryLabel,
     unlocked,

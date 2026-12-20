@@ -67,6 +67,11 @@ def chapter5_module_line(index: int, name: str, figure_no: int) -> str:
     )
 
 
+def chapter5_module_line_no_page(index: int, name: str) -> str:
+    """功能图有框、交付菜单无 path：正文注明无页面，不写「如图」。"""
+    return f"（{index}）{name}。本包无对应页面，不配插图。"
+
+
 def architecture_description(noun: str, role_list: str) -> str:
     return (
         f"本{noun}采用 B/S 架构，面向{role_list}等角色；"

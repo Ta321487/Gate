@@ -247,6 +247,10 @@ class ErViewUpdate(BaseModel):
     )
     svg: str = Field(default="", description="当前图，不含网格")
     reset: bool = Field(default=False, description="丢掉这张人工图，恢复自动排版")
+    reroute: bool = Field(
+        default=False,
+        description="整理连线：实体框不动，服务端只重选正交折线并落盘",
+    )
 
 
 class ClassLayoutUpdate(BaseModel):

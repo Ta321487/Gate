@@ -152,6 +152,34 @@ export const api = {
         ...(force ? { force: true } : {}),
       },
     }),
+  // silent：页面 catch 自绘，避免与拦截器双弹
+  getImplShots: (id, { layout = 'identity', expandDetails = true, force = false } = {}) =>
+    http.get(`/projects/${id}/schema/impl-shots`, {
+      params: {
+        layout,
+        expand_details: expandDetails,
+        ...(force ? { force: true } : {}),
+      },
+      silent: true,
+    }),
+  captureImplShots: (
+    id,
+    { layout = 'identity', expandDetails = true, creds, onlyMissing = true } = {},
+  ) =>
+    http.post(
+      `/projects/${id}/schema/impl-shots/capture`,
+      {
+        ...(creds || {}),
+        only_missing: onlyMissing !== false,
+      },
+      {
+        params: { layout, expand_details: expandDetails },
+        timeout: 600000,
+        silent: true,
+      },
+    ),
+  implShotImageUrl: (id, figureNo) =>
+    `/api/projects/${id}/schema/impl-shots/${encodeURIComponent(figureNo)}/image`,
   separateModuleLink: (id, body) =>
     http.post(`/projects/${id}/schema/modules/separate`, body),
   foldModuleLink: (id, body) => http.post(`/projects/${id}/schema/modules/fold`, body),

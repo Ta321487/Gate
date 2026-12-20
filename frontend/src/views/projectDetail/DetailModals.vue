@@ -191,11 +191,13 @@
         :drawio-url="erDrawioUrl"
         :mermaid-url="erMmdUrl"
         :rubric-gate="erRubricGate"
+        :geom-health="erGeomHealth"
         @update:mode="onErMode"
         @update:display-mode="onErDisplay"
         @update:entity="onErEntity"
         @save-view="saveErView"
         @reset-layout="resetErLayout"
+        @reroute-edges="rerouteErView"
         @reload="reloadErSvg"
         @export-all-parts="exportAllErParts"
       />
@@ -204,18 +206,137 @@
       v-model:show="showImpl"
       preset="card"
       title="系统实现"
-      style="width:min(880px,96vw)"
+      style="width:min(960px,96vw)"
     >
       <p class="small muted" style="margin-top:0;margin-bottom:8px">
-        按功能结构图各端页面写实现说明，功能名与图一致。复制可贴 Word。
+        正文与功能结构图对齐。须用工厂「运行」起的预览（captcha-plain）；自行 mvn 起的会挂。账号下方可改；登录页仍带验证码图。无菜单 path 的模块标「无页面」不挡齐；缺可采图才算不齐。
+      </p>
+      <div
+        class="impl-creds"
+        :style="{
+          display: 'grid',
+          gridTemplateColumns: implHasStaff ? '1fr 1fr 1fr' : '1fr 1fr',
+          gap: '10px',
+          margin: '0 0 10px',
+          alignItems: 'end',
+        }"
+      >
+        <label class="small" style="display:flex;flex-direction:column;gap:4px">
+          <span>用户端账号 <span class="muted">（建议 {{ implShots?.creds_suggest?.roles?.user?.source || '—' }}）</span></span>
+          <n-input v-model:value="implCreds.user.username" size="small" placeholder="username" :disabled="artifactsFrozen" />
+          <n-input
+            v-model:value="implCreds.user.password"
+            type="password"
+            show-password-on="click"
+            size="small"
+            placeholder="password"
+            :disabled="artifactsFrozen"
+          />
+        </label>
+        <label
+          v-if="implHasStaff"
+          class="small"
+          style="display:flex;flex-direction:column;gap:4px"
+        >
+          <span>岗位端账号 <span class="muted">（建议 {{ implShots?.creds_suggest?.roles?.staff?.source || '—' }}）</span></span>
+          <n-input v-model:value="implCreds.staff.username" size="small" placeholder="staff" :disabled="artifactsFrozen" />
+          <n-input
+            v-model:value="implCreds.staff.password"
+            type="password"
+            show-password-on="click"
+            size="small"
+            placeholder="password"
+            :disabled="artifactsFrozen"
+          />
+        </label>
+        <label class="small" style="display:flex;flex-direction:column;gap:4px">
+          <span>管理端账号 <span class="muted">（建议 {{ implShots?.creds_suggest?.roles?.admin?.source || '—' }}）</span></span>
+          <n-input v-model:value="implCreds.admin.username" size="small" placeholder="admin" :disabled="artifactsFrozen" />
+          <n-input
+            v-model:value="implCreds.admin.password"
+            type="password"
+            show-password-on="click"
+            size="small"
+            placeholder="password"
+            :disabled="artifactsFrozen"
+          />
+        </label>
+      </div>
+      <p v-if="implShots?.creds_suggest?.captcha_note" class="small muted" style="margin:0 0 4px">
+        {{ implShots.creds_suggest.captcha_note }}
+      </p>
+      <p v-if="implShots?.creds_suggest?.force_change_note" class="small muted" style="margin:0 0 8px">
+        {{ implShots.creds_suggest.force_change_note }}
       </p>
       <div class="row" style="margin:0 0 8px;gap:8px;flex-wrap:wrap;align-items:center">
         <n-button
           size="small"
-          :disabled="!implPlain || artifactsFrozen"
+          type="primary"
+          :disabled="artifactsFrozen"
+          :loading="implCaptureBusy"
+          @click="captureImpl"
+        >静默采图</n-button>
+        <n-checkbox
+          v-model:checked="implOnlyMissing"
+          :disabled="artifactsFrozen || implCaptureBusy"
+          size="small"
+        >只采缺图</n-checkbox>
+        <n-button
+          size="small"
+          quaternary
+          :disabled="artifactsFrozen"
           :loading="modLoading"
+          @click="refreshImplShots({ force: true })"
+        >刷新齐度</n-button>
+        <n-button
+          size="small"
+          :disabled="!implPlain || artifactsFrozen"
           @click="copyImpl"
         >复制全文</n-button>
+        <span class="pill" :class="implShotsOk ? 'pill-green' : 'pill-amber'">
+          {{ implShotsOk
+            ? '图已齐'
+            : (Number(implShots?.missing_count) > 0
+              ? `缺图 ${implShots.missing_count}`
+              : (Number(implShots?.need_count) === 0 ? '无可采图位' : '未齐')) }}
+        </span>
+        <span v-if="Number(implShots?.skipped_count) > 0" class="pill pill-gray">
+          无页面 {{ implShots.skipped_count }}
+        </span>
+        <span v-if="implShots && !implShots.preview_ok" class="small text-danger">预览未就绪</span>
+      </div>
+      <p v-if="implCaptureBusy && implCaptureProgressText" class="small" style="margin:0 0 8px">
+        {{ implCaptureProgressText }}
+      </p>
+      <n-progress
+        v-if="implCaptureBusy && Number(implCaptureProgress?.total) > 0"
+        type="line"
+        :percentage="Math.min(100, Math.round(100 * Number(implCaptureProgress?.done || 0) / Number(implCaptureProgress.total)))"
+        :show-indicator="true"
+        style="margin:0 0 10px"
+      />
+      <p v-if="implShots?.error" class="small text-danger" style="margin:0 0 8px">{{ implShots.error }}</p>
+      <div v-if="implFigures.length" class="impl-shot-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:12px;max-height:40vh;overflow:auto">
+        <div
+          v-for="fig in implFigures"
+          :key="fig.figure_id || fig.figure_no"
+          class="impl-shot-card"
+          style="border:1px solid var(--border-color,#ddd);border-radius:6px;padding:8px;background:var(--card-color,#fff)"
+        >
+          <div class="small" style="margin-bottom:6px">
+            <strong>图{{ fig.figure_id }}</strong>
+            · {{ fig.identity }} / {{ fig.name }}
+            <span v-if="fig.status === 'skipped' || fig.status === 'unreachable'" class="muted"> · 无页面</span>
+          </div>
+          <img
+            v-if="fig.available"
+            :src="implShotImageSrc(fig.figure_no)"
+            :alt="`图${fig.figure_id}`"
+            style="width:100%;height:auto;display:block;border-radius:4px"
+          />
+          <p v-else class="small muted" style="margin:0">{{ fig.hint || fig.status }}</p>
+          <p v-if="fig.path" class="small muted mono" style="margin:6px 0 0">{{ fig.path }}</p>
+        </div>
       </div>
       <pre class="thesis-db-fallback">{{ implPlain || '（空）' }}</pre>
     </n-modal>
@@ -447,7 +568,7 @@ const {
   catalog, checkCols, checkRows, chromeOptions, collapsedApis, collapsedTables, commitColZh, commitRelZh,
   commitTableZh, confirmDelete, confirmHint, confirmMatch, confirmPreGenerate, currentJob, deleteBlocked,
   deleteBlockedReason, deleting, deliveryBusy, deliveryMark, deviant, displayConf, domCascaderOptions, downloadAndDeliver,
-  downloadBlockedReason, downloadZip, downloadZipLabel, entryOptions, erDownloadBase, erDrawioUrl, erMmdUrl, erRubricGate, erDisplay, erEntity, erEntityOptions, erLabelSaving,
+  downloadBlockedReason, downloadZip, downloadZipLabel, entryOptions, erDownloadBase, erDrawioUrl, erMmdUrl, erRubricGate, erGeomHealth, erDisplay, erEntity, erEntityOptions, erLabelSaving,
   erLayoutKey, erLoading, erMode, erSvgSource, exportAllErParts, failedBannerTitle, fetchErSvg, fetchModSvg, fillEventSource,
   fillLiveCols, fillLiveRows, fillLiveSnap, fillLiveSummary, fillLiveVisible, fillPlanCols, fillPlanHint,
   fillPlanLoading, fillPlanRows, filteredApiGroups, filteredLog, form, formatSize, frontendAddr, gateCols,
@@ -457,16 +578,16 @@ const {
   logSide, logSides, logText, markDelivery, matchAltsText, matchBusy, matchMeta, matchPath,
   matchPillClass, matchPillText, matchSourceLabel, matchWarnings, modDownloadBase, modFigureIndex, onModFigureIndex, modDrawioUrl, modMmdUrl, modLayoutKey, modLoading, modSvgSource,
   modulesExpandDetails, modulesLayout, modulesMeta, modulesOk, modulesLabelFindings, narrativeDualText, normalizeStepStatus, onArchDomChange, onArtifactView, onDelete,
-  onErDisplay, onErEntity, onErMode, onModulesExpandDetails, onModulesLayout, onPathChange, onTcFields, onUsecaseActor, openArchitecture, openClasses, openEr, openFillPlan, openImpl, openModules, copyImpl,
+  onErDisplay, onErEntity, onErMode, onModulesExpandDetails, onModulesLayout, onPathChange, onTcFields, onUsecaseActor, openArchitecture, openClasses, openEr, openFillPlan, openImpl, openModules, copyImpl, captureImpl, refreshImplShots,
   openPreview, openTestcases, openUsecaseDescriptions, openUsecases, openSequences, onSeqApplySelection, onSeqDiagramIndex, openActivities, onActApplySelection, onActDiagramIndex, p, parseMysqlType, passwordHashOptions, pathEntryDeviant, pathSceneDeviant, persistenceDeviant,
   persistenceLabel, persistenceOptions, planSteps, pollFailStreak, pollInFlight, pollSyncHint, pollTimer, portalHomeOptions,
   preGenBusy, preGenReady, preGenStackWarnings, preGenTechDual, proposal, proposalDiff, putErLabelPatch, recommendedArchesText,
-  refreshJob, refreshRuntime, reload, reloadArchSvg, reloadSeqSvg, reloadActSvg, reloadClassSvg, saveClassLayout, resetClassLayout, reloadErSvg, saveErView, resetErLayout, reloadModSvg, reloadTestcases, reloadUsecases, resetMatch, retryCurrent,
+  refreshJob, refreshRuntime, reload, reloadArchSvg, reloadSeqSvg, reloadActSvg, reloadClassSvg, saveClassLayout, resetClassLayout, reloadErSvg, saveErView, rerouteErView, resetErLayout, reloadModSvg, reloadTestcases, reloadUsecases, resetMatch, retryCurrent,
   roleSpecText, route, router, rt, rtAction, rtAllBusy, rtAnyBusy, rtAnyLive,
   rtBeLive, rtBothLive, rtBusyBe, rtBusyFe, rtCanRestartAll, rtCanStartAll, rtCanStopAll, rtFeLive,
   rtGenerating, rtPendingAll, rtStartBlockedReason, runApiSmoke, runGenerateJob, runtimeCanStop, runtimeLogView, runtimeStatusLabel,
   runtimeStatusPill, runtimeTransient, saveSoft, sceneOptions, schema, schemaErGapCount, securityDeviant, securityLabel,
-  securityOn, securityOptions, showArchitecture, showSequences, showActivities, showClasses, showDelete, showEr, showFillPlan, showJobSteps, showImpl, showModules, implPlain, showPreGenerate,
+  securityOn, securityOptions, showArchitecture, showSequences, showActivities, showClasses, showDelete, showEr, showFillPlan, showJobSteps, showImpl, showModules, implPlain, implShots, implFigures, implShotsOk, implShotImageSrc, implCaptureBusy, implOnlyMissing, implCaptureProgress, implCaptureProgressText, implCreds, implHasStaff, showPreGenerate,
   showSoftBakePanel, showSpec, showTestcases, showUsecaseDescriptions, showUsecases, smokeDetailFromAxios, smokeDetailText, smokePillClass, smokeRowClass, smokeStatusLabel,
   softApplying, softBakeHint, softSaving, softThemeWireStyle, softVisualWireStyle, specText, startFillEvents, startGenerate,
   startPoll, statusLabel, statusPill, stepStatusLabel, stepStatusMark, stopFillEvents, stopPoll, tab,
