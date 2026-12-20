@@ -34,12 +34,16 @@ def render_er_svg(
     *,
     mode: str = "total",
     entity: str | None = None,
+    fixed_entity_pos: dict[str, tuple[float, float]] | None = None,
 ) -> str:
     """陈氏 E-R 线框图。
 
     mode=total：概念 E-R（实体 + 联系 + 基数，不含属性；中间表已塌成 N:M）。
     mode=part：实体属性图（单个概念实体 + 自身属性，无外键、无联系）。
     图内不放标题/图例（图注写 Word）。
+
+    fixed_entity_pos：总图手调后「整理连线」——实体框心冻结，只重选正交折线
+   （对齐类图 _apply_manual_zero_cross；不缩放、不互换实体）。
     """
     _ = title
     mode = (mode or "total").strip().lower()
@@ -125,6 +129,12 @@ def render_er_svg(
     pad = 72.0 if show_attrs else _ELK_PAD
 
     # 总图：ELK 分层 + 几何外页；分图把实体放在上沿，属性扇形在下
+    # fixed_entity_pos：手调后整理连线——坐标已是 SVG 空间，不再 pad/缩放/互换
+    use_fixed = (
+        not show_attrs
+        and isinstance(fixed_entity_pos, dict)
+        and sum(1 for nm in names if nm in fixed_entity_pos) >= 2
+    )
     outer_pairs: set[tuple[str, str]] = set()
     freeze_entity_pos = False
     part_canvas = False
@@ -150,6 +160,25 @@ def render_er_svg(
     elif show_attrs or n <= 1:
         order = list(names)
         entity_pos = {names[0]: (0.0, 0.0)} if names else {}
+    elif use_fixed:
+        order = list(names)
+        entity_pos = {}
+        for nm in names:
+            raw = fixed_entity_pos.get(nm)  # type: ignore[union-attr]
+            if raw is None:
+                continue
+            try:
+                entity_pos[nm] = (float(raw[0]), float(raw[1]))
+            except (TypeError, ValueError, IndexError):
+                continue
+        if len(entity_pos) < len(names):
+            _order, auto_pos, _fr = _pick_layout(names, edges, entity_hw)
+            for nm in names:
+                if nm not in entity_pos and nm in auto_pos:
+                    entity_pos[nm] = auto_pos[nm]
+            order = list(_order) if _order else order
+        freeze_entity_pos = True
+        outer_pairs = set()
     else:
         # 总图：枢纽簇（论文可交）或蛇形栅格
         order, entity_pos, freeze_entity_pos = _pick_layout(names, edges, entity_hw)
@@ -167,7 +196,15 @@ def render_er_svg(
         min_y, max_y = min(ys), max(ys)
     else:
         min_x = max_x = min_y = max_y = 0.0
-    if not part_canvas:
+    if use_fixed and not part_canvas:
+        # 手调坐标已含画布空间；只估宽高，留给末尾 viewBox 兜底
+        margin = max_cloud + 48.0
+        cx, cy = hull_cx, hull_cy
+        ring_r = hull_r + 28.0
+        w = int(max_x - min_x + 2 * (pad + margin))
+        h = int(max_y - min_y + 2 * (pad + margin))
+        w, h = max(w, 360), max(h, 280)
+    elif not part_canvas:
         margin = max_cloud + 48.0
         shift_x = pad + margin - min_x
         shift_y = pad + margin - min_y
@@ -451,7 +488,8 @@ def render_er_svg(
 
         # 全局复检：逐条重选折线，只接受交叉数下降的重选（顺序无关）
         best_x = _xcount(records)
-        for _round in range(8):
+        # 初局再压一档：多轮只接受交叉下降的重选（parked m · 开几何债-E-R）
+        for _round in range(14):
             if best_x == 0:
                 break
             improved = False
@@ -499,17 +537,35 @@ def render_er_svg(
 
         return records, best_x
 
-    # 间距自适应：同样排布按不同留白缩放，取布线后交叉最少的那个（通用，不针对单域）
-    cx0 = sum(x for x, _y in entity_pos.values()) / max(1, len(entity_pos))
-    cy0 = sum(y for _x, y in entity_pos.values()) / max(1, len(entity_pos))
-    _scale_cands: list[tuple[int, dict[str, tuple[float, float]]]] = []
-    for sx, sy in ((1.0, 1.0), (1.18, 1.0), (1.0, 1.18), (1.18, 1.18), (1.35, 1.24), (1.5, 1.0)):
-        cand_pos = {
-            nm: (cx0 + (x - cx0) * sx, cy0 + (y - cy0) * sy) for nm, (x, y) in entity_pos.items()
-        }
-        _scale_cands.append((build(cand_pos)[1], cand_pos))
-    entity_pos = min(_scale_cands, key=lambda t: t[0])[1]
-    records, best_x = build(entity_pos)
+    # 间距自适应：同样排布按不同留白缩放。
+    # 先比交叉；交叉相同取更疏（parked m · 总 E-R 疏排），避免全 0 交叉时卡在最密档。
+    # 整理连线（use_fixed）：框心冻结，禁止缩放挪框。
+    if use_fixed:
+        records, best_x = build(entity_pos)
+    else:
+        cx0 = sum(x for x, _y in entity_pos.values()) / max(1, len(entity_pos))
+        cy0 = sum(y for _x, y in entity_pos.values()) / max(1, len(entity_pos))
+        _scale_cands: list[tuple[int, float, dict[str, tuple[float, float]]]] = []
+        for sx, sy in (
+            (1.0, 1.0),
+            (1.18, 1.0),
+            (1.0, 1.18),
+            (1.18, 1.18),
+            (1.35, 1.24),
+            (1.5, 1.0),
+            (1.5, 1.35),
+            (1.65, 1.45),
+            (1.8, 1.55),
+            (1.9, 1.7),
+            (2.05, 1.55),
+        ):
+            cand_pos = {
+                nm: (cx0 + (x - cx0) * sx, cy0 + (y - cy0) * sy)
+                for nm, (x, y) in entity_pos.items()
+            }
+            _scale_cands.append((build(cand_pos)[1], -(sx * sy), cand_pos))
+        entity_pos = min(_scale_cands, key=lambda t: (t[0], t[1]))[2]
+        records, best_x = build(entity_pos)
 
     # 枢纽簇布局冻结坐标：交叉靠折线消解，不互换实体（否则业务分簇被打散）
     if not freeze_entity_pos:

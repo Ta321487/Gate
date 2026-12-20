@@ -293,6 +293,151 @@ class ErLayoutTests(unittest.TestCase):
         self.assertIn("b", laid["positions"])
         self.assertLess(laid["elapsed_ms"], 8000.0)
 
+    def test_er_geom_health_ok_on_clean_total(self) -> None:
+        from app.bake.schema.diagram_geom_health import audit_er_svg_geom
+
+        model = {
+            "tables": [
+                {"name": "user", "label": "用户", "columns": []},
+                {"name": "order", "label": "订单", "columns": []},
+            ],
+            "relations": [
+                {
+                    "name": "r0",
+                    "label": "下单",
+                    "left": "user",
+                    "right": "order",
+                    "card_left": "1",
+                    "card_right": "n",
+                }
+            ],
+        }
+        svg = render_er_svg(model, mode="total")
+        h = audit_er_svg_geom(svg)
+        self.assertTrue(h["ok"], msg=h)
+        self.assertEqual(h["entity_overlap"], 0)
+        self.assertEqual(h["diamond_overlap"], 0)
+        self.assertEqual(h["edge_crossings"], 0)
+
+    def test_fixed_entity_pos_keeps_centers_and_reroutes(self) -> None:
+        """整理连线：框心冻结，只重画折线；坐标不得被 pad/缩放挪走。"""
+        import re
+
+        from app.bake.schema.er_view import layout_boxes_from_er_svg, reroute_er_from_svg
+
+        model = {
+            "tables": [
+                {"name": "user", "label": "用户", "columns": []},
+                {"name": "order", "label": "订单", "columns": []},
+                {"name": "item", "label": "商品", "columns": []},
+            ],
+            "relations": [
+                {
+                    "name": "place",
+                    "label": "下单",
+                    "left": "user",
+                    "right": "order",
+                    "card_left": "1",
+                    "card_right": "n",
+                },
+                {
+                    "name": "contain",
+                    "label": "包含",
+                    "left": "order",
+                    "right": "item",
+                    "card_left": "1",
+                    "card_right": "n",
+                },
+            ],
+        }
+        fixed = {
+            "user": (120.0, 200.0),
+            "order": (420.0, 200.0),
+            "item": (720.0, 200.0),
+        }
+        svg = render_er_svg(model, mode="total", fixed_entity_pos=fixed)
+        geo = layout_boxes_from_er_svg(svg)
+        for name, (cx, cy) in fixed.items():
+            box = geo["entities"][name]
+            self.assertAlmostEqual(box["cx"], cx, delta=0.6)
+            self.assertAlmostEqual(box["cy"], cy, delta=0.6)
+        self.assertGreater(svg.count('data-route="ortho"'), 0)
+
+        # 故意交叉的折线位置：拖乱后 reroute 仍冻结框心
+        messy = render_er_svg(
+            model,
+            mode="total",
+            fixed_entity_pos={
+                "user": (100.0, 100.0),
+                "order": (500.0, 400.0),
+                "item": (200.0, 380.0),
+            },
+        )
+        out = reroute_er_from_svg(model, messy, mode="total")
+        geo2 = layout_boxes_from_er_svg(out)
+        self.assertAlmostEqual(geo2["entities"]["user"]["cx"], 100.0, delta=0.6)
+        self.assertAlmostEqual(geo2["entities"]["order"]["cx"], 500.0, delta=0.6)
+        self.assertAlmostEqual(geo2["entities"]["item"]["cx"], 200.0, delta=0.6)
+        self.assertIn('data-kind="rel"', out)
+        # 无死代码引用
+        self.assertTrue(re.search(r'class="er-edge"', out))
+
+    def test_total_svg_prefers_airy_span_when_zero_cross(self) -> None:
+        """疏排：零交叉时不要卡在最密缩放；实体跨度应明显拉开。"""
+        import re
+
+        names = [
+            "user",
+            "order",
+            "item",
+            "addr",
+            "pay",
+            "msg",
+            "review",
+            "fav",
+            "cart",
+            "notice",
+        ]
+        edges = [
+            ("user", "order"),
+            ("user", "addr"),
+            ("user", "msg"),
+            ("user", "fav"),
+            ("user", "cart"),
+            ("user", "notice"),
+            ("order", "item"),
+            ("order", "pay"),
+            ("item", "review"),
+        ]
+        model = {
+            "tables": [{"name": n, "label": n, "columns": []} for n in names],
+            "relations": [
+                {
+                    "name": f"r{i}",
+                    "label": "关联",
+                    "left": a,
+                    "right": b,
+                    "card_left": "1",
+                    "card_right": "n",
+                }
+                for i, (a, b) in enumerate(edges)
+            ],
+        }
+        svg = render_er_svg(model, mode="total")
+        ents = []
+        for m in re.finditer(
+            r'data-kind="entity"[^>]*data-cx="([0-9.\-]+)" data-cy="([0-9.\-]+)" '
+            r'data-hw="([0-9.\-]+)" data-hh="([0-9.\-]+)"',
+            svg,
+        ):
+            ents.append((float(m.group(1)), float(m.group(2))))
+        self.assertGreaterEqual(len(ents), 8)
+        xs = [p[0] for p in ents]
+        ys = [p[1] for p in ents]
+        span = (max(xs) - min(xs)) + (max(ys) - min(ys))
+        # 疏排底距 + 同交叉偏疏缩放（再压一档）后，10 实体总跨应明显大于旧密排
+        self.assertGreater(span, 1500.0, f"ER 总图过密 span={span:.0f}")
+
 
 if __name__ == "__main__":
     unittest.main()

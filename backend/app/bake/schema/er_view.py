@@ -209,3 +209,36 @@ def layout_boxes_from_er_svg(svg: str | None) -> dict[str, Any]:
             attrs[key] = {"cx": cx, "cy": cy, "rx": rx, "ry": ry}
 
     return {"entities": entities, "rels": rels, "attrs": attrs}
+
+
+def reroute_er_from_svg(
+    model: dict[str, Any],
+    svg: str,
+    *,
+    mode: str = "total",
+    entity: str | None = None,
+) -> str:
+    """框心冻结，只重算联系折线（对齐类图人工坐标后零交叉重路由）。
+
+    总图：从当前 SVG 抽实体框心 → ``render_er_svg(..., fixed_entity_pos=…)``。
+    属性图无联系折线可整理，原样重画。
+    """
+    from app.bake.schema.er_paint import render_er_svg
+
+    mode_n = "part" if (mode or "").strip().lower() == "part" else "total"
+    if mode_n == "part":
+        return render_er_svg(model, mode="part", entity=entity)
+
+    geo = layout_boxes_from_er_svg(svg)
+    ents = geo.get("entities") or {}
+    fixed: dict[str, tuple[float, float]] = {}
+    for name, box in ents.items():
+        if not isinstance(box, dict):
+            continue
+        try:
+            fixed[str(name)] = (float(box["cx"]), float(box["cy"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if len(fixed) < 2:
+        raise ValueError("当前图无法整理连线（实体框不足）")
+    return render_er_svg(model, mode="total", fixed_entity_pos=fixed)

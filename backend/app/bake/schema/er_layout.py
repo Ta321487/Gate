@@ -704,16 +704,16 @@ def _thesis_hub_layout(
     if rest:
         placed_groups.append(rest)
 
-    # 四向锚点：上 / 右 / 左 / 下（拉开与枢纽间距，避免与顶行抢 y）
+    # 四向锚点：上 / 右 / 左 / 下（再拉开与枢纽间距，总图疏排再压一档）
     anchors = [
-        (0.0, -310.0),
-        (400.0, 20.0),
-        (-400.0, 20.0),
-        (0.0, 320.0),
+        (0.0, -400.0),
+        (520.0, 28.0),
+        (-520.0, 28.0),
+        (0.0, 420.0),
     ]
     pos: dict[str, tuple[float, float]] = {hub: (0.0, 0.0)}
-    gap = 155.0
-    hgap = 145.0
+    gap = 190.0
+    hgap = 180.0
     for gi, group in enumerate(placed_groups):
         ax, ay = anchors[gi % len(anchors)]
         # 组内沿切向排开
@@ -814,8 +814,9 @@ def _grid_layout(
                 (entity_hw.get(order[i], 40.0) for i in range(n) if i % ncols == j),
                 default=40.0,
             )
-            col_w.append(max(2 * width + 210.0, 272.0))
-        row_h = float(2 * ENTITY_HH + 140)
+            # 列/行底距加宽：总图初局疏排再压一档（菱形与正交通道更宽）
+            col_w.append(max(2 * width + 290.0, 340.0))
+        row_h = float(2 * ENTITY_HH + 200)
         total_w = sum(col_w)
         pos: dict[str, tuple[float, float]] = {}
         for idx, nm in enumerate(order):
@@ -958,11 +959,15 @@ def _free_channels(
             merged[-1][1] = max(merged[-1][1], hi)
         else:
             merged.append([lo, hi])
-    chans: list[float] = [(merged[0][0] - 46.0), (merged[-1][1] + 46.0)]
+    chans: list[float] = [(merged[0][0] - 56.0), (merged[-1][1] + 56.0)]
     for i in range(len(merged) - 1):
         lo, hi = merged[i][1], merged[i + 1][0]
-        if hi - lo >= 24.0:
+        if hi - lo >= 20.0:
             chans.append((lo + hi) / 2)
+            # 宽空档再塞一条四分位通道，绕行候选更密
+            if hi - lo >= 72.0:
+                chans.append(lo + (hi - lo) * 0.28)
+                chans.append(lo + (hi - lo) * 0.72)
     return chans
 
 

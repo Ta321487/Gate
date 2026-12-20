@@ -39,6 +39,14 @@
           <n-button size="small" @click="zoomIn">放大</n-button>
           <n-button size="small" @click="resetView">重置视口</n-button>
           <n-button size="small" :loading="loading" @click="onResetLayout">重置布局</n-button>
+          <n-button
+            v-if="modeLocal === 'total'"
+            size="small"
+            secondary
+            :loading="loading || busy"
+            title="实体框不动，只重算联系折线"
+            @click="onRerouteEdges"
+          >整理连线</n-button>
           <n-button size="small" :type="showGrid ? 'primary' : 'default'" secondary @click="showGrid = !showGrid">网格</n-button>
           <n-select
             v-model:value="strokePreset"
@@ -57,6 +65,11 @@
         </div>
       </div>
       <DiagramRubricBanner :gate="rubricGate" />
+      <p
+        v-if="geomHealthNote"
+        class="small mb-8"
+        :class="geomHealthOk ? 'muted' : 'er-geom-warn'"
+      >{{ geomHealthNote }}</p>
       <p class="small muted er-hint mb-8">
         {{
           modeLocal === 'total'
@@ -147,9 +160,16 @@ const props = defineProps({
   /** 同源 Mermaid 下载地址 */
   mermaidUrl: { type: String, default: '' },
   rubricGate: { type: Object, default: null },
+  /** 后端 geom_health：交叉/重叠一眼知 */
+  geomHealth: { type: Object, default: null },
 })
 
 const rubricBad = computed(() => props.rubricGate && props.rubricGate.ok === false)
+const geomHealthOk = computed(() => !props.geomHealth || props.geomHealth.ok !== false)
+const geomHealthNote = computed(() => {
+  const n = props.geomHealth?.note
+  return n ? String(n) : ''
+})
 const exportBlockTitle = computed(() =>
   rubricBad.value ? String(props.rubricGate?.note || '论文图规则红，不可导出') : undefined,
 )
@@ -162,6 +182,7 @@ const emit = defineEmits([
   'export-all-parts',
   'save-view',
   'reset-layout',
+  'reroute-edges',
 ])
 
 const PNG_SCALE = PNG_SCALE_DEFAULT
@@ -265,6 +286,23 @@ watch(
 function onResetLayout() {
   viewDirty = false
   emit('reset-layout')
+}
+
+function onRerouteEdges() {
+  if (modeLocal.value !== 'total' || props.loading || busy.value) return
+  if (viewDirty) commitView()
+  const svg = serializeSvg()
+  if (!svg) {
+    message.warning('没有可整理的图')
+    return
+  }
+  viewDirty = false
+  emit('reroute-edges', {
+    mode: 'total',
+    entity: '',
+    display: displayLocal.value === 'full' ? 'full' : 'sample',
+    svg,
+  })
 }
 
 function seedOffsetsFromDom(svg) {
@@ -1399,6 +1437,10 @@ defineExpose({ serializeSvg, downloadSvg, downloadPng, copyPng, resetView })
 }
 .er-hint {
   margin: 0;
+}
+.er-geom-warn {
+  margin: 0;
+  color: var(--warn, #b45309);
 }
 .er-frame {
   flex: 0 0 auto;
