@@ -45,7 +45,7 @@
 | a | **收藏备注** | favorites 备注字段加深 | 地图 / [`interact-thicken-batch.md`](./interact-thicken-batch.md) I-11 | I-11 明文另案；不进互动收口 |
 | b | **报修边缘 Hint** | §1.3 主链已清后的边角文案 Hint | 地图 §1.3；[`group-thicken-archives-1-1-to-1-5.md`](./group-thicken-archives-1-1-to-1-5.md) | 另案；非报修主链债 |
 | j | **今年题名库** | 只代表今年的选题，不预测明年。工厂按册一点点长，不等全文开题 | [`cohort-opening-title-map.md`](./cohort-opening-title-map.md) | **方向已写** · 工厂未改（2026-10-17） |
-| m | **论文材料整套出图** | 不止 E-R：模块图/类图/流程等或多或少都怪（错位/叠穿/交叉）。**目标**：控制台初局可读 + 厂内拖完可交，少去 draw.io；≈95% 可交、≈5% 老师看后改 | 论文材料出图全套；旁证归档 **l**；导出合同 [`thesis-diagram-export.md`](./thesis-diagram-export.md)；产品化 **D1** | **几何债延期（不关单）**：M0～M4 导出/rubric 已齐；**厂内排版刀暂不开**；模块/序列/活动几何仍待 |
+| m | **论文材料整套出图** | 不止 E-R：模块图/类图/流程等或多或少都怪（错位/叠穿/交叉）。**目标**：控制台初局可读 + 厂内拖完可交，少去 draw.io；≈95% 可交、≈5% 老师看后改 | 论文材料出图全套；旁证归档 **l**；导出合同 [`thesis-diagram-export.md`](./thesis-diagram-export.md)；产品化 **D1** | **开刀中（不关单）**：疏排 + E-R `geom_health` + **E-R 整理连线** + 初局再压已进；余口令 `做整理钮` / 类图整理连线 |
 | q | **工厂可维护资产台** | 词表同构新能力；**修复范围全域全皮** | [`factory-asset-catalogs.md`](./factory-asset-catalogs.md) | A～D+#14 + 波次 F·68 域加厚**已齐**；**仅余 #13 功能名台**待令；几何归 **m** |
 | r | **全域学先进产品脸** | 每域 bake 前对标成熟市场产品脸；**最不值得反复跟单磨** | [`ui-look-thicken-batch.md`](./ui-look-thicken-batch.md)；示意 [`mocks/cinema-seat-face-preview.html`](./mocks/cinema-seat-face-preview.html) | **立账未开工**（≠观感再磨收口）；口令 `做产品脸` |
 | s | **潮汐 Redis 全量 Session** | 软双显已齐；全量 Session bake 未开 | [`redis-delivery.md`](./redis-delivery.md)；潮汐包 | **软双显已齐**；Session bake 仍未开工 |
@@ -53,6 +53,8 @@
 | u | **论文吸收余缺口** | 主路径已齐；纯图字段表/无英文题注仍不覆盖 | [`thesis-absorb.md`](./thesis-absorb.md) | 主路径齐；**余**：纯图/无英题注 + 黄条假漏按真题收 |
 | w | **禁薄域·出包≈90/10** | 不出薄域；可匹配域约九成给老师初看 | `boss-intent`「出包水位」；`tail_meta` / `domains_catalog/tail` | **口径已立**；长尾加厚未开工；口令 `做禁薄域` |
 | x | **类图布局搬家** | `class_layout.py` 拆成 geom/place/route，旧入口只转发 | `class_layout_geom` / `_place` / `_route`；测 `test_schema_classes` 31 | **已齐**（2026-12-19） |
+| y | **换校校规包** | 论文材料按校切换（表头/图号/用例画法/章句/制品显隐）；程序匹配·bake 不绑校；一年一校改默认，小概率双校靠 `spec.school_pack` 点名（不做多租户） | 预案在会话计划「换校校规包」；现码钩：`usecase_style` / `thesis_phys_table` / `thesis_frames`；对照样例：辽东四列表·交大五列表 vs 大连八列表 | **立账未开工**；口令 `做校规包`（波0文档→波1收口 dlkj→波2演练切换→波3 artifacts） |
+| z | **UML-C 缺图** | 对象/包/通信/状态机/组件/部署：暂未生成（禁空壳假绿）；**目标最终能出**；换校波次不塞 | 升档进 `diagram_pack` 家；建议序：部署→包→状态机→通信→组件→对象；与 **y** 的 C 档声明联动，与 **m** 几何债分开 | **立账未开工**；口令 `做 UML-C 部署` 起逐个升档 |
 
 ---
 
@@ -89,6 +91,7 @@
 
 | 日期 | 说明 |
 |------|------|
+| 2026-12-20 | 碎另案 **y** 换校校规包、**z** UML-C 缺图（会话预案入账；大连科技仍默认；C 档要补非整永不做） |
 | 2026-12-07 | 再核活表：归档 **p**（产品化交互已关）、**c/d**（明示放弃对外）、**e**（Lexicon 主批齐）；活债 **a/b/j/m/q/r/s/t/u/w** |
 | 2026-12-07 | 碎另案归档 **o**（用语 O1～O4 早已关；parked「待排期」过期） |
 | 2026-12-07 | 碎另案归档 **f/g/h/i/k/l/n/v**；活表只留真债；**w** 仍活 |

@@ -57,6 +57,7 @@
 | [factory-asset-catalogs.md](./factory-asset-catalogs.md) | **工厂可维护资产台**（词表同构：状态话术/字典/演示剧本等） | 方向册 · 未开工 · parked **q** |
 | [role-boundary-copy-batch.md](./role-boundary-copy-batch.md) | **换开题抗性诚实账** + **角色边界（L4）**按域族收成结构闸 | 批次册 · §0 常读；`trade`～`fallback` **十组已齐**；L2/L5 仍是长尾 |
 | [pack-overrides.md](./pack-overrides.md) | **出包微调（Overrides）**：八张材料手调、重 bake 重放、UI 定稿、闸与现网统一 | **P0～P3 已推送**；手调类图重叠去簇不回写盘（P0 验收） |
+| [student-pack-hotfix-land.md](./student-pack-hotfix-land.md) | **当面学生包热修落地**：禁整文件盖骨架；手术补丁、无 BOM、compile 验收 | 现行 · 擦包验专用 |
 | [thesis-diagram-export.md](./thesis-diagram-export.md) | **论文图同源导出**：SVG / Mermaid / Draw.io；正确性红线；几何债延期 | 活表 · M0/M1 开工 |
 | [drawio-arrange-my-diagram.md](./drawio-arrange-my-diagram.md) | **draw.io 学习（只对工厂用）**：整理≠重排；无落点不学；对照导出/parked m | 学习笔记 · 非实现册 |
 | [material-function-diagram.md](./material-function-diagram.md) | **材料功能清单 → 程序 / 功能图 / 第 4 章**：两份清单取舍、措辞合并、序列图从功能图取 | 已按册改解析与出图 |
