@@ -478,8 +478,12 @@ def _subadmin_menu_items(schema: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _side_menu_items(schema: dict[str, Any], side: str) -> list[dict[str, Any]]:
+    from app.bake.schema.module_figure_match import _admin_menu_items
+
     menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
-    raw_list = menus.get(side) or []
+    raw_list = (
+        _admin_menu_items(schema) if side == "admin" else (menus.get(side) or [])
+    )
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for raw in raw_list:

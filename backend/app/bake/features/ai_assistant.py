@@ -70,6 +70,17 @@ def attach_ai_assistant_menus(schema: dict[str, Any], proposal_text: str = "") -
     menus = schema.setdefault("menus", {})
     admin = menus.setdefault("admin", [])
     user = menus.setdefault("user", [])
+    # 买家助手页文案是用户端导购腔：禁止挂到 admin/staff（旧包/填岛曾误挂 → QA 角色串台）
+    for side in ("admin", "staff", "subadmin"):
+        side_list = menus.get(side)
+        if not isinstance(side_list, list):
+            continue
+        menus[side] = [
+            m
+            for m in side_list
+            if not (isinstance(m, dict) and m.get("key") == "ai_assistant")
+        ]
+    admin = menus.setdefault("admin", [])
     ensure_menu(
         admin,
         "ai_knowledge",
@@ -162,7 +173,7 @@ def apply_ai_assistant_to_spec(spec: dict[str, Any], proposal_text: str = "") ->
         spec["entities"] = ents
     else:
         menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
-        for side in ("admin", "user"):
+        for side in ("admin", "user", "staff", "subadmin"):
             side_list = menus.get(side)
             if isinstance(side_list, list):
                 menus[side] = [

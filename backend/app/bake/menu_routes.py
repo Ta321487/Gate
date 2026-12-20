@@ -287,6 +287,17 @@ def shell_kind(capabilities: list[str] | None) -> str:
     return "baseline"
 
 
+def menu_path_for_key(side: str, key: str) -> str:
+    """菜单 key → 路由 path；无注册返回空串。side=user|admin（商家等按 admin 表）。"""
+    k = str(key or "").strip()
+    if not k:
+        return ""
+    side_n = str(side or "").strip().lower()
+    if side_n in ("admin", "staff", "special"):
+        return str(ADMIN_MENU_PATHS.get(k) or "")
+    return str(USER_MENU_PATHS.get(k) or "")
+
+
 def effective_paths(
     capabilities: list[str] | None,
     *,

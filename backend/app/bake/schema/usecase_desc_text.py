@@ -1,7 +1,14 @@
-"""用例描述·写成表。"""
+"""用例描述·写成表。
+
+样例口径（大连科技学院）：用例名/事件流用流程台动词句；功能图只定覆盖哪几条业务，
+不强求用例名称与图叶子同字。
+"""
 
 from __future__ import annotations
 
+from typing import Any
+
+from app.bake.schema.module_materials import _same_function_name
 from app.bake.schema.usecase_desc_cases import (
     DEFAULT_DESC_COUNT,
     DEFAULT_TABLE_START,
@@ -13,6 +20,84 @@ from app.bake.schema.usecase_desc_cases import (
     normalize_table_start,
     select_usecase_descriptions,
 )
+
+
+def _dedupe_key(c: dict[str, Any]) -> tuple[str, str]:
+    key = str(c.get("menu_key") or "")
+    side = str(c.get("side") or "")
+    kind = str(c.get("kind") or "")
+    return ("auth", kind) if key == "auth" else (side, key)
+
+
+def _cand_by_side_key(
+    candidates: list[dict[str, Any]],
+    *,
+    side: str,
+    menu_key: str,
+    used_keys: set[tuple[str, str]],
+) -> dict[str, Any] | None:
+    """按 (side, menu_key) 取真候选；同端优先。"""
+    key_n = (menu_key or "").strip()
+    side_n = (side or "").strip()
+    if not key_n:
+        return None
+    same: dict[str, Any] | None = None
+    other: dict[str, Any] | None = None
+    for c in candidates:
+        if not isinstance(c, dict):
+            continue
+        if str(c.get("menu_key") or "") != key_n:
+            continue
+        kind = str(c.get("kind") or "")
+        if kind in ("auth_login", "auth_register"):
+            continue
+        dk = _dedupe_key(c)
+        if dk in used_keys:
+            continue
+        if side_n and str(c.get("side") or "") == side_n:
+            same = c
+            break
+        if other is None:
+            other = c
+    hit = same or other
+    return dict(hit) if hit else None
+
+
+def _cand_by_same_name(
+    fig_name: str,
+    candidates: list[dict[str, Any]],
+    *,
+    side: str,
+    used_keys: set[tuple[str, str]],
+) -> dict[str, Any] | None:
+    """次选：功能名与候选 label/name 同功能（无猜词表）。"""
+    side_n = (side or "").strip()
+    same: dict[str, Any] | None = None
+    other: dict[str, Any] | None = None
+    for c in candidates:
+        if not isinstance(c, dict):
+            continue
+        kind = str(c.get("kind") or "")
+        if kind in ("auth_login", "auth_register"):
+            continue
+        dk = _dedupe_key(c)
+        if dk in used_keys:
+            continue
+        lab = str(c.get("label") or "")
+        name = str(c.get("name") or "")
+        if not (
+            _same_function_name(fig_name, lab)
+            or _same_function_name(fig_name, name)
+        ):
+            continue
+        if side_n and str(c.get("side") or "") == side_n:
+            same = c
+            break
+        if other is None:
+            other = c
+    hit = same or other
+    return dict(hit) if hit else None
+
 
 def render_usecase_description_markdown(
     *,
@@ -98,7 +183,10 @@ def _cases_from_figure(
     candidates: list[dict[str, Any]],
     count: int,
 ) -> list[dict[str, Any]] | None:
-    """有功能清单时，默认席按功能图模块名和顺序，不按菜单分。"""
+    """有功能清单时：按图席顺序用 menu_key 选业务，用例名/流用流程台原文。
+
+    对齐样例：第3章动词句 ≠ 第4章叶子硬拷。无真 flow 不占席；不足再评分补。
+    """
     if not (proposal_text or "").strip():
         return None
     from app.bake.schema.module_figure import module_model
@@ -111,42 +199,54 @@ def _cases_from_figure(
     rows = model.get("figure_modules") or []
     if not rows:
         return None
-    by_name = {
-        str(c.get("name") or ""): c
-        for c in candidates
-        if isinstance(c, dict) and str(c.get("name") or "")
-    }
     picked: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen_fig: set[str] = set()
+    used_keys: set[tuple[str, str]] = set()
+    used_case_names: set[str] = set()
     for row in rows:
-        name = str(row.get("name") or "").strip()
-        if not name or name in seen:
+        fig_name = str(row.get("name") or "").strip()
+        if not fig_name or fig_name in seen_fig:
             continue
-        if is_login_module_label(name) or _sequence_shell_label(name):
+        if is_login_module_label(fig_name) or _sequence_shell_label(fig_name):
             continue
-        seen.add(name)
-        ident = str(row.get("identity") or "").strip()
-        hit = by_name.get(name)
-        if hit:
-            case = dict(hit)
-            case["name"] = name
-            case["source"] = "function_figure"
-        else:
-            case = {
-                "name": name,
-                "actor": ident or "用户",
-                "summary": f"{ident or '用户'}完成{name}。",
-                "flow": [f"打开{name}。", f"完成{name}后提示成功。"],
-                "menu_key": f"figure:{name}",
-                "side": "user",
-                "kind": "figure",
-                "source": "function_figure",
-                "label": name,
-                "score": 0,
-            }
+        seen_fig.add(fig_name)
+        side = str(row.get("side") or "").strip()
+        menu_key = str(row.get("menu_key") or "").strip()
+        hit = _cand_by_side_key(
+            candidates, side=side, menu_key=menu_key, used_keys=used_keys
+        )
+        if hit is None:
+            hit = _cand_by_same_name(
+                fig_name, candidates, side=side, used_keys=used_keys
+            )
+        if hit is None:
+            continue
+        case_name = str(hit.get("name") or "").strip()
+        if case_name and case_name in used_case_names:
+            continue
+        case = dict(hit)
+        case["source"] = "function_figure"
+        used_keys.add(_dedupe_key(case))
+        if case_name:
+            used_case_names.add(case_name)
         picked.append(case)
         if len(picked) >= count:
             break
+    if not picked:
+        return None
+    if len(picked) < count:
+        for c in select_usecase_descriptions(candidates, count=count):
+            if len(picked) >= count:
+                break
+            dk = _dedupe_key(c)
+            if dk in used_keys:
+                continue
+            cn = str(c.get("name") or "")
+            if cn in used_case_names:
+                continue
+            used_keys.add(dk)
+            used_case_names.add(cn)
+            picked.append(dict(c))
     return picked or None
 
 

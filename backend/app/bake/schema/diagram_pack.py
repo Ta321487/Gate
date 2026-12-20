@@ -130,6 +130,9 @@ def pack_er(
         model = dict(model)
         model["svg"] = saved
         model["er_view"] = "user"
+    from app.bake.schema.diagram_geom_health import attach_er_geom_health
+
+    model = attach_er_geom_health(model) or model
     return _with_rubric(
         model,
         kind="er",

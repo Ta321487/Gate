@@ -22,8 +22,8 @@ _text_w = text_w_cjk
 _BOX_H = 34.0
 _VBOX_W = 46.0
 _V_STEP = 16.0
-_GAP_X = 14.0
-_GAP_Y = 52.0
+_GAP_X = 18.0  # 模块框横向疏一点（parked m）
+_GAP_Y = 60.0
 _PAD = 28.0
 # 身份枝下叶子超过该数则多行排布（语义不变，只控横向宽度）
 _MAX_KIDS_PER_ROW = 8

@@ -211,8 +211,9 @@ def _phases_from_menu_words(menu_label: str) -> dict[str, str] | None:
             "ok": "购票成功",
         }
     if "预约" in ml:
+        # 禁止「选择预约 / 选择座位预约」容器套话（见 test_cart_and_review_no_container…）
         return {
-            "select": "选择预约",
+            "select": "填写预约信息",
             "confirm": "确认预约",
             "submit": "提交预约",
             "save": "保存预约",
@@ -455,6 +456,12 @@ def _build_business_phase(
         ):
             pick = ""
         self1 = pick or kind_fb["select"]
+        # 菜单词相位也可能产出「选择{实体}」套话，写进图前再滤一层
+        if self1 and _is_container_template_phrase(
+            self1, stem=stem, menu_label=menu_label
+        ):
+            self1 = f"办理{stem}" if stem else (menu_label or "办理业务")
+            pick = ""
         seq += 1
         msgs.append(
             _msg(

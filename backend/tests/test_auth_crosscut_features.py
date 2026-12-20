@@ -337,6 +337,27 @@ class AuthCrosscutFeatureTests(unittest.TestCase):
         login = (fe / "views/Login.vue").read_text(encoding="utf-8")
         self.assertIn("!mustActivateEmail()", login)
 
+    def test_marketplace_merchant_register_shows_activation_before_pending(self) -> None:
+        """多店商家注册：有激活码时必须先回显并进 /activate，禁止「待审核」盖住激活。"""
+        reg = (
+            REPO / "skeletons/baseline/frontend/src/views/Register.vue"
+        ).read_text(encoding="utf-8")
+        # 激活闸判断须在「待平台审核」商家成功分支之前
+        act_idx = reg.find("mustActivateEmail || res.data?.activationCode")
+        if act_idx < 0:
+            act_idx = reg.find("mustActivateEmail")
+        pending_idx = reg.find("待平台审核开通")
+        self.assertGreaterEqual(act_idx, 0, "Register 须判断激活码/须激活")
+        self.assertGreaterEqual(pending_idx, 0, "Register 须保留待审核提示")
+        self.assertLess(
+            act_idx,
+            pending_idx,
+            "激活分支须先于商家「待平台审核」，否则商家注册卡死",
+        )
+        self.assertIn("path: '/activate'", reg)
+        self.assertIn("站内激活码", reg)
+        self.assertIn("激活后仍待平台审核开通", reg)
+
     def test_login_auth_policy_imported_when_used(self) -> None:
         """Login 若调用 authPolicy() 必须从 session 导入，否则登录页白屏。"""
         login = (REPO / "skeletons/baseline/frontend/src/views/Login.vue").read_text(

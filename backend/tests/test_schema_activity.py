@@ -276,12 +276,22 @@ class ActivityLabelGeometryTests(unittest.TestCase):
             self.assertEqual(findings, [], msg=f"{tag}: {findings[:4]}")
 
     def test_guard_label_hugs_its_decision(self) -> None:
-        """老毛病：是/否 写在整条边长中点，离菱形几十上百像素。"""
+        """老毛病：是/否 写在整条边长中点，离菱形几十上百像素。
+
+        现网活动图每张通常只有一对是/否（一个判定菱形）；按模型边数对账，不写死 4。
+        """
         d = activity_model(self._schema("DOM-SHOP"))["diagrams"][0]
+        expect = [
+            str(e.get("guard") or "").strip()
+            for e in (d.get("edges") or [])
+            if str(e.get("guard") or "").strip() in ("是", "否")
+        ]
+        self.assertGreaterEqual(len(expect), 2, msg=expect)
         svg = render_activity_svg(d)
-        centres = [(float(mx), float(my) + 14.0) for mx, my in re.findall(
-            r'<path d="M ([-\d.]+) ([-\d.]+) L', svg
-        )]
+        centres = [
+            (float(mx), float(my) + 14.0)
+            for mx, my in re.findall(r'<path d="M ([-\d.]+) ([-\d.]+) L', svg)
+        ]
         self.assertTrue(centres)
         labels = [
             (float(mx), float(my), raw)
@@ -291,9 +301,11 @@ class ActivityLabelGeometryTests(unittest.TestCase):
                 svg,
             )
         ]
-        self.assertEqual(len(labels), 4, msg=labels)
+        self.assertEqual(len(labels), len(expect), msg=labels)
         for lx, ly, text in labels:
-            near = min(((lx - cx) ** 2 + (ly - cy) ** 2) ** 0.5 for cx, cy in centres)
+            near = min(
+                ((lx - cx) ** 2 + (ly - cy) ** 2) ** 0.5 for cx, cy in centres
+            )
             self.assertLessEqual(near, 48.0, msg=f"{text} 离最近菱形 {near:.0f}px")
 
     def test_audit_catches_label_on_line(self) -> None:

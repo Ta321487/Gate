@@ -672,6 +672,38 @@ class TestAiAssistantBake(unittest.TestCase):
         menus = ((spec.get("schema") or {}).get("menus") or {}).get("user") or []
         self.assertTrue(any(m.get("key") == "ai_assistant" for m in menus))
 
+    def test_attach_strips_ai_assistant_from_admin_and_staff(self) -> None:
+        """买家助手只挂用户端；admin/staff 误挂须清掉，避免导购腔串台。"""
+        from app.bake.features.ai_assistant import apply_ai_assistant_to_spec
+
+        dirty = {
+            "domain": "DOM-SHOP",
+            "capabilities": ["ai_assistant", "order_lines"],
+            "schema": {
+                "menus": {
+                    "admin": [
+                        {"key": "orders"},
+                        {"key": "ai_assistant", "label": "AI助手"},
+                    ],
+                    "user": [{"key": "archive"}],
+                    "staff": [
+                        {"key": "orders"},
+                        {"key": "ai_assistant", "label": "AI助手"},
+                    ],
+                },
+                "labels": {},
+            },
+        }
+        out = apply_ai_assistant_to_spec(dirty, "超新农产品 智能导购")
+        menus = (out.get("schema") or {}).get("menus") or {}
+        admin_keys = [m.get("key") for m in (menus.get("admin") or []) if isinstance(m, dict)]
+        staff_keys = [m.get("key") for m in (menus.get("staff") or []) if isinstance(m, dict)]
+        user_keys = [m.get("key") for m in (menus.get("user") or []) if isinstance(m, dict)]
+        self.assertIn("ai_knowledge", admin_keys)
+        self.assertNotIn("ai_assistant", admin_keys)
+        self.assertNotIn("ai_assistant", staff_keys)
+        self.assertIn("ai_assistant", user_keys)
+
     def test_ai_on_library_seed_not_farm(self) -> None:
         ws = _bake(
             ai_assistant=True,

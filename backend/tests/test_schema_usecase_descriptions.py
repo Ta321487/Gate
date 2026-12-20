@@ -297,6 +297,70 @@ class UsecaseDescriptionTests(unittest.TestCase):
         perf = next(c for c in model["cases"] if c["kind"] == "seat_shows")
         self.assertIn("演出场次", perf["summary"])
 
+    def test_figure_seats_bind_real_flows_not_open_stub(self) -> None:
+        """样例口径：图席只定覆盖；用例名用流程台动词句；禁空壳、禁叶子硬顶名。"""
+        from app.bake.schema.module_figure import module_model
+
+        schema = {
+            "domain": "DOM-CINEMA",
+            "cinemaSkin": "performance",
+            "labels": {"appName": "潮汐演艺", "cinemaSkin": "performance"},
+            "roles": {
+                "user": {"label": "用户"},
+                "admin": {"label": "管理员"},
+            },
+            "menus": {
+                "user": [
+                    {"key": "seat_shows", "label": "演出选座"},
+                    {"key": "archive", "label": "剧目周边"},
+                    {"key": "my_orders", "label": "我的订单"},
+                    {"key": "guestbook", "label": "留言反馈"},
+                ],
+                "admin": [
+                    {"key": "archive", "label": "演出项目管理"},
+                    {"key": "orders", "label": "订单管理"},
+                ],
+            },
+            "entities": {"archive": {"label": "剧目"}},
+            "capabilities": [
+                "org_users",
+                "seat_select",
+                "guestbook",
+                "archive",
+                "order_lines",
+            ],
+        }
+        prop = (
+            "用户功能模块划分为：剧目商品、订单、留言反馈、演出项目。\n"
+            "管理员功能模块划分为：演出项目管理、订单管理。\n"
+        )
+        fig = module_model(schema, proposal_text=prop, expand_details=False)
+        fig_rows = fig.get("figure_modules") or []
+        self.assertTrue(any(r.get("menu_key") for r in fig_rows), fig_rows)
+
+        model = usecase_description_model(schema, proposal_text=prop, count=4)
+        self.assertEqual(model["count"], 4)
+        md = model["markdown"]
+        self.assertNotRegex(md, r"打开.+。\s*<br>\s*\n?\s*2\.\s*完成.+后提示成功")
+        self.assertNotIn("用户完成剧目商品", md)
+        self.assertNotIn("完成订单后提示成功", md)
+        # 用例名称跟流程台，不是功能图叶子「剧目商品」
+        names = [c["name"] for c in model["cases"]]
+        self.assertNotIn("剧目商品", names)
+        kinds = {c["kind"] for c in model["cases"]}
+        self.assertTrue(
+            {"archive_user", "my_orders", "guestbook_user", "seat_shows"} <= kinds
+            or kinds >= {"archive_user", "my_orders", "guestbook_user"},
+            kinds,
+        )
+        for c in model["cases"]:
+            self.assertGreaterEqual(len(c.get("flow") or []), 3)
+            self.assertNotEqual(c.get("kind"), "figure")
+            # 至少一条来自功能图覆盖
+        self.assertTrue(
+            any(c.get("source") == "function_figure" for c in model["cases"])
+        )
+
     def test_claim_proof_and_make_notes_on_main_path(self) -> None:
         schema = {
             "roles": {"user": {"label": "买家"}, "admin": {"label": "店员"}},
