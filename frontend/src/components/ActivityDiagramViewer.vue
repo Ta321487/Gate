@@ -53,6 +53,13 @@
         >图{{ i + 1 }} · {{ shortTitle(d.figure_title) }}</n-button>
       </div>
       <p v-if="sourceNote" class="small muted act-hint mb-8">{{ sourceNote }}</p>
+      <div v-if="currentProse" class="act-prose mb-8">
+        <div class="row">
+          <span class="small">活动流程说明</span>
+          <n-button size="tiny" quaternary :disabled="!currentProse.plain" @click="copyProse">复制说明</n-button>
+        </div>
+        <p class="act-prose-body">{{ currentProse.plain }}</p>
+      </div>
     </div>
     <div
       class="diagram-resize"
@@ -116,6 +123,29 @@ const exportBlockTitle = computed(() =>
 )
 
 const emit = defineEmits(['reload', 'apply-selection', 'update:diagramIndex'])
+
+const currentProse = computed(() => {
+  const list = props.diagrams || []
+  const d = list[props.diagramIndex]
+  const prose = d && d.prose
+  if (!prose || !String(prose.plain || '').trim()) return null
+  return prose
+})
+
+async function copyProse() {
+  const plain = String(currentProse.value?.plain || '').trim()
+  if (!plain) {
+    message.warning('暂无活动流程说明')
+    return
+  }
+  try {
+    const { copyMaterialText } = await import('../utils/zhCopy')
+    await copyMaterialText(plain)
+    message.success('已复制活动流程说明（可贴论文）')
+  } catch {
+    message.error('复制失败')
+  }
+}
 
 const PNG_SCALE = PNG_SCALE_DEFAULT
 const frameRef = ref(null)
@@ -348,6 +378,11 @@ async function downloadMermaid() {
 .act-tabs {
   flex-wrap: wrap;
   gap: 8px;
+}
+.act-prose-body {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
 }
 .act-frame {
   flex: 0 0 auto;

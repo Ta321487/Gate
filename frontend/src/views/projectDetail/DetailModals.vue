@@ -201,6 +201,25 @@
       />
     </n-modal>
     <n-modal
+      v-model:show="showImpl"
+      preset="card"
+      title="系统实现"
+      style="width:min(880px,96vw)"
+    >
+      <p class="small muted" style="margin-top:0;margin-bottom:8px">
+        按功能结构图各端页面写实现说明，功能名与图一致。复制可贴 Word。
+      </p>
+      <div class="row" style="margin:0 0 8px;gap:8px;flex-wrap:wrap;align-items:center">
+        <n-button
+          size="small"
+          :disabled="!implPlain || artifactsFrozen"
+          :loading="modLoading"
+          @click="copyImpl"
+        >复制全文</n-button>
+      </div>
+      <pre class="thesis-db-fallback">{{ implPlain || '（空）' }}</pre>
+    </n-modal>
+    <n-modal
       v-model:show="showModules"
       preset="card"
       title="功能模块图"
@@ -217,13 +236,20 @@
         :resolved-layout="modulesMeta?.layout || ''"
         :expand-details="modulesExpandDetails"
         :source-note="modulesMeta?.leaf_source_note || ''"
+        :chapter-sentences="modulesMeta?.chapter_sentences || []"
+        :align-note="modulesMeta?.chapter_align_note || ''"
         :label-gate-ok="modulesMeta?.label_gate?.ok !== false"
         :label-gate-findings="modulesLabelFindings"
-        :delivery-gap="modulesMeta?.delivery_gap || null"
         :loading="modLoading"
         :drawio-url="modDrawioUrl"
         :mermaid-url="modMmdUrl"
         :rubric-gate="modulesMeta?.rubric_gate"
+        :function-links="modulesMeta?.function_links || []"
+        :function-pending="modulesMeta?.function_pending || []"
+        :project-id="p?.id || ''"
+        :figures="modulesMeta?.figures || []"
+        :figure-index="modFigureIndex"
+        @update:figure-index="onModFigureIndex"
         @update:layout="onModulesLayout"
         @update:expand-details="onModulesExpandDetails"
         @reload="reloadModSvg"
@@ -429,9 +455,9 @@ const {
   jobInFlight, keepDb, keywordHits, labelLooksLatin, layoutOptions, llmOptions, load, loadApis,
   loadArtifactView, loadError, loadErrorCode, loadLog, loadSchema, logFilter, logLoading, logReqSeq,
   logSide, logSides, logText, markDelivery, matchAltsText, matchBusy, matchMeta, matchPath,
-  matchPillClass, matchPillText, matchSourceLabel, matchWarnings, modDownloadBase, modDrawioUrl, modMmdUrl, modLayoutKey, modLoading, modSvgSource,
+  matchPillClass, matchPillText, matchSourceLabel, matchWarnings, modDownloadBase, modFigureIndex, onModFigureIndex, modDrawioUrl, modMmdUrl, modLayoutKey, modLoading, modSvgSource,
   modulesExpandDetails, modulesLayout, modulesMeta, modulesOk, modulesLabelFindings, narrativeDualText, normalizeStepStatus, onArchDomChange, onArtifactView, onDelete,
-  onErDisplay, onErEntity, onErMode, onModulesExpandDetails, onModulesLayout, onPathChange, onTcFields, onUsecaseActor, openArchitecture, openClasses, openEr, openFillPlan, openModules,
+  onErDisplay, onErEntity, onErMode, onModulesExpandDetails, onModulesLayout, onPathChange, onTcFields, onUsecaseActor, openArchitecture, openClasses, openEr, openFillPlan, openImpl, openModules, copyImpl,
   openPreview, openTestcases, openUsecaseDescriptions, openUsecases, openSequences, onSeqApplySelection, onSeqDiagramIndex, openActivities, onActApplySelection, onActDiagramIndex, p, parseMysqlType, passwordHashOptions, pathEntryDeviant, pathSceneDeviant, persistenceDeviant,
   persistenceLabel, persistenceOptions, planSteps, pollFailStreak, pollInFlight, pollSyncHint, pollTimer, portalHomeOptions,
   preGenBusy, preGenReady, preGenStackWarnings, preGenTechDual, proposal, proposalDiff, putErLabelPatch, recommendedArchesText,
@@ -440,7 +466,7 @@ const {
   rtBeLive, rtBothLive, rtBusyBe, rtBusyFe, rtCanRestartAll, rtCanStartAll, rtCanStopAll, rtFeLive,
   rtGenerating, rtPendingAll, rtStartBlockedReason, runApiSmoke, runGenerateJob, runtimeCanStop, runtimeLogView, runtimeStatusLabel,
   runtimeStatusPill, runtimeTransient, saveSoft, sceneOptions, schema, schemaErGapCount, securityDeviant, securityLabel,
-  securityOn, securityOptions, showArchitecture, showSequences, showActivities, showClasses, showDelete, showEr, showFillPlan, showJobSteps, showModules, showPreGenerate,
+  securityOn, securityOptions, showArchitecture, showSequences, showActivities, showClasses, showDelete, showEr, showFillPlan, showJobSteps, showImpl, showModules, implPlain, showPreGenerate,
   showSoftBakePanel, showSpec, showTestcases, showUsecaseDescriptions, showUsecases, smokeDetailFromAxios, smokeDetailText, smokePillClass, smokeRowClass, smokeStatusLabel,
   softApplying, softBakeHint, softSaving, softThemeWireStyle, softVisualWireStyle, specText, startFillEvents, startGenerate,
   startPoll, statusLabel, statusPill, stepStatusLabel, stepStatusMark, stopFillEvents, stopPoll, tab,

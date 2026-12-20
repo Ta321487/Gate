@@ -25,7 +25,8 @@ USECASE_STYLE_PROFILES: dict[str, dict[str, Any]] = {
         # None = 不写死个数；门禁用实际 len(level1) 与描述序号对齐
         "level1_count": None,
         "level1_min": 3,
-        "level1_max": 10,
+        # 跟功能结构图同一份名单。名单长过 10 也不再并掉，否则两张图对不上。
+        "level1_max": 16,
         "level1_preferred": 5,
         "ellipse_w": 140.0,
         "ellipse_h": 56.0,

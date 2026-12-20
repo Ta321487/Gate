@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import shutil
 import time
 from pathlib import Path
 from typing import Optional
 
 from fastapi import Depends, File, HTTPException, Query, Request, UploadFile
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -114,6 +114,8 @@ async def get_thesis_db_export(
     model = load_schema_model(ws)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
+    model = dict(model)
+    model["title"] = p.title or ""
     sql_path = ws / "sql" / "schema.sql"
     sql = sql_path.read_text(encoding="utf-8", errors="ignore") if sql_path.is_file() else ""
     payload = render_thesis_db_export(
@@ -155,6 +157,8 @@ async def get_thesis_db_export_docx(
     model = load_schema_model(ws)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
+    model = dict(model)
+    model["title"] = p.title or ""
     sql_path = ws / "sql" / "schema.sql"
     sql = sql_path.read_text(encoding="utf-8", errors="ignore") if sql_path.is_file() else ""
     # 同源闸仍走 JSON 导出的表名清单
@@ -396,7 +400,7 @@ async def download_er_drawio(
     display: str = Query("sample", description="sample=论文概念精简 · full=全量"),
     db: AsyncSession = Depends(get_db),
 ):
-    """同源 model → .drawio，供 diagrams.net 手调；不替代厂内几何刀。"""
+    """同源 model → .drawio；坐标优先跟厂内预览/手调 SVG（pack 已叠 er_view）。"""
     from fastapi.responses import Response
 
     from app.bake.schema.diagram_drawio import er_model_to_drawio
@@ -522,6 +526,40 @@ async def download_er_mmd(
     )
 
 
+class FunctionSeparateIn(BaseModel):
+    identity: str = Field(..., min_length=1)
+    task: str = Field(..., min_length=1)
+
+
+class FunctionFoldIn(BaseModel):
+    identity: str = Field(..., min_length=1)
+    task: str = Field(..., min_length=1)
+    opening: list[str] = Field(..., min_length=1)
+
+
+async def _ensure_function_align(
+    db: AsyncSession,
+    project: Project,
+    workspace: Path,
+    proposal_text: str,
+) -> None:
+    """问一次模型，把换了说法的同一页面收成一个框。失败不挡出图。"""
+    from app.llm.function_list_align import ensure_function_list_align
+    from app.llm.runtime import load_llm_runtime
+
+    try:
+        rt = await load_llm_runtime(db)
+        await ensure_function_list_align(
+            db,
+            rt,
+            project_id=str(project.id),
+            workspace=workspace,
+            proposal_text=proposal_text or "",
+        )
+    except Exception:
+        logger.exception("function list align skipped")
+
+
 @router.get("/{project_id}/schema/modules", summary="功能模块树")
 async def get_modules(
     project_id: str,
@@ -547,6 +585,7 @@ async def get_modules(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     model = pack_modules(
         ws,
         layout=layout,
@@ -557,6 +596,46 @@ async def get_modules(
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
     return model
+
+
+@router.post("/{project_id}/schema/modules/separate", summary="标明两个功能不是同一个")
+async def separate_module_link(
+    project_id: str,
+    body: FunctionSeparateIn,
+    db: AsyncSession = Depends(get_db),
+):
+    """拿掉这一条对照。下次出图把这条任务书功能接回这一排最后。"""
+    from app.bake.schema.modules import separate_function_link
+
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    ws = _workspace_or_400(p)
+    try:
+        separate_function_link(ws, body.identity, body.task)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True}
+
+
+@router.post("/{project_id}/schema/modules/fold", summary="把漏掉的功能收进已有页面")
+async def fold_module_link(
+    project_id: str,
+    body: FunctionFoldIn,
+    db: AsyncSession = Depends(get_db),
+):
+    """这条任务书说法收进开题已有的页面。下次出图不再单独画一个框。"""
+    from app.bake.schema.modules import fold_function_link
+
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    ws = _workspace_or_400(p)
+    try:
+        fold_function_link(ws, body.identity, body.task, body.opening)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"ok": True}
 
 
 @router.get("/{project_id}/schema/modules.svg", summary="下载功能模块图 SVG")
@@ -583,6 +662,7 @@ async def download_modules_svg(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     layout_n = normalize_module_layout(layout)
     model = pack_modules(
         ws,
@@ -631,6 +711,7 @@ async def download_modules_drawio(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     layout_n = normalize_module_layout(layout)
     model = pack_modules(
         ws,
@@ -679,6 +760,7 @@ async def download_modules_mmd(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     layout_n = normalize_module_layout(layout)
     model = pack_modules(
         ws,
@@ -829,6 +911,7 @@ async def get_activities(
         prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
         model = pack_activities(
@@ -866,6 +949,7 @@ async def download_activities_svg(
         prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
         model = pack_activities(
@@ -917,6 +1001,7 @@ async def download_activities_mmd(
         prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
         model = pack_activities(
@@ -965,6 +1050,7 @@ async def get_sequences(
         prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
         model = pack_sequences(
@@ -1002,6 +1088,7 @@ async def download_sequences_svg(
         prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
         model = pack_sequences(
@@ -1053,6 +1140,7 @@ async def download_sequences_mmd(
         prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
         model = pack_sequences(
@@ -1308,6 +1396,7 @@ async def get_usecases(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     schema_path = ws / "domain.schema.json"
     if not schema_path.is_file():
@@ -1373,6 +1462,7 @@ async def download_usecases_svg(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     try:
         model = pack_usecases(ws, actor=side, proposal_text=prop, polish=False)
@@ -1415,6 +1505,7 @@ async def download_usecases_mdj(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     try:
         model = load_usecase_model(ws, actor=side, proposal_text=prop)
@@ -1459,6 +1550,7 @@ async def download_usecases_drawio(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     try:
         model = pack_usecases(ws, actor=side, proposal_text=prop, polish=False)
@@ -1503,6 +1595,7 @@ async def download_usecases_mmd(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
+    await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     try:
         model = pack_usecases(ws, actor=side, proposal_text=prop, polish=False)
@@ -1618,15 +1711,22 @@ async def get_testcases(
     fields: int = Query(6, description="5|6|7|8|9 列模板"),
     db: AsyncSession = Depends(get_db),
 ):
-    """由交付 menus/roles/entities 推导；不发明未实现功能。"""
+    """有功能清单时按功能图模块出表；否则按交付菜单。"""
     from app.bake.schema.testcases import load_testcase_model, normalize_testcase_fields
+    from app.services.proposal import load_merged_proposal_text
 
     p = await db.get(Project, project_id)
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
+    prop = ""
+    try:
+        if p.source_path:
+            prop = load_merged_proposal_text(p.source_path) or ""
+    except Exception:
+        prop = ""
     model = load_testcase_model(
-        ws, fields=normalize_testcase_fields(fields)
+        ws, fields=normalize_testcase_fields(fields), proposal_text=prop
     )
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
@@ -1642,13 +1742,20 @@ async def download_testcases_md(
     from fastapi.responses import Response
 
     from app.bake.schema.testcases import load_testcase_model, normalize_testcase_fields
+    from app.services.proposal import load_merged_proposal_text
 
     p = await db.get(Project, project_id)
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
+    prop = ""
+    try:
+        if p.source_path:
+            prop = load_merged_proposal_text(p.source_path) or ""
+    except Exception:
+        prop = ""
     model = load_testcase_model(
-        ws, fields=normalize_testcase_fields(fields)
+        ws, fields=normalize_testcase_fields(fields), proposal_text=prop
     )
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")

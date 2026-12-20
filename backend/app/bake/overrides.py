@@ -141,6 +141,7 @@ def _clean_nested_block(raw: Any, *, field: str, shape: str) -> dict[str, Any]:
         return {
             "selected_ids": _clean_id_list(raw.get("selected_ids"), field=f"{field}.selected_ids"),
             "labels": _clean_str_map(raw.get("labels"), field=f"{field}.labels"),
+            "hand_picked": bool(raw.get("hand_picked")),
         }
     if shape == "usecase":
         return {
@@ -576,6 +577,27 @@ def resolve_override_selection(
         if any(x.endswith(_AUTH_SELECTION_SUFFIXES) for x in out):
             return None
     return out
+
+
+def _selection_hand_picked(workspace: Path, section: str) -> bool:
+    mirror = load_overrides_mirror(workspace)
+    block = mirror.get(section) if isinstance(mirror, dict) else None
+    return bool(isinstance(block, dict) and block.get("hand_picked"))
+
+
+def resolve_diagram_selection(workspace: Path, section: str) -> list[str] | None:
+    """序列图和活动图：只有人手勾过才覆盖功能图。旧镜像里的三席让给功能图。"""
+    if section == "activity":
+        own = resolve_override_selection(workspace, "activity")
+        if own and _selection_hand_picked(workspace, "activity"):
+            return own
+        if _selection_hand_picked(workspace, "sequence"):
+            return resolve_override_selection(workspace, "sequence")
+        return None
+    sel = resolve_override_selection(workspace, section)
+    if section == "sequence" and sel and not _selection_hand_picked(workspace, "sequence"):
+        return None
+    return sel
 
 
 def override_labels_map(workspace: Path, section: str) -> dict[str, str]:

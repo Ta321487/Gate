@@ -13,6 +13,16 @@ _CJK = r"\u4e00-\u9fff"
 _ALNUM = r"A-Za-z0-9"
 
 
+def delivery_system_noun(title: str) -> str:
+    """题名里的系统叫法。网站题写网站，平台题写平台，其余仍写系统。"""
+    t = title or ""
+    if "网站" in t:
+        return "网站"
+    if "平台" in t:
+        return "平台"
+    return "系统"
+
+
 def squeeze_cjk_alnum_spaces(text: str) -> str:
     """去掉汉字与拉丁字母/数字之间的空格（含小数点编号两侧）。
 

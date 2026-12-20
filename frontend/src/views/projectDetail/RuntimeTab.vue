@@ -42,6 +42,7 @@
           :type="rtPreviewPrimary ? 'primary' : 'default'"
           :secondary="!rtPreviewPrimary"
           :disabled="!rtPreviewPrimary || rtBusyFe"
+          :title="rtPreviewPrimary ? '在新标签打开学生端' : '学生端还没启动，先点全部启动，等前端起来后再打开'"
           @click="openPreview"
         >打开预览</n-button>
         <CopyIconButton

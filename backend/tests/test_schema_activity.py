@@ -27,6 +27,22 @@ class ActivityDiagramTests(unittest.TestCase):
         path = Path(__file__).resolve().parents[0] / "golden" / "schema" / f"{stem}.json"
         return json.loads(path.read_text(encoding="utf-8"))
 
+    def test_prose_follows_user_lane_not_sample_essay(self) -> None:
+        model = activity_model(self._schema("DOM-SHOP"))
+        for d in model["diagrams"]:
+            prose = d.get("prose") or {}
+            plain = str(prose.get("plain") or "")
+            self.assertIn("活动流程：", plain)
+            self.assertIn("活动图如下", plain)
+            self.assertNotIn("如图4.9", plain)
+            self.assertNotIn("心仪商品", plain)
+            self.assertNotIn("直接购买", plain)
+            for node in d.get("nodes") or []:
+                if str(node.get("kind")) != "action" or str(node.get("lane")) != "user":
+                    continue
+                text = str(node.get("text") or "")
+                self.assertIn(text, plain)
+
     def test_exactly_three_diagrams(self) -> None:
         model = activity_model(self._schema("DOM-SHOP"))
         self.assertEqual(len(model["diagrams"]), ACTIVITY_COUNT)

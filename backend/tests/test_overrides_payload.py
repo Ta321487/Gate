@@ -390,6 +390,19 @@ class TestModuleNodesForOverridesUi(unittest.TestCase):
                     "admin::orders::orders",
                 ],
             )
+            from app.bake.overrides import resolve_diagram_selection
+
+            self.assertIsNone(resolve_diagram_selection(root, "sequence"))
+            payload["sequence"]["hand_picked"] = True
+            write_overrides_mirror(root, payload)
+            self.assertEqual(
+                resolve_diagram_selection(root, "sequence"),
+                [
+                    "user::cart::cart",
+                    "user::my_orders::my_orders",
+                    "admin::orders::orders",
+                ],
+            )
         finally:
             shutil.rmtree(root, ignore_errors=True)
 

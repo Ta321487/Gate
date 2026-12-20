@@ -13,6 +13,13 @@ from app.bake.schema import diagram_cache as dcache
 logger = logging.getLogger("app.bake.diagram_pack")
 
 
+def _align_tag(workspace: Path) -> str:
+    path = workspace / "islands" / "function_list_align.json"
+    if not path.is_file():
+        return "0"
+    return hashlib.sha256(path.read_bytes()).hexdigest()[:12]
+
+
 def _prop_tag(proposal_text: str) -> str:
     raw = (proposal_text or "").strip()
     if not raw:
@@ -208,6 +215,7 @@ def pack_modules(
         "layout": layout_n,
         "expand": bool(expand_details),
         "prop": _prop_tag(proposal_text),
+        "align": _align_tag(workspace),
     }
 
     def build() -> tuple[dict[str, Any], dict[str, float]]:
@@ -290,6 +298,7 @@ def _pack_multi_diagram(
     params = {
         "ids": ",".join(ids) if ids else "default",
         "prop": _prop_tag(proposal_text),
+        "align": _align_tag(workspace),
     }
 
     def build() -> tuple[dict[str, Any], dict[str, float]]:

@@ -89,6 +89,10 @@ def architecture_model(
     title_fallback: str = "管理系统",
 ) -> dict[str, Any]:
     title = str(schema.get("title") or "").strip() or title_fallback
+    from app.bake.schema.thesis_frames import architecture_description
+    from app.bake.schema.zh_copy import delivery_system_noun
+
+    noun = delivery_system_noun(title)
     roles = architecture_roles(schema)
     try:
         from app.services.diagram_titles import figure_title_from_schema
@@ -110,9 +114,8 @@ def architecture_model(
         ],
         "protocol_label": "HTTPS",
         "action_label": "发送请求",
-        "description": (
-            f"本系统采用 B/S 架构，面向{ '、'.join(r['label'] for r in roles) }等角色；"
-            "角色经页面发起 HTTPS 请求，前端 Vue 与后端 SpringBoot 交互，数据持久化于 MySQL。"
+        "description": architecture_description(
+            noun, "、".join(r["label"] for r in roles)
         ),
         "source_note": "角色取自交付门户/岗位；技术栈为工厂默认 B/S（Vue + Spring Boot + MySQL）。",
         "style": {

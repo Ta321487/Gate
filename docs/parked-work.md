@@ -52,6 +52,7 @@
 | t | **演艺分区票价** | 池座/楼座/包厢分区与分区价 | `DOM-CINEMA` 演艺皮 | **结单后再做** |
 | u | **论文吸收余缺口** | 主路径已齐；纯图字段表/无英文题注仍不覆盖 | [`thesis-absorb.md`](./thesis-absorb.md) | 主路径齐；**余**：纯图/无英题注 + 黄条假漏按真题收 |
 | w | **禁薄域·出包≈90/10** | 不出薄域；可匹配域约九成给老师初看 | `boss-intent`「出包水位」；`tail_meta` / `domains_catalog/tail` | **口径已立**；长尾加厚未开工；口令 `做禁薄域` |
+| x | **类图布局搬家** | `class_layout.py` 拆成 geom/place/route，旧入口只转发 | `class_layout_geom` / `_place` / `_route`；测 `test_schema_classes` 31 | **已齐**（2026-12-19） |
 
 ---
 

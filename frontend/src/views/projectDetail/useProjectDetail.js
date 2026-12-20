@@ -298,6 +298,7 @@ const proposalDiff = ref(null)
 const preGenBusy = ref(false)
 const showEr = ref(false)
 const showModules = ref(false)
+const showImpl = ref(false)
 const showUsecases = ref(false)
 const showTestcases = ref(false)
 const showUsecaseDescriptions = ref(false)
@@ -339,8 +340,9 @@ const erDisplay = ref('sample')
 const erEntity = ref('')
 const modSvgSource = ref('')
 const modLayoutKey = ref(0)
+const modFigureIndex = ref(0)
 const modulesLayout = ref('identity')
-const modulesExpandDetails = ref(false)
+const modulesExpandDetails = ref(true)
 const modulesMeta = ref(null)
 const showArchitecture = ref(false)
 const archLoading = ref(false)
@@ -2269,20 +2271,6 @@ const modulesLabelFindings = computed(() => {
   const raw = modulesMeta.value?.label_gate?.findings
   return Array.isArray(raw) ? raw : []
 })
-/** 开题有、交付无：弱提醒施工清单（不挡导出） */
-const modulesDeliveryGapWarn = computed(() => {
-  const g = modulesMeta.value?.delivery_gap
-  if (!g || typeof g !== 'object') return false
-  if (g.severity === 'warn') return true
-  return Array.isArray(g.dropped) && g.dropped.length > 0
-})
-const modulesDeliveryGapCount = computed(() => {
-  const g = modulesMeta.value?.delivery_gap
-  if (!g) return 0
-  if (typeof g.dropped_count === 'number') return g.dropped_count
-  return Array.isArray(g.dropped) ? g.dropped.length : 0
-})
-
 const modDrawioUrl = computed(() => {
   if (!p.value?.id) return ''
   return api.modulesDrawioUrl(p.value.id, {
@@ -2303,8 +2291,26 @@ const modDownloadBase = computed(() => {
   const id = p.value?.id || 'modules'
   const title = modulesMeta.value?.title || '功能模块图'
   const tag = modulesLayout.value === 'biz' ? '按业务' : '按身份'
-  return `${id}-模块图-${tag}-${title}`
+  const fig = modulesMeta.value?.figures?.[modFigureIndex.value]
+  const who = fig?.label ? `-${fig.label}` : ''
+  return `${id}-模块图-${tag}${who}-${title}`
 })
+
+function moduleSvgAt(body, index = 0) {
+  const figs = body?.figures
+  if (Array.isArray(figs) && figs.length) {
+    const i = Math.min(Math.max(0, index), figs.length - 1)
+    if (figs[i]?.svg) return String(figs[i].svg)
+  }
+  return svgFromPack(body)
+}
+
+function applyModulesPack(body) {
+  modulesMeta.value = body
+  const figs = Array.isArray(body?.figures) ? body.figures : []
+  if (modFigureIndex.value >= figs.length) modFigureIndex.value = 0
+  modSvgSource.value = moduleSvgAt(body, modFigureIndex.value)
+}
 
 function svgFromPack(body, index = 0) {
   if (!body || typeof body !== 'object') return ''
@@ -2326,12 +2332,11 @@ async function ensureModulesMeta({ force = false } = {}) {
   if (modLoading.value) return
   modLoading.value = true
   try {
-    modulesMeta.value = await api.getModules(p.value.id, {
+    applyModulesPack(await api.getModules(p.value.id, {
       layout: modulesLayout.value,
       expandDetails: modulesExpandDetails.value,
       force,
-    })
-    modSvgSource.value = svgFromPack(modulesMeta.value)
+    }))
   } catch {
     // 预检失败保持待核验，不打断材料页
   } finally {
@@ -2345,12 +2350,11 @@ async function openModules() {
   try {
     // 曾文案红则强制重算（图缓存只跟 schema/spec，不跟 modules.py）
     const force = modulesLabelRed.value
-    modulesMeta.value = await api.getModules(p.value.id, {
+    applyModulesPack(await api.getModules(p.value.id, {
       layout: modulesLayout.value,
       expandDetails: modulesExpandDetails.value,
       force,
-    })
-    modSvgSource.value = svgFromPack(modulesMeta.value)
+    }))
     modLayoutKey.value += 1
     showModules.value = true
   } catch {
@@ -2360,23 +2364,66 @@ async function openModules() {
   }
 }
 
+const implPlain = computed(() => String(modulesMeta.value?.chapter5_plain || '').trim())
+
+async function openImpl() {
+  if (!p.value || modLoading.value || artifactsFrozen.value) return
+  modLoading.value = true
+  try {
+    applyModulesPack(await api.getModules(p.value.id, {
+      layout: modulesLayout.value,
+      expandDetails: modulesExpandDetails.value,
+      force: modulesLabelRed.value,
+    }))
+    if (!String(modulesMeta.value?.chapter5_plain || '').trim()) {
+      message.warning('未生成系统实现正文')
+      return
+    }
+    showImpl.value = true
+  } catch {
+    message.error('无法加载系统实现')
+  } finally {
+    modLoading.value = false
+  }
+}
+
+async function copyImpl() {
+  if (!implPlain.value || artifactsFrozen.value) return
+  const note = String(modulesMeta.value?.chapter_align_note || '').trim()
+  const body = note ? `${implPlain.value}\n${note}` : implPlain.value
+  try {
+    await writeMaterialClipboard({ text: body })
+    message.success('已复制系统实现')
+  } catch {
+    message.error('复制失败')
+  }
+}
+
 async function reloadModSvg() {
   if (!p.value || modLoading.value) return
   modLoading.value = true
   try {
     // 重新加载一律 force：修工厂清洗后须绕过磁盘缓存
-    modulesMeta.value = await api.getModules(p.value.id, {
+    applyModulesPack(await api.getModules(p.value.id, {
       layout: modulesLayout.value,
       expandDetails: modulesExpandDetails.value,
       force: true,
-    })
-    modSvgSource.value = svgFromPack(modulesMeta.value)
+    }))
     modLayoutKey.value += 1
   } catch {
     message.error('无法重新加载模块图')
   } finally {
     modLoading.value = false
   }
+}
+
+function onModFigureIndex(i) {
+  const n = Number(i) || 0
+  if (n === modFigureIndex.value) return
+  const figs = modulesMeta.value?.figures
+  if (!Array.isArray(figs) || !figs[n]?.svg) return
+  modFigureIndex.value = n
+  modSvgSource.value = String(figs[n].svg)
 }
 
 async function onModulesLayout(v) {
@@ -2503,6 +2550,7 @@ async function persistDiagramSelection(section, ids) {
       ...prev,
       selected_ids: [...ids],
       labels: prev.labels && typeof prev.labels === 'object' ? prev.labels : {},
+      hand_picked: true,
     }
     if (section === 'usecase_desc') {
       payload[section].cell_overrides =
@@ -3464,6 +3512,7 @@ watch(artifactsFrozen, (frozen) => {
   if (!frozen) return
   showEr.value = false
   showModules.value = false
+  showImpl.value = false
   showArchitecture.value = false
   showSequences.value = false
   showActivities.value = false
@@ -3681,6 +3730,8 @@ onUnmounted(() => {
     matchSourceLabel,
     matchWarnings,
     modDownloadBase,
+    modFigureIndex,
+    onModFigureIndex,
     modDrawioUrl,
     modMmdUrl,
     modLayoutKey,
@@ -3694,8 +3745,6 @@ onUnmounted(() => {
     modulesLabelPending,
     modulesLabelRed,
     modulesLabelFindings,
-    modulesDeliveryGapWarn,
-    modulesDeliveryGapCount,
     ensureModulesMeta,
     narrativeDualText,
     normalizeStepStatus,
@@ -3721,6 +3770,8 @@ onUnmounted(() => {
     openClasses,
     openEr,
     openFillPlan,
+    openImpl,
+    copyImpl,
     openModules,
     openPptCompare,
     goGeneratePpt,
@@ -3884,6 +3935,8 @@ onUnmounted(() => {
     actSvgSource,
     reloadActSvg,
     showClasses,
+    showImpl,
+    implPlain,
     showModules,
     showPptCheck,
     showPreGenerate,

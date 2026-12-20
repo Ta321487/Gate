@@ -766,8 +766,6 @@ _SAMPLE_METHOD_PREF: tuple[str, ...] = (
     "reply",
 )
 _SAMPLE_METHOD_LIMIT = 4
-# 论文示例一张图上的业务类上限（样例关键类图约七八个；壳表另藏）
-_SAMPLE_CLASS_LIMIT = 8
 
 # 论文示例方法栏写中文动词，不写 Java 标识。只映射实包里已有的方法，禁止无代码填空。
 _SAMPLE_VERB_RULES: tuple[tuple[str, str], ...] = (
@@ -1116,7 +1114,8 @@ def _filter_sample_shell_classes(model: dict[str, Any]) -> list[str]:
         _retain_classes(model, keep, omitted)
     else:
         model["classes_omitted_sample"] = []
-    _cap_sample_classes(model)
+    # 不按张数再砍。进到这里的就是概念 E-R 还画的业务表，低关联的也留下。
+    # 哪张表留下由壳表和无菜单规则决定，不按表名开名单。
     return list(model.get("classes_omitted_sample") or [])
 
 
@@ -1148,39 +1147,6 @@ def _retain_classes(
     layout = model.get("layout")
     if isinstance(layout, dict):
         model["layout"] = {k: v for k, v in layout.items() if k in keep_ids}
-
-
-def _cap_sample_classes(model: dict[str, Any]) -> None:
-    """论文示例只留关联度最高的若干业务类，避免一张图铺满壳外长尾表。"""
-    classes = [c for c in (model.get("classes") or []) if isinstance(c, dict)]
-    if len(classes) <= _SAMPLE_CLASS_LIMIT:
-        return
-    deg: dict[str, int] = {}
-    for a in model.get("associations") or []:
-        if not isinstance(a, dict):
-            continue
-        for end in (a.get("from"), a.get("to")):
-            key = str(end or "")
-            if key:
-                deg[key] = deg.get(key, 0) + 1
-    prefer = {"sys_user", "biz_order", "product", "category", "book", "borrow"}
-
-    def rank(cls: dict[str, Any]) -> tuple[int, int, str]:
-        cid = str(cls.get("id") or "")
-        tid = str(cls.get("table") or cid)
-        pinned = 0 if cid in prefer or tid in prefer else 1
-        return (pinned, -deg.get(cid, 0), cid)
-
-    ranked = sorted(classes, key=rank)
-    keep = ranked[:_SAMPLE_CLASS_LIMIT]
-    drop = ranked[_SAMPLE_CLASS_LIMIT:]
-    omitted = list(model.get("classes_omitted_sample") or [])
-    omitted.extend(
-        str(c.get("table") or c.get("id") or "")
-        for c in drop
-        if str(c.get("table") or c.get("id") or "")
-    )
-    _retain_classes(model, keep, omitted)
 
 
 def apply_class_display_mode(model: dict[str, Any], mode: str | None = "sample") -> dict[str, Any]:

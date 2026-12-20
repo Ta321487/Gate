@@ -223,6 +223,33 @@ CREATE TABLE `sys_dm_message` (
         self.assertIn("发送方账号", logical)
         self.assertIn("接收方账号", logical)
 
+    def test_cinema_concept_hides_order_logistics_cols(self) -> None:
+        """演艺订单 SQL 本身无物流列时，概念/逻辑/物理都不得再写出收货物流。"""
+        sql = """
+CREATE TABLE `biz_order` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  `status` VARCHAR(32),
+  `pickup_code` VARCHAR(32),
+  `refund_status` VARCHAR(16),
+  PRIMARY KEY (`id`)
+);
+"""
+        m = schema_model(sql)
+        concept = render_conceptual_design(m)
+        order_line = next(
+            ln for ln in concept.splitlines() if "订单实体的属性包括" in ln
+        )
+        self.assertNotIn("收货人", order_line)
+        self.assertNotIn("物流单号", order_line)
+        self.assertNotIn("退款类型", order_line)
+        self.assertNotIn("退款物流单号", order_line)
+        logical = render_logical_design(m)
+        self.assertNotIn("收货人", logical)
+        self.assertNotIn("物流单号", logical)
+        phys = render_physical_design(m, db_name="demo")
+        self.assertNotIn("tracking_no", phys)
+        self.assertNotIn("receiver_name", phys)
+
     def test_thesis_urgent_zh_no_english_shell_keys(self) -> None:
         """急贴论文：常见壳列/弱后缀不得露英文键或糊成「链接」。"""
         from app.bake.schema.er_zh import _COMMON_COL_ZH

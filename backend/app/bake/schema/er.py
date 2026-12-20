@@ -42,6 +42,9 @@ from app.bake.schema.er_model import (
     normalize_er_display,
     parse_schema_sql,
     pick_core_attrs,
+    er_sample_omit_rule_fp,
+    sample_omit_columns_from_schema,
+    sample_omit_tables_from_schema,
     schema_model,
 )
 from app.bake.schema.er_svg import (
@@ -82,6 +85,9 @@ __all__ = [
     "physical_table_name",
     "pick_core_attrs",
     "render_er_svg",
+    "er_sample_omit_rule_fp",
+    "sample_omit_columns_from_schema",
+    "sample_omit_tables_from_schema",
     "sanitize_er_label_patch",
     "save_er_label_patch",
     "schema_model",

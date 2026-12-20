@@ -291,6 +291,27 @@ class ClassDiagramTests(unittest.TestCase):
                 r'data-kind="implementation"[^>]*stroke-dasharray="6 4"',
             )
 
+    def test_sample_keeps_low_degree_business_tables(self) -> None:
+        from app.bake.schema.class_model import apply_class_display_mode
+
+        classes = [
+            {
+                "id": f"biz_{i}",
+                "table": f"biz_{i}",
+                "attributes": [{"name": "id", "type": "Long", "pk": True}],
+                "methods": [],
+            }
+            for i in range(9)
+        ]
+        model = {
+            "classes": classes,
+            "associations": [{"from": f"biz_{i}", "to": "biz_0"} for i in range(1, 7)],
+            "classes_omitted_sample": [],
+        }
+        apply_class_display_mode(model, "sample")
+        ids = {c["id"] for c in model["classes"]}
+        self.assertEqual(ids, {f"biz_{i}" for i in range(9)})
+
     def test_parse_java_members_no_fake_crud(self) -> None:
         attrs, methods = parse_java_type_members(_NOTICE_JAVA)
         self.assertEqual({a["name"] for a in attrs}, {"id", "title", "content"})

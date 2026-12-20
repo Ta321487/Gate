@@ -359,7 +359,10 @@ def _expand_blueprint(
     return out
 
 
-def build_testcase_rows(schema: dict[str, Any]) -> list[dict[str, Any]]:
+def build_testcase_rows(
+    schema: dict[str, Any],
+    figure_modules: list[dict[str, str]] | None = None,
+) -> list[dict[str, Any]]:
     from app.bake.schema.usecase_descriptions import _case_kind
 
     menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
@@ -369,6 +372,33 @@ def build_testcase_rows(schema: dict[str, Any]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     if has_user:
         rows.extend(_auth_cases(schema))
+
+    if figure_modules:
+        from app.bake.schema.module_figure_tree import (
+            _sequence_shell_label,
+            is_login_module_label,
+        )
+
+        for i, mod in enumerate(figure_modules):
+            label = str(mod.get("name") or "").strip()
+            if not label or is_login_module_label(label) or _sequence_shell_label(label):
+                continue
+            side = "user"
+            key = f"fig{i}"
+            prefix = _prefix_for(key, label)
+            start = 1 + sum(1 for r in rows if str(r.get("id") or "").startswith(f"TC-{prefix}-"))
+            added = _expand_blueprint(
+                _case_kind(label, side),
+                key=key,
+                label=label,
+                side=side,
+                schema=schema,
+                seq_start=start,
+            )
+            for row in added:
+                row["module"] = label
+            rows.extend(added)
+        return rows
 
     seen: set[tuple[str, str]] = set()
     for side in ("user", "admin"):
@@ -506,13 +536,22 @@ def testcase_model(
     fields: int = DEFAULT_TESTCASE_FIELDS,
     title_fallback: str = "管理系统",
     label_patch: dict[str, Any] | None = None,
+    proposal_text: str = "",
 ) -> dict[str, Any]:
     schema = schema if isinstance(schema, dict) else {}
     from app.bake.schema.zh_copy import squeeze_cjk_alnum_spaces, squeeze_material
 
     fields_n = normalize_testcase_fields(fields)
     title = squeeze_cjk_alnum_spaces(_app_title(schema, title_fallback))
-    raw_rows = build_testcase_rows(schema)
+    figure_modules = None
+    if (proposal_text or "").strip():
+        from app.bake.schema.module_figure import module_model
+
+        figure = module_model(schema, proposal_text=proposal_text, expand_details=False)
+        got = figure.get("figure_modules") or []
+        if got:
+            figure_modules = got
+    raw_rows = build_testcase_rows(schema, figure_modules)
     if label_patch:
         raw_rows = apply_testcase_label_patch(raw_rows, label_patch)
     projected = squeeze_material(project_rows(raw_rows, fields_n))
@@ -551,6 +590,7 @@ def load_testcase_model(
     *,
     fields: int = DEFAULT_TESTCASE_FIELDS,
     with_label_patch: bool = True,
+    proposal_text: str = "",
 ) -> dict[str, Any] | None:
     schema = _read_json(workspace / "domain.schema.json")
     if not schema:
@@ -563,6 +603,7 @@ def load_testcase_model(
         fields=fields,
         title_fallback=title_fb,
         label_patch=patch,
+        proposal_text=proposal_text,
     )
     try:
         from app.bake.overrides import apply_testcase_overrides, load_overrides_mirror

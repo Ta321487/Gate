@@ -135,6 +135,51 @@ class SequenceDiagramTests(unittest.TestCase):
         self.assertNotIn("提交变更", food)
         self.assertIn("已选菜品", food)
 
+    def test_seat_buy_is_drawn_and_login_skips_home(self) -> None:
+        from app.bake.schema.sequence import build_diagram_messages
+
+        msgs, _phases = build_diagram_messages(
+            {
+                "kind": "seat_shows",
+                "side": "user",
+                "label": "选座购票",
+                "menu_key": "seat_shows",
+                "actor": "用户",
+            },
+            {"roles": {"user": {"label": "用户"}}, "entities": {}},
+            None,
+        )
+        texts = [str(m.get("text") or "") for m in msgs]
+        self.assertNotIn("进入系统首页", texts)
+        self.assertIn("登录成功", texts)
+        self.assertIn("选择座位", texts)
+        self.assertIn("确认购票", texts)
+        self.assertNotIn("查询用户账号", texts)
+        returns = [t for t in texts if t.startswith("返回")]
+        self.assertEqual(len(returns), len(set(returns)))
+
+        def _texts(name: str, label: str, kind: str) -> list[str]:
+            rows, _ph = build_diagram_messages(
+                {
+                    "kind": kind,
+                    "side": "admin",
+                    "label": label,
+                    "name": name,
+                    "menu_key": kind,
+                    "actor": "主办方商家",
+                },
+                {"roles": {"admin": {"label": "主办方商家"}}, "entities": {}},
+                None,
+            )
+            return [str(m.get("text") or "") for m in rows]
+
+        show = _texts("管理场次", "场次管理", "archive_admin")
+        self.assertIn("选择场次", show)
+        self.assertIn("保存场次", show)
+        order = _texts("处理订单", "订单管理", "orders")
+        self.assertIn("办理订单", order)
+        self.assertIn("处理成功", order)
+
     def test_browse_menu_db_uses_entity_not_page_verb(self) -> None:
         """职位浏览是页面名，库箭头写岗位，不写「返回职位浏览列表」。"""
         from app.bake.domain_schema import build_domain_schema

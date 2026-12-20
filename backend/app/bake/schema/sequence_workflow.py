@@ -87,7 +87,9 @@ def workflow_prose_from_diagram(diagram: dict[str, Any] | None) -> dict[str, Any
     diagram = diagram if isinstance(diagram, dict) else {}
     labels = _slot_labels(diagram)
     topic = _topic_title(diagram)
-    heading = f"{topic}的工作流程如下："
+    from app.bake.schema.thesis_frames import sequence_workflow_heading
+
+    heading = sequence_workflow_heading(topic)
 
     steps: list[dict[str, Any]] = []
     for msg in diagram.get("messages") or []:

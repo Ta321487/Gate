@@ -1,4 +1,4 @@
-"""功能模块图：默认按身份（开题命名 ∩ 交付 menus）；按业务保留；细节可展开。"""
+"""功能模块图：默认按身份（材料功能清单）；按业务保留；细节可展开。"""
 
 from __future__ import annotations
 
@@ -8,10 +8,12 @@ from pathlib import Path
 
 from app.bake.schema.modules import (
     _ALIGNED_LEAF_NOTE,
+    _MATERIAL_WEAK_NOTE,
     _SCHEMA_LEAF_NOTE,
     apply_proposal_hints,
     attach_module_label_gate,
     audit_module_model,
+    module_figures,
     module_model,
     parse_identity_modules,
     render_module_svg,
@@ -99,15 +101,15 @@ class ModuleDiagramTests(unittest.TestCase):
         self.assertIn("店长", labs)
 
     def test_material_weak_warning_when_enum_unparsed(self) -> None:
-        """有枚举腔但身份头被噪声弄丢时 → 菜单兜底且带 parse_warnings。"""
+        """无身份的「系统功能模块划分为」抽空，不拿菜单顶上。"""
         schema = self._shop_schema()
-        # 段头在，但身份被「系统」排除 → 抽空
         text = "系统功能模块划分为：登录注册模块、商品模块、订单模块。"
         model = module_model(schema, proposal_text=text, layout="identity")
-        self.assertEqual(model.get("leaf_source"), "schema")
+        self.assertEqual(model.get("leaf_source"), "materials")
+        self.assertFalse((model.get("root") or {}).get("children"))
         warns = model.get("parse_warnings") or []
         self.assertTrue(warns)
-        self.assertIn("菜单兜底", (model.get("leaf_source_note") or ""))
+        self.assertIn("不画功能结构图", (model.get("leaf_source_note") or ""))
 
     def test_parse_shop_identity_enum(self) -> None:
         secs = parse_identity_modules(_SHOP_ENUM)
@@ -229,11 +231,12 @@ class ModuleDiagramTests(unittest.TestCase):
         self.assertNotIn("以及", blob)
         branches = {c["label"]: c for c in model["root"]["children"]}
         self.assertIn("商家", branches)
+        self.assertNotIn("商城主管", branches)
         admin_key = next(k for k in branches if "管理" in k)
         admin_labs = [c["label"] for c in branches[admin_key]["children"]]
-        self.assertIn("登录", admin_labs)
-        self.assertTrue(all(not x.startswith("管理员") for x in admin_labs))
-        self.assertTrue(all(len(x) <= 8 for x in admin_labs), admin_labs)
+        self.assertIn("管理员登录", admin_labs)
+        self.assertIn("评价监管", admin_labs)
+        self.assertIn("留言反馈沟通", admin_labs)
         # 未切开粘句不得进图
         self.assertFalse(any("评价监管" in x and "留言" in x for x in admin_labs))
         merch_labs = [c["label"] for c in branches["商家"]["children"]]
@@ -534,19 +537,15 @@ class ModuleDiagramTests(unittest.TestCase):
         branches = {c["label"]: c for c in model["root"]["children"]}
         self.assertIn("用户", branches)
         self.assertIn("管理员", branches)
-        # 单店未交付商家角色 → 整枝丢掉，禁止图上有包里无
-        self.assertNotIn("商家", branches)
+        # 材料写了商家，就画商家，不因为单店没有商家岗就丢掉
+        self.assertIn("商家", branches)
         user_labs = [c["label"] for c in branches["用户"]["children"]]
         self.assertIn("商品", user_labs)
         self.assertIn("购物车", user_labs)
         self.assertIn("订单", user_labs)
-        # 短签：不带「模块」、不带角色前缀
         self.assertTrue(all("模块" not in x for x in user_labs))
-        # 开题有、交付无 → 不进图
-        self.assertNotIn("支付", user_labs)
-        self.assertNotIn("申请售后", user_labs)
-        self.assertNotIn("评价", user_labs)
-        self.assertNotIn("客服", user_labs)
+        self.assertIn("支付", user_labs)
+        self.assertIn("申请售后", user_labs)
         blob = " ".join(self._walk_labels(model))
         self.assertNotIn("区块链", blob)
         # 论文默认展开操作（材料括号或流程台）
@@ -579,7 +578,7 @@ class ModuleDiagramTests(unittest.TestCase):
         )
 
     def test_marketplace_schema_fallback_draws_merchant_branch(self) -> None:
-        """多店已交付商家岗，但开题只有叙述（无「功能模块划分为」）→ 仍画第三枝。"""
+        """开题只有叙述、没有功能清单 → 不画功能结构图，也不用商家岗菜单顶上。"""
         from app.bake.domain_schema import build_domain_schema
 
         narrative = (
@@ -602,11 +601,8 @@ class ModuleDiagramTests(unittest.TestCase):
         # 叙述腔扫不出身份枚举段
         self.assertEqual(parse_identity_modules(narrative, schema=schema), [])
         model = module_model(schema, proposal_text=narrative, layout="identity")
-        self.assertEqual(model["leaf_source"], "schema")
-        branch_order = [c["label"] for c in model["root"]["children"]]
-        self.assertIn("商家", branch_order)
-        self.assertEqual(len(branch_order), 3)
-        self.assertLess(branch_order.index("商家"), branch_order.index("平台管理员"))
+        self.assertEqual(model["leaf_source"], "materials")
+        self.assertEqual(model["root"].get("children") or [], [])
 
     def test_expand_details(self) -> None:
         schema = self._shop_schema()
@@ -619,17 +615,63 @@ class ModuleDiagramTests(unittest.TestCase):
         user = next(c for c in model["root"]["children"] if c["label"] == "用户")
         goods = next(c for c in user["children"] if c["label"] == "商品")
         self.assertTrue(goods.get("children"))
+        svg = next(f["svg"] for f in module_figures(model) if f["label"] == "用户")
+        heights = []
+        for kid in goods["children"]:
+            mark = f'data-id="{kid["id"]}"'
+            chunk = svg.split(mark, 1)[1][:240]
+            heights.append(chunk.split('height="', 1)[1].split('"', 1)[0])
+        self.assertGreaterEqual(len(heights), 2)
+        self.assertEqual(len(set(heights)), 1)
+        self.assertIn(">查<", svg)
+
+    def test_identity_page_keeps_modules_on_one_row(self) -> None:
+        from app.bake.schema.modules import _subtree_width
+
+        kids = []
+        for i in range(11):
+            kids.append(
+                {
+                    "id": f"m{i}",
+                    "label": "商品",
+                    "orient": "h",
+                    "children": [
+                        {"id": f"m{i}a", "label": "查看", "orient": "v"},
+                        {"id": f"m{i}b", "label": "下单", "orient": "v"},
+                    ],
+                }
+            )
+        node = {"id": "u", "label": "用户", "source": "identity", "children": kids}
+        one = _subtree_width(node, layout="identity_page")
+        wrapped = _subtree_width(node, layout="")
+        self.assertGreater(one, wrapped)
+
+    def test_module_without_menu_still_has_operation(self) -> None:
+        from app.bake.schema.modules import _with_figure_operations
+
+        drawn = _with_figure_operations(
+            [
+                {
+                    "label": "用户",
+                    "modules": [
+                        {"label": "支付", "details": []},
+                        {"label": "申请售后", "details": []},
+                    ],
+                }
+            ],
+            {"menus": {"user": [{"key": "cart", "label": "购物车"}]}},
+        )
+        mods = {m["label"]: m["details"] for m in drawn[0]["modules"]}
+        self.assertEqual(mods["支付"], ["进行支付"])
+        self.assertTrue(mods["申请售后"])
+        self.assertNotIn("办理", mods["支付"])
 
     def test_identity_schema_fallback_note(self) -> None:
         schema = self._shop_schema()
         model = module_model(schema, proposal_text="", layout="identity")
-        self.assertEqual(model["leaf_source"], "schema")
-        self.assertEqual(model["leaf_source_note"], _SCHEMA_LEAF_NOTE)
-        branches = {c["label"]: c for c in model["root"]["children"]}
-        # 身份用 roles 短名，不叫前台/后台
-        self.assertNotIn("前台功能", branches)
-        self.assertNotIn("后台管理", branches)
-        self.assertTrue(set(branches) & {"买家", "用户", "管理员"})
+        self.assertEqual(model["leaf_source"], "materials")
+        self.assertEqual(model["leaf_source_note"], _MATERIAL_WEAK_NOTE)
+        self.assertEqual(model["root"].get("children") or [], [])
         svg = render_module_svg(model)
         self.assertNotIn(_SCHEMA_LEAF_NOTE, svg)
         self.assertNotIn("仅供参考", svg)
@@ -708,11 +750,7 @@ class ModuleDiagramTests(unittest.TestCase):
             "capabilities": ["org_users", "archive", "slot_reserve", "content"],
         }
         ident = module_model(schema, layout="identity")
-        self.assertEqual(ident["root"]["children"][0]["label"], "患者")
-        user_labs = [c["label"] for c in ident["root"]["children"][0]["children"]]
-        self.assertEqual(user_labs[0], "登录注册")
-        self.assertIn("选医生", user_labs)
-        self.assertTrue(all("模块" not in x for x in user_labs))
+        self.assertEqual(ident["root"].get("children") or [], [])
 
         biz = module_model(schema, layout="biz")
         branches = {c["id"]: c for c in biz["root"]["children"]}
@@ -865,7 +903,7 @@ class ModuleDiagramTests(unittest.TestCase):
                             {
                                 "id": "a2",
                                 "label": "管理员登录模块",
-                                "source": "materials",
+                                "source": "schema",
                             },
                             {
                                 "id": "a3",
@@ -904,7 +942,7 @@ class ModuleDiagramTests(unittest.TestCase):
                             {
                                 "id": "ov1",
                                 "label": "这是一段超过八字的散文短签",
-                                "source": "materials",
+                                "source": "schema",
                             },
                             {
                                 "id": "mc1",
@@ -996,7 +1034,7 @@ class ModuleDiagramTests(unittest.TestCase):
 
         named = module_model(
             schema,
-            proposal_text="管理员功能含广告位、定时任务与在线用户监管",
+            proposal_text="管理员功能模块划分为：商品管理、广告位、定时任务、在线用户。",
             layout="identity",
         )
         named_labs: list[str] = []
@@ -1008,7 +1046,7 @@ class ModuleDiagramTests(unittest.TestCase):
         self.assertIn("在线用户", named_labs, named_labs)
 
     def test_delivery_gap_lists_dropped_opening_modules(self) -> None:
-        """开题有、菜单对不上 → delivery_gap.dropped 弱提醒；不红 label_gate、不挡导出。"""
+        """开题有、菜单对不上的业务功能仍留在图上，不再出开题差账。"""
         from app.bake.schema.modules import _align_material_modules_to_menus_with_stats
 
         aligned, stats = _align_material_modules_to_menus_with_stats(
@@ -1063,23 +1101,593 @@ class ModuleDiagramTests(unittest.TestCase):
             "capabilities": ["order_lines", "cart"],
         }
         model = module_model(schema, proposal_text=opening, layout="identity")
-        gap = model.get("delivery_gap") or {}
-        self.assertEqual(gap.get("severity"), "warn", gap)
-        self.assertIs(gap.get("blocks_export"), False)
-        dropped_blob = " ".join(
-            str(r.get("label") or "") for r in (gap.get("dropped") or [])
-        )
-        self.assertIn("星际传送", dropped_blob, gap)
-        self.assertTrue(
-            any("审核" in str(r.get("label") or "") for r in (gap.get("dropped") or [])),
-            gap,
-        )
-        # 弱提醒：与文案闸解耦，不升成 error、不挡导出
-        self.assertNotEqual(gap.get("severity"), "error")
-        self.assertIs(gap.get("blocks_export"), False)
-        # 未进图项不得出现在叶子上
+        self.assertNotIn("delivery_gap", model)
+        # 业务功能对不上菜单也留在图上，不补材料没写的订单管理
         leaf_blob = " ".join(self._walk_labels(model))
-        self.assertNotIn("星际传送", leaf_blob)
+        self.assertIn("星际传送", leaf_blob)
+        branches = {c["label"]: c for c in model["root"]["children"]}
+        user_labs = [c["label"] for c in branches["用户"]["children"]]
+        self.assertNotIn("我的订单", user_labs)
+        self.assertNotIn("订单", user_labs)
+
+    def test_material_function_list_acceptance(self) -> None:
+        """docs/material-function-diagram.md §8。"""
+        from app.bake.schema.modules import (
+            chapter_sentences_for_sections,
+            function_figure_sequence_picks,
+            resolve_material_function_sections,
+        )
+        from app.bake.schema.sequence import sequence_model
+
+        wang = (
+            "用户的功能模块划分为：登录注册、首页、用户、商品、购物车、订单、留言反馈。"
+            "管理员的功能模块划分为：用户管理、商品管理、订单管理、公告管理、"
+            "轮播图管理、评价管理、留言管理、系统管理。"
+        )
+        wsec, womit = resolve_material_function_sections(wang)
+        self.assertEqual(
+            [m["label"] for m in wsec[0]["modules"]],
+            ["登录注册", "首页", "用户", "商品", "购物车", "订单", "留言反馈"],
+        )
+        self.assertEqual(len(wsec[1]["modules"]), 8)
+        self.assertEqual(womit, [])
+        schema = {
+            "title": "甜品",
+            "labels": {"appName": "甜品销售网站"},
+            "roles": {
+                "user": {"label": "用户"},
+                "admin": {"label": "管理员"},
+                "staff_posts": [{"id": "lead", "label": "商城主管", "packs": ["archive"]}],
+            },
+            "menus": {
+                "user": [
+                    {"key": "archive", "label": "商品"},
+                    {"key": "cart", "label": "购物车"},
+                    {"key": "addresses", "label": "收货地址"},
+                ],
+                "admin": [{"key": "archive", "label": "商品管理"}],
+            },
+            "capabilities": [],
+        }
+        model = module_model(schema, proposal_text=wang, layout="identity")
+        branches = {c["label"]: c for c in model["root"]["children"]}
+        self.assertEqual(list(branches), ["用户", "管理员"])
+        self.assertNotIn("收货地址", self._walk_labels(model))
+        sent = " ".join(model.get("chapter_sentences") or [])
+        self.assertIn("登录注册、首页、用户、商品、购物车、订单、留言反馈", sent)
+        self.assertNotIn("其中包含", sent)
+        ch5 = model.get("chapter5_plain") or ""
+        self.assertIn("第5章  网站实现", ch5)
+        self.assertIn("5.1  用户功能实现", ch5)
+        self.assertIn("购物车页面如图5.", ch5)
+        self.assertNotIn("心仪商品", ch5)
+
+        zheng = (
+            "【材料：开题报告】\n"
+            "患者：登录注册、查看健康数据、查看个人中心、查看健康知识、查看运动推荐、预约护理员。\n"
+            "【材料：任务书】\n"
+            "患者：登录注册、查看公告、个人中心（个人信息、患病档案）、健康数据记录、"
+            "饮食推荐、留言交流区、系统投诉等。\n"
+        )
+        zsec, zomit = resolve_material_function_sections(zheng)
+        self.assertEqual(
+            [m["label"] for m in zsec[0]["modules"]],
+            [
+                "登录注册",
+                "查看健康数据",
+                "查看个人中心",
+                "查看健康知识",
+                "查看运动推荐",
+                "预约护理员",
+                "查看公告",
+                "饮食推荐",
+                "留言交流区",
+                "系统投诉",
+            ],
+        )
+        self.assertEqual([r["label"] for r in zomit if r.get("kind") == "task_only"], [])
+
+        guan = (
+            "用户功能模块划分用户认证模块、首页、商品信息、促销活动、购物车、订单、个人中心、客户支持。"
+            "管理员功能模块划分首页、个人中心、用户管理、店家管理、商品分类管理、"
+            "商品信息管理、公告管理、订单管理、轮播图管理、客服管理。"
+        )
+        gsec, _ = resolve_material_function_sections(guan)
+        user_labs = [m["label"] for m in gsec[0]["modules"]]
+        admin_labs = [m["label"] for m in gsec[1]["modules"]]
+        self.assertEqual(len(user_labs), 8)
+        self.assertIn("客户支持", user_labs)
+        self.assertIn("用户认证", user_labs)
+        self.assertEqual(len(admin_labs), 10)
+        self.assertIn("店家管理", admin_labs)
+        self.assertIn("客服管理", admin_labs)
+        self.assertEqual([s["label"] for s in gsec], ["用户", "管理员"])
+        picks = function_figure_sequence_picks(gsec)
+        self.assertEqual([p["label"] for p in picks], ["购物车", "订单管理", "订单"])
+        seq = sequence_model(schema, proposal_text=guan)
+        titles = [d.get("figure_title") for d in seq["diagrams"]]
+        sections = [d.get("section_title") for d in seq["diagrams"]]
+        self.assertEqual(titles, ["购物车", "订单管理", "订单"])
+        self.assertEqual(sections, titles)
+        from app.bake.schema.activity import activity_model
+
+        act = activity_model(schema, proposal_text=guan)
+        self.assertEqual(
+            [d.get("figure_title") for d in act["diagrams"]],
+            titles,
+        )
+        self.assertEqual(chapter_sentences_for_sections(gsec)[0].count("客户支持"), 1)
+
+        self.assertEqual(parse_identity_modules("系统功能模块划分为：登录、商品。"), [])
+        self.assertEqual(parse_identity_modules("本平台支持多商家入驻，从而提升销量。"), [])
+        self.assertEqual(parse_identity_modules("Literature review of shopping systems."), [])
+        self.assertEqual(
+            parse_identity_modules("文献综述功能模块划分为：国内外现状、发展趋势。"),
+            [],
+        )
+        soft = parse_identity_modules(
+            "用户功能模块划分为：评价监管模块以及留言反馈沟通模块。"
+        )
+        self.assertEqual(
+            [m["label"] for m in soft[0]["modules"]],
+            ["评价监管模块", "留言反馈沟通模块"],
+        )
+        bracket = parse_identity_modules(
+            "用户功能模块划分为：收藏模块（浏览以及收藏）、商品模块。"
+        )
+        fav = bracket[0]["modules"][0]
+        self.assertEqual(fav["label"], "收藏模块")
+        self.assertEqual(fav["details"], ["浏览以及收藏"])
+
+        self.assertEqual(
+            parse_identity_modules(
+                "操作可行性：系统基于B/S架构开发，用户与管理者均无需安装额外软件，"
+                "通过浏览器即可直接访问。分类导航明确，功能入口易寻。"
+            ),
+            [],
+        )
+        self.assertEqual(
+            parse_identity_modules(
+                "指导教师意见：该生选题符合专业培养要求，同意开题，后续细化功能模块。"
+            ),
+            [],
+        )
+
+        chaoxin = (
+            "【材料：开题报告】\n"
+            "用户端模块划分为：登录注册模块、个人中心模块、商品模块、活动模块、反馈模块、"
+            "客服模块、评价模块、购物车模块、支付模块、订单模块、申请售后模块。\n"
+            "商家端模块划分为：登录注册模块、个人中心模块、农产品管理模块、评价管理模块、"
+            "订单管理模块、售后管理模块、客服模块、留言反馈模块、活动管理模块、数据分析模块。\n"
+            "管理员功能模块划分为：登录模块、用户管理模块、商家管理模块、评价管理模块、"
+            "售后管理模块、订单管理模块、农产品商品管理模块、留言反馈模块、农产品分类模块、活动管理模块。\n"
+            "操作可行性：系统基于B/S架构开发，用户与管理者均无需安装额外软件，通过浏览器即可直接访问。\n"
+            "【材料：任务书】\n"
+            "用户端功能模块划分为：登录注册模块、个人中心模块、商品模块、活动模块、留言反馈模块、"
+            "客服模块、评价模块、购物车、支付模块、订单模块、申请售后；"
+            "商家端功能模块划分为：登录注册模块、个人中心模块、农产品管理模块、评价管理模块、"
+            "订单管理模块、售后管理、客服模块、留言反馈模块、活动管理模块、数据分析。"
+            "管理员端功能模块划分为：登录、用户管理模块、商家管理模块、评价管理模块、"
+            "售后管理模块、订单管理模块、农产品商品管理模块、留言反馈模块、农产品分类模块、活动管理模块。\n"
+        )
+        csec, comit = resolve_material_function_sections(chaoxin)
+        self.assertEqual([s["label"] for s in csec], ["用户", "商家", "管理员"])
+        self.assertEqual(len(csec[0]["modules"]), 11)
+        self.assertIn("反馈", [m["label"] for m in csec[0]["modules"]])
+        self.assertNotIn("留言反馈", [r["label"] for r in comit if r["branch"] == "用户"])
+
+        fangmu = (
+            "【材料：开题报告】\n"
+            "系统的总体功能划分为三大核心门户：用户端功能涵盖用户注册登录、个人信息维护、"
+            "商品多条件检索、训练目标标签筛选、营销活动浏览、商品详情查看（含材质、阻力、承重等参数）、"
+            "在线留言反馈、实时客服咨询、商品评价互动、购物车管理、模拟结算支付、订单全生命周期跟踪、"
+            "售后退换货申请等；商家端功能包含商户账号鉴权、店铺基本信息维护、健身用品上架与动态库存预警、"
+            "客户评价回复、订单发货处理、售后工单审核、在线客服接待、买家留言处理、促销活动提报、"
+            "多维销售数据统计图表等；超级管理员端功能涉及系统后台登录、用户账户管控、商户资质审核、"
+            "商品违规强制下架、全平台订单仲裁、售后工单最高监督、双向留言审核处理、商品双维度分类维护、"
+            "促销活动审批等。\n"
+            "操作可行性：系统针对用户端、商家端与超级管理员端分别设计了符合各自角色习惯的操作界面："
+            "分类导航明确，功能入口易寻。\n"
+            "【材料：任务书】\n"
+            "用户的功能模块划分为用户登录注册模块、个人中心模块、商品信息模块、活动模块、"
+            "购物车与在线支付模块、订单管理模块、售后模块、在线客服模块及留言反馈模块；"
+            "商家的功能模块划分为：登录注册模块、店铺个人中心模块、健身用品管理模块、订单管理模块、"
+            "售后管理模块、评价管理模块、活动管理模块、在线客服模块、留言反馈模块以及数据分析模块；"
+            "管理员的功能模块划分为管理员登录模块、用户与商家账号管理模块、健身用品分类管理模块、"
+            "全局健身用品管理模块、活动管理模块、全平台订单监控模块、全平台售后仲裁处理模块、"
+            "评价监管模块以及留言反馈沟通模块。\n"
+        )
+        fsec, _fomit = resolve_material_function_sections(fangmu)
+        self.assertEqual([s["label"] for s in fsec], ["用户", "商家", "超级管理员"])
+        self.assertEqual(
+            [m["label"] for m in fsec[0]["modules"]][:13],
+            [
+                "用户注册登录",
+                "个人信息维护",
+                "商品多条件检索",
+                "训练目标标签筛选",
+                "营销活动浏览",
+                "商品详情查看",
+                "在线留言反馈",
+                "实时客服咨询",
+                "商品评价互动",
+                "购物车管理",
+                "模拟结算支付",
+                "订单全生命周期跟踪",
+                "售后退换货申请",
+            ],
+        )
+        self.assertIn("个人中心", [m["label"] for m in fsec[0]["modules"]])
+        self.assertIn("个人信息维护", [m["label"] for m in fsec[0]["modules"]])
+        self.assertIn("用户注册登录", [m["label"] for m in fsec[0]["modules"]])
+        self.assertIn("商户账号鉴权", [m["label"] for m in fsec[1]["modules"]])
+        self.assertIn("系统后台登录", [m["label"] for m in fsec[2]["modules"]])
+        self.assertNotIn("操作可行性", [s["label"] for s in fsec])
+        self.assertNotIn("用户登录注册", [r["label"] for r in _fomit])
+        self.assertNotIn("留言反馈", [r["label"] for r in _fomit if r["branch"] == "用户"])
+
+        chaoxi = (
+            "【材料：开题报告】\n"
+            "用户的功能模块划分为：登录注册模块，首页模块，个人中心模块、剧目商品模块、"
+            "订单模块、留言反馈模块；管理员功能模块划分为：用户管理、演艺类别管理、剧目信息管理、"
+            "场次座位管理、订单管理、评价管理、留言反馈管理、轮播图管理、公告管理。\n"
+            "操作可行性：潮汐演艺票务销售网站的设计主要考虑到用户对操作的体验感，"
+            "具有简洁明了、操作便捷的特性，确保网站在使用中能够稳定操作。\n"
+            "【材料：任务书】\n"
+            "用户功能模块划分为：登录注册模块、首页展示模块、用户模块、演出项目模块、购物车模块、"
+            "支付与电子票模块、订单与售后退票模块、可视化选座购票模块、互动评价模块、个人中心汇总功能；"
+            "主办方商家后台功能模块划分为：演出场次管理模块、场馆座位管理模块、订单核销管理模块、"
+            "店铺订单统计模块、售后退票处理模块；平台管理员后台功能模块划分为：轮播图管理模块、"
+            "用户管理模块、主办方商家管理模块、演出审核管理模块、全局订单管理模块、评价内容管理模块、"
+            "公告管理模块。\n"
+        )
+        xsec, xomit = resolve_material_function_sections(chaoxi)
+        self.assertEqual([s["label"] for s in xsec], ["用户", "管理员", "主办方商家"])
+        self.assertEqual(
+            [m["label"] for m in xsec[0]["modules"]][:6],
+            ["登录注册", "首页", "个人中心", "剧目商品", "订单", "留言反馈"],
+        )
+        self.assertIn("可视化选座购票", [m["label"] for m in xsec[0]["modules"]])
+        self.assertIn("购物车", [m["label"] for m in xsec[0]["modules"]])
+        self.assertIn("场次座位管理", [m["label"] for m in xsec[1]["modules"]])
+        self.assertIn("演出场次管理", [m["label"] for m in xsec[2]["modules"]])
+        self.assertEqual([r["label"] for r in xomit if r.get("kind") == "task_only"], [])
+        self.assertNotIn("操作可行性", [s["label"] for s in xsec])
+
+
+class FunctionListAlignTests(unittest.TestCase):
+    TEXT = (
+        "【材料：开题报告】\n"
+        "用户的功能模块划分为：登录注册模块、个人信息维护模块、购物车管理模块、"
+        "模拟结算支付模块、订单模块。\n"
+        "【材料：任务书】\n"
+        "用户的功能模块划分为：登录注册模块、个人中心模块、购物车与在线支付模块、"
+        "订单与售后退票模块。\n"
+    )
+
+    def _labels(self, sections):
+        return [m["label"] for m in sections[0]["modules"]]
+
+    def test_without_links_keeps_both_names(self):
+        from app.bake.schema.modules import resolve_material_function_sections
+
+        sections, _ = resolve_material_function_sections(self.TEXT)
+        labs = self._labels(sections)
+        self.assertIn("个人信息维护", labs)
+        self.assertIn("个人中心", labs)
+        self.assertIn("购物车与在线支付", labs)
+        self.assertIn("订单与售后退票", labs)
+
+    def test_link_folds_same_page(self):
+        from app.bake.schema.modules import resolve_material_function_sections
+
+        sections, _ = resolve_material_function_sections(
+            self.TEXT, links={"用户": {"个人中心": ["个人信息维护"]}}
+        )
+        labs = self._labels(sections)
+        self.assertIn("个人信息维护", labs)
+        self.assertNotIn("个人中心", labs)
+
+    def test_separate_puts_the_name_back(self):
+        from app.bake.schema.modules import resolve_material_function_sections
+
+        sections, _ = resolve_material_function_sections(
+            self.TEXT,
+            links={"用户": {"个人中心": ["个人信息维护"]}},
+            separate=[{"identity": "用户", "task": "个人中心"}],
+        )
+        self.assertIn("个人中心", self._labels(sections))
+
+    def test_compound_one_box_stays_separate(self):
+        from app.bake.schema.modules import resolve_material_function_sections
+
+        sections, _ = resolve_material_function_sections(
+            self.TEXT,
+            links={"用户": {"购物车与在线支付": ["购物车管理"]}},
+        )
+        self.assertIn("购物车与在线支付", self._labels(sections))
+
+    def test_compound_two_boxes_folds(self):
+        from app.bake.schema.modules import resolve_material_function_sections
+
+        sections, _ = resolve_material_function_sections(
+            self.TEXT,
+            links={
+                "用户": {
+                    "购物车与在线支付": ["购物车管理", "模拟结算支付"],
+                }
+            },
+        )
+        labs = self._labels(sections)
+        self.assertNotIn("购物车与在线支付", labs)
+        self.assertIn("购物车管理", labs)
+        self.assertIn("模拟结算支付", labs)
+
+    def test_accept_links_drops_partial_compound(self):
+        from app.llm.function_list_align import accept_links
+
+        payload = {
+            "identities": [
+                {
+                    "name": "用户",
+                    "opening": ["购物车管理", "模拟结算支付", "订单"],
+                    "task_unmatched": ["购物车与在线支付", "订单与售后退票"],
+                }
+            ]
+        }
+        kept = accept_links(
+            payload,
+            {
+                "links": [
+                    {
+                        "identity": "用户",
+                        "task": "购物车与在线支付",
+                        "opening": ["购物车管理"],
+                    },
+                    {
+                        "identity": "用户",
+                        "task": "订单与售后退票",
+                        "opening": ["订单"],
+                    },
+                ]
+            },
+        )
+        self.assertEqual(kept, [])
+
+    def test_complaint_is_not_message(self):
+        from app.llm.function_list_align import accept_links
+
+        payload = {
+            "identities": [
+                {
+                    "name": "管理员",
+                    "opening": ["留言"],
+                    "task_unmatched": ["投诉反馈"],
+                }
+            ]
+        }
+        kept = accept_links(
+            payload,
+            {"links": [{"identity": "管理员", "task": "投诉反馈", "opening": ["留言"]}]},
+        )
+        self.assertEqual(kept, [])
+
+    def test_separate_file_keeps_the_mark(self):
+        import tempfile
+
+        from app.bake.schema.modules import (
+            function_list_links_for_merge,
+            separate_function_link,
+            write_function_list_align,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            write_function_list_align(
+                ws,
+                sha="abc",
+                ok=True,
+                links=[
+                    {
+                        "identity": "用户",
+                        "task": "个人中心",
+                        "opening": ["个人信息维护"],
+                    }
+                ],
+            )
+            separate_function_link(ws, "用户", "个人中心")
+            links, separate, shown = function_list_links_for_merge(ws)
+            self.assertEqual(links, {})
+            self.assertEqual(shown, [])
+            self.assertEqual(separate[0]["task"], "个人中心")
+            raw = json.loads((ws / "islands" / "function_list_align.json").read_text(encoding="utf-8"))
+            self.assertEqual(raw["sha"], "abc")
+
+    def test_fold_keeps_the_task_inside_the_opening_box(self):
+        import tempfile
+
+        from app.bake.schema.modules import (
+            fold_function_link,
+            function_list_links_for_merge,
+            resolve_material_function_sections,
+            write_function_list_align,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            write_function_list_align(ws, sha="abc", ok=True, links=[])
+            fold_function_link(ws, "用户", "演出项目", ["剧目商品"])
+            links, _separate, shown = function_list_links_for_merge(ws)
+            self.assertEqual(links["用户"]["演出项目"], ["剧目商品"])
+            self.assertEqual(shown[0]["task"], "演出项目")
+            raw = json.loads((ws / "islands" / "function_list_align.json").read_text(encoding="utf-8"))
+            self.assertEqual(raw["sha"], "abc")
+            write_function_list_align(
+                ws,
+                sha="abc",
+                ok=True,
+                links=[],
+            )
+            again, _, _ = function_list_links_for_merge(ws)
+            self.assertEqual(again["用户"]["演出项目"], ["剧目商品"])
+
+        sections, _ = resolve_material_function_sections(
+            "【材料：开题报告】\n用户的功能模块划分为：剧目商品模块、订单模块。\n"
+            "【材料：任务书】\n用户的功能模块划分为：演出项目模块、订单模块。\n",
+            links={"用户": {"演出项目": ["剧目商品"]}},
+        )
+        labs = [m["label"] for m in sections[0]["modules"]]
+        self.assertIn("剧目商品", labs)
+        self.assertNotIn("演出项目", labs)
+
+    def test_operator_fold_of_compound_removes_the_box(self):
+        import tempfile
+
+        from app.bake.schema.modules import (
+            fold_function_link,
+            function_list_links_for_merge,
+            resolve_material_function_sections,
+            write_function_list_align,
+        )
+
+        text = (
+            "【材料：开题报告】\n用户的功能模块划分为：订单模块。\n"
+            "【材料：任务书】\n用户的功能模块划分为：支付与电子票模块、订单模块。\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp)
+            write_function_list_align(ws, sha="abc", ok=True, links=[])
+            fold_function_link(ws, "用户", "支付与电子票", ["订单"])
+            links, separate, _shown = function_list_links_for_merge(ws)
+        kept, _ = resolve_material_function_sections(
+            text, links=links, separate=separate, honor_operator_fold=True
+        )
+        labs = [m["label"] for m in kept[0]["modules"]]
+        self.assertIn("订单", labs)
+        self.assertNotIn("支付与电子票", labs)
+        still, _ = resolve_material_function_sections(text, links=links, separate=separate)
+        self.assertIn("支付与电子票", [m["label"] for m in still[0]["modules"]])
+
+    def test_compound_beside_same_menu_uses_the_other_half(self):
+        from app.bake.schema.modules import _with_figure_operations
+
+        schema = {
+            "roles": {"user": {"label": "用户"}, "admin": {"label": "管理员"}},
+            "menus": {
+                "user": [
+                    {"key": "my_orders", "label": "我的订单"},
+                    {"key": "ticket_mine", "label": "售后"},
+                ]
+            },
+        }
+        drawn = _with_figure_operations(
+            [
+                {
+                    "label": "用户",
+                    "modules": [
+                        {"label": "订单", "details": []},
+                        {"label": "订单与售后退票", "details": []},
+                    ],
+                }
+            ],
+            schema,
+        )
+        mods = {m["label"]: m["details"] for m in drawn[0]["modules"]}
+        self.assertNotEqual(mods["订单"], mods["订单与售后退票"])
+        self.assertTrue(mods["订单与售后退票"])
+        self.assertFalse(any("订单列表" in op for op in mods["订单与售后退票"]))
+
+    def test_stat_module_does_not_copy_order_ops(self):
+        from app.bake.schema.modules import _with_figure_operations
+
+        schema = {
+            "roles": {
+                "user": {"label": "用户"},
+                "admin": {"label": "主办方商家"},
+            },
+            "menus": {
+                "admin": [
+                    {"key": "orders", "label": "订单管理"},
+                ]
+            },
+        }
+        drawn = _with_figure_operations(
+            [
+                {
+                    "label": "主办方商家",
+                    "modules": [
+                        {"label": "订单核销管理", "details": []},
+                        {"label": "店铺订单统计", "details": []},
+                    ],
+                }
+            ],
+            schema,
+        )
+        mods = {m["label"]: m["details"] for m in drawn[0]["modules"]}
+        self.assertNotEqual(mods["订单核销管理"], mods["店铺订单统计"])
+        self.assertEqual(mods["店铺订单统计"], ["查看数据分析"])
+        self.assertTrue(mods["订单核销管理"])
+        self.assertFalse(any("数据" in op for op in mods["订单核销管理"]))
+
+    def test_show_goods_is_not_bare_goods(self):
+        from app.bake.schema.modules import _with_figure_operations
+
+        schema = {
+            "roles": {"user": {"label": "用户"}},
+            "menus": {"user": [{"key": "seat_shows", "label": "场次选座"}]},
+        }
+        drawn = _with_figure_operations(
+            [{"label": "用户", "modules": [{"label": "剧目商品", "details": []}]}],
+            schema,
+        )
+        details = drawn[0]["modules"][0]["details"]
+        self.assertEqual(details, ["浏览剧目商品"])
+        self.assertNotIn("浏览商品", details)
+
+    def test_user_module_drops_when_profile_is_already_there(self):
+        from app.bake.schema.modules import _with_figure_operations
+
+        schema = {
+            "roles": {"user": {"label": "用户"}},
+            "menus": {"user": [{"key": "profile", "label": "个人中心"}]},
+        }
+        drawn = _with_figure_operations(
+            [
+                {
+                    "label": "用户",
+                    "modules": [
+                        {"label": "个人中心", "details": []},
+                        {"label": "用户", "details": []},
+                    ],
+                }
+            ],
+            schema,
+        )
+        labs = [m["label"] for m in drawn[0]["modules"]]
+        self.assertIn("个人中心", labs)
+        self.assertNotIn("用户", labs)
+
+    def test_user_module_stays_when_materials_have_no_profile(self):
+        from app.bake.schema.modules import _with_figure_operations
+
+        schema = {
+            "roles": {"user": {"label": "用户"}},
+            "menus": {"user": [{"key": "archive", "label": "商品"}]},
+        }
+        drawn = _with_figure_operations(
+            [
+                {
+                    "label": "用户",
+                    "modules": [
+                        {"label": "用户", "details": []},
+                        {"label": "商品", "details": []},
+                    ],
+                }
+            ],
+            schema,
+        )
+        labs = [m["label"] for m in drawn[0]["modules"]]
+        self.assertEqual(labs, ["用户", "商品"])
 
 
 if __name__ == "__main__":

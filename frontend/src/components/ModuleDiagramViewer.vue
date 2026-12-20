@@ -76,11 +76,20 @@
           >下载 .mmd</n-button>
         </div>
       </div>
+      <div v-if="figureTabs.length > 1" class="mod-figures row mb-8">
+        <n-button
+          v-for="(fig, i) in figureTabs"
+          :key="fig.id || i"
+          size="small"
+          :type="i === figureIndex ? 'primary' : 'default'"
+          @click="$emit('update:figureIndex', i)"
+        >{{ fig.label || ('身份' + (i + 1)) }}</n-button>
+      </div>
       <p class="small muted mod-hint mb-8">
         {{
           layoutLocal === 'biz'
             ? '按业务拆：业务对象 / 订单…（对照用）；叶子来自交付菜单'
-            : '按身份拆：登录身份 → 一级功能模块（论文常用）；叶子对齐交付菜单，开题只辅助命名；未交付模块不进图（差项见下方弱提醒）；【】（）细节默认不进图'
+            : '按身份各一张。点上面的身份看这一张。'
         }}
       </p>
       <p v-if="layoutMismatch" class="small mod-hint mb-8 mod-warn">
@@ -91,29 +100,14 @@
         class="small mod-hint mb-8 mod-source-note"
         :class="labelGateBad ? 'mod-warn' : 'muted'"
       >{{ sourceNote }}</p>
-      <div v-if="deliveryGapWarn" class="banner warn mod-gap-banner mb-8">
-        <h4>开题对账 · 弱提醒（不挡导出）</h4>
-        <p class="small">
-          开题里点名了、当前交付菜单对不上的模块<strong>没有画进图</strong>。
-          图仍只反映已交付功能。把下面当作施工清单：补匹配确认 / 能力后重 bake，再点「重新加载」。
-          完善工厂后同类项会越来越少。
-        </p>
-        <ul v-if="droppedRows.length" class="small mod-findings">
-          <li v-for="(row, i) in droppedRows" :key="'d' + i">
-            <strong>未进图</strong>
-            <span v-if="row.branch" class="muted"> · {{ row.branch }}</span>
-            → 「{{ row.label }}」
-          </li>
-        </ul>
-        <details v-if="paddedRows.length" class="mod-gap-padded">
-          <summary class="small muted">开题未点名、菜单有（图上多出 · {{ paddedRows.length }}）</summary>
-          <ul class="small mod-findings">
-            <li v-for="(row, i) in paddedRows" :key="'p' + i">
-              <span v-if="row.branch" class="muted">{{ row.branch }} → </span>「{{ row.label }}」
-            </li>
-          </ul>
-        </details>
+      <div v-if="chapterText" class="mod-chapter mb-8">
+        <div class="row">
+          <span class="small">第4章功能模块</span>
+          <n-button size="tiny" quaternary @click="copyChapter">复制第4章</n-button>
+        </div>
+        <p class="small mod-chapter-body">{{ chapterText }}</p>
       </div>
+      <p v-if="alignNote" class="small mod-hint mb-8 mod-warn">{{ alignNote }}</p>
       <div v-if="labelGateBad" class="banner fail mod-gate-banner mb-8">
         <h4>工厂提示 · 文案红</h4>
         <p class="small">
@@ -130,6 +124,44 @@
             <span class="muted">{{ row.detail }}</span>
           </li>
         </ul>
+      </div>
+      <div v-if="pendingRows.length || linkRows.length" class="mod-align-grid mb-8">
+        <section v-if="pendingRows.length" class="mod-align-card">
+          <h4>还没收进开题页面的任务书说法</h4>
+          <p class="small muted">还单独画着。选开题里的页面，再点「收进这个页面」。</p>
+          <ul>
+            <li v-for="(row, i) in pendingRows" :key="'p' + i">
+              <span class="mod-align-name">
+                <span v-if="row.identity" class="muted">{{ row.identity }} · </span>
+                任务书「{{ row.task }}」
+              </span>
+              <span class="mod-align-select">
+                <n-select
+                  size="small"
+                  multiple
+                  :options="row.options"
+                  :value="picks[row.key] || []"
+                  placeholder="开题里的页面"
+                  @update:value="(v) => { picks[row.key] = v }"
+                />
+              </span>
+              <n-button size="small" :disabled="loading || separating" @click="markFold(row)">收进这个页面</n-button>
+            </li>
+          </ul>
+        </section>
+        <section v-if="linkRows.length" class="mod-align-card">
+          <h4>收进已有页面的任务书说法</h4>
+          <p class="small muted">已经收成一个框。不是同一个时，点「不是同一个」，名字会再画在这一排最后。</p>
+          <ul>
+            <li v-for="(row, i) in linkRows" :key="'l' + i">
+              <span class="mod-align-name">
+                <span v-if="row.identity" class="muted">{{ row.identity }} · </span>
+                任务书「{{ row.task }}」→ 开题「{{ row.opening }}」
+              </span>
+              <n-button size="small" :disabled="loading || separating" @click="markSeparate(row)">不是同一个</n-button>
+            </li>
+          </ul>
+        </section>
       </div>
       <DiagramRubricBanner :gate="rubricGate" />
     </div>
@@ -170,7 +202,8 @@ import {
   downloadPngFromSvgDom,
   downloadSvgText,
 } from '../utils/diagramExport'
-import { message } from '../api'
+import { api, message } from '../api'
+import { copyMaterialText } from '../utils/zhCopy'
 import { isDark } from '../theme'
 import ContentLoading from './ContentLoading.vue'
 import DiagramRubricBanner from './DiagramRubricBanner.vue'
@@ -185,19 +218,104 @@ const props = defineProps({
   resolvedLayout: { type: String, default: '' },
   expandDetails: { type: Boolean, default: false },
   sourceNote: { type: String, default: '' },
+  chapterSentences: { type: Array, default: () => [] },
+  alignNote: { type: String, default: '' },
   /** 叶子文案机器闸：false 时提示加红 */
   labelGateOk: { type: Boolean, default: true },
   /** label_gate.findings：kind/branch/label/detail，可选 source */
   labelGateFindings: { type: Array, default: () => [] },
-  /** 开题∩交付差账：dropped 弱提醒；不挡导出 */
-  deliveryGap: { type: Object, default: null },
   loading: { type: Boolean, default: false },
   drawioUrl: { type: String, default: '' },
   mermaidUrl: { type: String, default: '' },
   rubricGate: { type: Object, default: null },
+  functionLinks: { type: Array, default: () => [] },
+  functionPending: { type: Array, default: () => [] },
+  projectId: { type: String, default: '' },
+  figures: { type: Array, default: () => [] },
+  figureIndex: { type: Number, default: 0 },
 })
 
-const emit = defineEmits(['reload', 'update:layout', 'update:expandDetails'])
+const emit = defineEmits(['reload', 'update:layout', 'update:expandDetails', 'update:figureIndex'])
+
+const chapterText = computed(() =>
+  (Array.isArray(props.chapterSentences) ? props.chapterSentences : [])
+    .map((s) => String(s || '').trim())
+    .filter(Boolean)
+    .join('\n'),
+)
+
+async function copyChapter() {
+  if (!chapterText.value) return
+  const note = String(props.alignNote || '').trim()
+  const body = note ? `${chapterText.value}\n${note}` : chapterText.value
+  const ok = await copyMaterialText(body)
+  if (ok) message.success('已复制第4章功能模块')
+  else message.error('复制失败')
+}
+
+const figureTabs = computed(() => {
+  const list = Array.isArray(props.figures) ? props.figures : []
+  return list.filter((f) => f && typeof f === 'object' && f.svg)
+})
+
+const separating = ref(false)
+const picks = ref({})
+const pendingRows = computed(() => {
+  const list = Array.isArray(props.functionPending) ? props.functionPending : []
+  return list.map((r) => {
+    const identity = String(r?.identity || '').trim()
+    const task = String(r?.task || '').trim()
+    const opening = Array.isArray(r?.opening) ? r.opening.map((x) => String(x || '').trim()).filter(Boolean) : []
+    return {
+      key: `${identity}::${task}`,
+      identity,
+      task,
+      options: opening.map((label) => ({ label, value: label })),
+    }
+  }).filter((r) => r.task && r.options.length)
+})
+const linkRows = computed(() => {
+  const list = Array.isArray(props.functionLinks) ? props.functionLinks : []
+  return list.map((r) => ({
+    identity: String(r?.identity || '').trim(),
+    task: String(r?.task || '').trim(),
+    opening: Array.isArray(r?.opening) ? r.opening.join('、') : String(r?.opening || '').trim(),
+  })).filter((r) => r.task)
+})
+
+async function markFold(row) {
+  const chosen = picks.value[row.key] || []
+  if (!props.projectId || separating.value || !chosen.length) {
+    if (!chosen.length) message.error('先选开题里的页面')
+    return
+  }
+  separating.value = true
+  try {
+    await api.foldModuleLink(props.projectId, {
+      identity: row.identity,
+      task: row.task,
+      opening: chosen,
+    })
+    emit('reload')
+  } catch {
+    message.error('没法收进这个页面')
+  } finally {
+    separating.value = false
+  }
+}
+
+async function markSeparate(row) {
+  if (!props.projectId || separating.value) return
+  separating.value = true
+  try {
+    await api.separateModuleLink(props.projectId, { identity: row.identity, task: row.task })
+    emit('reload')
+  } catch {
+    message.error('没法把这两个分开')
+  } finally {
+    separating.value = false
+  }
+}
 
 const labelGateBad = computed(() => props.labelGateOk === false)
 const rubricBad = computed(() => props.rubricGate && props.rubricGate.ok === false)
@@ -206,29 +324,6 @@ const exportBlockTitle = computed(() => {
   if (labelGateBad.value) return '文案红不可导出，先按工厂提示修闸'
   if (rubricBad.value) return String(props.rubricGate?.note || '论文图规则红，不可导出')
   return undefined
-})
-
-const deliveryGapWarn = computed(() => {
-  const g = props.deliveryGap
-  if (!g || typeof g !== 'object') return false
-  if (g.severity === 'warn') return true
-  return Array.isArray(g.dropped) && g.dropped.length > 0
-})
-
-const droppedRows = computed(() => {
-  const list = Array.isArray(props.deliveryGap?.dropped) ? props.deliveryGap.dropped : []
-  return list.slice(0, 40).map((r) => ({
-    branch: String(r?.branch || '').trim(),
-    label: String(r?.label || '').trim() || '（空）',
-  }))
-})
-
-const paddedRows = computed(() => {
-  const list = Array.isArray(props.deliveryGap?.padded) ? props.deliveryGap.padded : []
-  return list.slice(0, 40).map((r) => ({
-    branch: String(r?.branch || '').trim(),
-    label: String(r?.label || '').trim() || '（空）',
-  }))
 })
 
 const KIND_ZH = {
@@ -495,8 +590,18 @@ async function downloadMermaid() {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.mod-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .mod-hint {
   line-height: 1.45;
+}
+.mod-chapter-body {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.7;
 }
 .mod-source-note {
   color: var(--n-text-color-3, #888);
@@ -524,6 +629,56 @@ async function downloadMermaid() {
   max-height: 9.5em;
   overflow: auto;
   line-height: 1.45;
+}
+.mod-align-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 8px;
+}
+.mod-align-card {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line, var(--n-border-color));
+  border-radius: 8px;
+}
+.mod-align-card h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.mod-align-card p {
+  margin: 0;
+  line-height: 1.45;
+}
+.mod-align-card ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.mod-align-card li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line, var(--n-border-color));
+}
+.mod-align-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.mod-align-select {
+  flex: 0 0 180px;
+  width: 180px;
+}
+.mod-align-select :deep(.n-select) {
+  width: 100%;
+}
+.mod-align-card :deep(.n-button) {
+  flex: 0 0 auto;
 }
 .mod-findings li + li {
   margin-top: 4px;

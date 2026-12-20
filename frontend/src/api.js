@@ -152,6 +152,9 @@ export const api = {
         ...(force ? { force: true } : {}),
       },
     }),
+  separateModuleLink: (id, body) =>
+    http.post(`/projects/${id}/schema/modules/separate`, body),
+  foldModuleLink: (id, body) => http.post(`/projects/${id}/schema/modules/fold`, body),
   getArchitecture: (id) => http.get(`/projects/${id}/schema/architecture`),
   architectureSvgUrl: (id) => `/api/projects/${id}/schema/architecture.svg`,
   getSequences: (id, { ids } = {}) =>

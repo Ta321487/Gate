@@ -268,7 +268,9 @@ def build_physical_docx_bytes(
         section.right_margin = Cm(2.5)
 
     title = doc.add_paragraph()
-    _set_run_font(title.add_run("4.6.3  数据库物理设计"), size_pt=12, bold=True)
+    from app.bake.schema.thesis_frames import physical_heading
+
+    _set_run_font(title.add_run(physical_heading()), size_pt=12, bold=True)
 
     intro_p = doc.add_paragraph()
     _set_run_font(intro_p.add_run(clean_cell(intro)), size_pt=12)

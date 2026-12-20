@@ -726,7 +726,7 @@ def audit_usecase_rubric(model: dict[str, Any] | None) -> list[dict[str, str]]:
                 )
             )
         kids = [k for k in (u.get("includes") or []) if isinstance(k, dict)]
-        # 非登录壳：一级须能溯源到交付菜单（与功能模块图「开题∩menus」同口径）
+        # 功能结构图那一份里，材料写了但菜单没有的模块也要留。不再因没有菜单 key 报对不上。
         auth_like = any(t in lab for t in ("登录", "注册"))
         l1_keys = [str(x) for x in (u.get("menu_keys") or []) if x]
         kid_keys = [
@@ -735,7 +735,13 @@ def audit_usecase_rubric(model: dict[str, Any] | None) -> list[dict[str, str]]:
             for mk in (k.get("menu_keys") or [])
             if mk
         ]
-        if lab and not auth_like and not l1_keys and not kid_keys:
+        if (
+            lab
+            and not auth_like
+            and not l1_keys
+            and not kid_keys
+            and model.get("l1_source") != "function_figure"
+        ):
             findings.append(
                 _finding(
                     "error",

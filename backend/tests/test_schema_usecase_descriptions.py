@@ -93,7 +93,7 @@ class UsecaseDescriptionTests(unittest.TestCase):
         self.assertNotIn("auth_login", kinds)
         self.assertTrue("挂号" in names or "医生" in names)
         self.assertTrue(
-            any(c.get("source", "").startswith("proposal") for c in model["cases"])
+            any(c.get("source") == "function_figure" for c in model["cases"])
         )
 
     def test_no_invented_menus(self) -> None:

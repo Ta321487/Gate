@@ -185,7 +185,7 @@ class UsecaseContractTests(unittest.TestCase):
         schema = build_domain_schema("农产品电商系统", "DOM-SHOP", proposal_text=opening)
         # 买家
         user = usecase_model(schema, actor="user", proposal_text=opening, title_fallback="电商")
-        self.assertIn("开题", user.get("source_note", ""))
+        self.assertIn("功能结构图", user.get("source_note", ""))
         blobs = json.dumps(user, ensure_ascii=False)
         self.assertTrue(any(x in blobs for x in ("浏览商品", "商品", "购物车", "订单")))
         # 平台管理员
@@ -196,14 +196,14 @@ class UsecaseContractTests(unittest.TestCase):
                 self.assertFalse(re.match(r"^管理.+管理$", str(kid.get("label") or "")))
                 self.assertRegex(
                     str(kid.get("label") or ""),
-                    r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|办理|预约|取消|支付|审核|浏览|进入|使用|参加|参与|联系|收藏|发表|加入|评价|添加|修改|删除|回复|新增|干预)",
+                    r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|办理|预约|取消|支付|审核|浏览|进入|使用|参加|参与|联系|收藏|发表|加入|评价|添加|修改|删除|回复|新增|干预|保存|维护|打开|申请|选座|结算)",
                 )
         # 商家
         actors = list_usecase_actors(schema)
         merchant = next((a for a in actors if a["id"].startswith("staff:")), None)
         self.assertIsNotNone(merchant)
         m = usecase_model(schema, actor=merchant["id"], proposal_text=opening, title_fallback="电商")
-        self.assertIn("开题", m.get("source_note", ""))
+        self.assertIn("功能结构图", m.get("source_note", ""))
         for uc in m["level1"]:
             for kid in uc["includes"]:
                 self.assertNotEqual(kid.get("label"), "进行支付")
@@ -242,7 +242,7 @@ class UsecaseContractTests(unittest.TestCase):
         mblob = json.dumps(mused, ensure_ascii=False)
         self.assertNotIn("浏览AI助手列表", mblob)
         self.assertNotIn("查看AI助手详情", mblob)
-        self.assertIn("使用AI助手问答", mblob)
+        self.assertIn("AI助手", mblob)
         self.assertIn("输入问题并发送", mblob)
 
     def test_scrub_hollow_and_decor_nouns(self) -> None:
@@ -416,25 +416,29 @@ class UsecaseContractTests(unittest.TestCase):
         model = usecase_model(
             schema, actor="user", proposal_text=opening, title_fallback="潮汐演艺"
         )
-        blob = json.dumps(model, ensure_ascii=False)
-        for bad in ("汇总功能", "汇总详情", "可视化", "互动评价详情", "个人中心汇总"):
-            self.assertNotIn(bad, blob, bad)
-        self.assertIn("编辑个人资料", blob)
-        # 一级已按交付 menus 过滤；评价/选座仅在菜单有对应 key 时进图
+        l2 = [
+            str(k.get("label") or "")
+            for uc in model["level1"]
+            for k in uc.get("includes") or []
+        ]
+        for bad in ("汇总详情", "互动评价详情"):
+            self.assertFalse(any(bad in x for x in l2), l2)
+        self.assertTrue(any(uc["label"] == "可视化选座购票" for uc in model["level1"]))
+        self.assertIn("查看个人资料", l2)
+        # 一级跟功能结构图，不看菜单有没有这一项
         user_keys = {
             str(m.get("key") or "")
             for m in (schema.get("menus") or {}).get("user") or []
             if isinstance(m, dict)
         }
         if "order_reviews" in user_keys:
-            self.assertTrue(any("评价" in uc["label"] for uc in model["level1"]), blob[:400])
+            self.assertTrue(any("评价" in uc["label"] for uc in model["level1"]))
         if "seat_shows" in user_keys or "cart" in user_keys:
             self.assertTrue(
                 any(
                     any(t in uc["label"] for t in ("选座", "购票", "购物车"))
                     for uc in model["level1"]
-                ),
-                blob[:400],
+                )
             )
         review_detail = [
             str(k.get("label") or "")
@@ -466,14 +470,14 @@ class UsecaseContractTests(unittest.TestCase):
         admin = usecase_model(
             schema, actor="admin", proposal_text=opening, title_fallback="潮汐演艺"
         )
-        self.assertIn("开题", admin.get("source_note", ""))
+        self.assertIn("功能结构图", admin.get("source_note", ""))
         self.assertIn("平台管理员", admin.get("source_note", ""))
         blob = json.dumps(admin, ensure_ascii=False)
         self.assertNotIn("订单核销", blob)
         self.assertNotIn("店铺订单统计", blob)
         self.assertNotIn("场馆座位", blob)
         admin_labs = [uc["label"] for uc in admin["level1"]]
-        self.assertIn("管理公告", admin_labs)
+        self.assertIn("公告管理", admin_labs)
         self.assertNotIn("管理活动", admin_labs)
         # 管理员段应能露出审核/用户/公告等材料名（经润色后仍含词干）
         self.assertTrue(
@@ -492,16 +496,16 @@ class UsecaseContractTests(unittest.TestCase):
             proposal_text=opening,
             title_fallback="潮汐演艺",
         )
-        # 商家侧应吃到主办方材料段（开题溯源），而非管理员轮播段
-        self.assertIn("开题", merch.get("source_note", ""))
+        # 商家侧应吃到主办方材料段，而非管理员轮播段
+        self.assertIn("功能结构图", merch.get("source_note", ""))
         mnote = merch.get("source_note", "")
         self.assertTrue(
             any(t in mnote for t in ("主办", "商家")),
             msg=mnote,
         )
 
-    def test_materials_l1_aligns_to_menus_like_modules(self) -> None:
-        """开题有、菜单无的一级不得进用例图（与功能模块图同滤）。"""
+    def test_materials_l1_matches_function_figure(self) -> None:
+        """用例图一级与功能结构图模块名相同，不按菜单删补。"""
         opening = (
             "用户功能模块划分为：登录注册模块、首页展示模块、用户模块、演出项目模块、"
             "购物车模块、支付与电子票模块、订单与售后退票模块、可视化选座购票模块、"
@@ -515,24 +519,27 @@ class UsecaseContractTests(unittest.TestCase):
         schema = build_domain_schema(
             "潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text=opening
         )
+        from app.bake.schema.modules import module_model
+
         user = usecase_model(
             schema, actor="user", proposal_text=opening, title_fallback="潮汐演艺"
         )
+        fig = module_model(schema, proposal_text=opening, layout="identity")
+        boxes = {
+            c["label"]: [k["label"] for k in c.get("children") or []]
+            for c in fig["root"]["children"]
+        }
         labs = [uc["label"] for uc in user["level1"]]
-        blob = " ".join(labs)
-        self.assertNotIn("首页展示", blob, labs)
-        self.assertNotIn("演出项目", blob, labs)
-        self.assertTrue(
-            any("购物车" in x for x in labs) or any("选座" in x or "购票" in x for x in labs),
-            labs,
-        )
-        self.assertIn("∩ 交付菜单", user.get("source_note") or "")
+        self.assertEqual(labs, boxes["用户"])
+        self.assertIn("首页展示", labs)
+        self.assertIn("演出项目", labs)
+        self.assertIn("功能结构图", user.get("source_note") or "")
         from app.bake.schema.diagram_rubric import audit_usecase_rubric
 
         self.assertEqual(audit_usecase_rubric(user), [])
 
     def test_materials_dedupe_pay_into_cart_and_user_module_as_profile(self) -> None:
-        """潮汐型开题：购物车+支付不得画两个「管理购物车」；裸「用户模块」不得成「查看用户」。"""
+        """潮汐型清单：支付与电子票单独成圈；裸「用户」不画成「查看用户」。"""
         opening = (
             "用户功能模块划分为：登录注册模块、首页展示模块、用户模块、演出项目模块、"
             "购物车模块、支付与电子票模块、订单与售后退票模块、可视化选座购票模块、"
@@ -549,18 +556,20 @@ class UsecaseContractTests(unittest.TestCase):
         user = usecase_model(
             schema, actor="user", proposal_text=opening, title_fallback="潮汐演艺"
         )
+        from app.bake.schema.modules import module_model
+
         labs = [uc["label"] for uc in user["level1"]]
-        self.assertEqual(labs.count("管理购物车"), 1, labs)
+        fig = module_model(schema, proposal_text=opening, layout="identity")
+        boxes = {
+            c["label"]: [k["label"] for k in c.get("children") or []]
+            for c in fig["root"]["children"]
+        }
+        self.assertEqual(labs, boxes["用户"])
+        self.assertIn("购物车", labs)
+        self.assertIn("支付与电子票", labs)
         self.assertNotIn("查看用户", labs)
-        self.assertIn("查看个人资料", labs)
+        self.assertNotIn("用户", labs)
         self.assertEqual(len(labs), len(set(labs)), labs)
-        # 支付细节应并进购物车桶（include 或 extend）
-        cart = next(uc for uc in user["level1"] if uc["label"] == "管理购物车")
-        cart_kids = [k.get("label") for k in cart.get("includes") or []]
-        self.assertTrue(
-            any("支付" in str(x) for x in cart_kids),
-            cart_kids,
-        )
         assert_usecase_invariants(user, schema=schema, actor="user")
 
         actors = list_usecase_actors(schema)
@@ -573,7 +582,9 @@ class UsecaseContractTests(unittest.TestCase):
             title_fallback="潮汐演艺",
         )
         mlabs = [uc["label"] for uc in merch["level1"]]
-        self.assertEqual(mlabs.count("管理订单"), 1, mlabs)
+        self.assertEqual(mlabs, boxes["主办方商家"])
+        self.assertIn("订单核销管理", mlabs)
+        self.assertIn("店铺订单统计", mlabs)
         self.assertEqual(len(mlabs), len(set(mlabs)), mlabs)
         assert_usecase_invariants(merch, schema=schema, actor=merchant["id"])
 
