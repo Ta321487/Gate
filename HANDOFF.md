@@ -10,7 +10,78 @@
 
 ## 当前主线
 
-出图（潮汐 / 超新 / 方木，未提交）：用例图一级与功能结构图同一份；序列图默认避开首页、个人中心、登录，优先购物车/订单；业务序列图登录只留「登录 / 登录成功」。题名含网站写「本网站」，含平台写「本平台」。功能图竖框宽 46。方木开题和任务书用词不同，打开功能图或用例图时走已有 `ensure_function_list_align` 收一次，不要再让老板对框。手勾 `hand_picked` 仍优先。缓存版本 32，要重启后端。功能图已拆成 `module_materials` / `module_figure` / `module_svg`。用例图（`usecase_build` / `usecase_from_list` / `usecase_draw`）、序列图、活动图、用例描述、库表正文、E-R 也按「决定 / 画出」拆开，旧文件名只转发。功能图出框再拆成 `module_figure_match` / `module_figure_tree` / `module_figure_api`，`module_figure.py` 只转发。功能图弹层可复制第4章模块句和第5章实现（句式在 `thesis_frames`，图号从5.1起）。有功能清单时，用例描述默认四席和测试用例按功能图模块，不再按菜单挑。活动图不再把登录成功改写成「进入首页」。序列图同一句成功不写两遍。题名含网站/平台时，序列图和活动图总标题跟题名。类图排版已拆：`class_layout_geom` / `class_layout_place` / `class_layout_route`，`class_layout.py` 只转发（parked **x** 已齐）。功能图/用例图旧入口同为合法转发壳。
+出图（潮汐 / 超新 / 方木，未提交）：用例图一级与功能结构图同一份；序列图默认避开首页、个人中心、登录，优先购物车/订单；业务序列图登录只留「登录 / 登录成功」。题名含网站写「本网站」，含平台写「本平台」。功能图竖框宽 46。方木开题和任务书用词不同，打开功能图或用例图时走已有 `ensure_function_list_align` 收一次，不要再让老板对框。手勾 `hand_picked` 仍优先。图缓存 `_CACHE_VER=39`（系统实现 menu_key/三角色），要重启后端。功能图已拆成 `module_materials` / `module_figure` / `module_svg`。用例图（`usecase_build` / `usecase_from_list` / `usecase_draw`）、序列图、活动图、用例描述、库表正文、E-R 也按「决定 / 画出」拆开，旧文件名只转发。功能图出框再拆成 `module_figure_match` / `module_figure_tree` / `module_figure_api`，`module_figure.py` 只转发。**系统实现**独立材料卡；静默采图默认只采缺图 + 进度条；无菜单 path→「无页面」不挡齐；须工厂「运行」预览（captcha-plain）。有功能清单时，用例描述默认四席和测试用例按功能图模块，不再按菜单挑。活动图不再把登录成功改写成「进入首页」。序列图同一句成功不写两遍。题名含网站/平台时，序列图和活动图总标题跟题名。类图排版已拆：`class_layout_geom` / `class_layout_place` / `class_layout_route`，`class_layout.py` 只转发（parked **x** 已齐）。功能图/用例图旧入口同为合法转发壳。
+
+### 本会话（2026-12-21）· 系统实现采图强化 + 三角色 / 无页面
+
+- **站队**：修工厂。
+- **改**：只采缺图+进度；无 path 不挡齐；等稳；captcha-plain。**纠**：身份汉字真源收进 `module_figure_match` 顶部 `_IDENTITY_*`（打分 / `_role_prefix_candidates` / 用例合并 `_MERGE_MARK_*` 共用；历史子集不变防回归）；`menu_key` 保留；三角色 staff 采图。缓存 **39**。
+- **测**：impl/modules/usecase **85 绿**。
+- **你这边**：重启后端 → 强制刷新系统实现 → 再采。
+- **余**：三单实机采齐；后台任务队列后排。业务合并桶（订单/售后等）仍本地。
+
+### 本会话（2026-12-20）· 答辩 PPT 内容口径入册（王丹丹样例）
+
+- **站队**：修工厂（只写文档，未改填页代码）。
+- **学**：`5.其他/1.答辩PPT.pptx` 叙事——背景业务话、技术点名、角色用例/功能图、E-R、实现多屏分镜、测例表、优缺点；**不学皮**与一实体一表页膨胀。
+- **落**：`docs/defense-ppt-module.md` **§4.3**（+ §10 一行）；`defense-ppt-backend.md` 指向 §4.3。
+- **下一步**：改 `planner`/`job_fill`/演示分镜时按 §4.3.4 映射；演示截图复用 `thesis_impl_shots`。
+
+### 本会话（2026-12-20）· 系统实现卡 + 静默采图（三单范围）
+
+- **站队**：修工厂。口径：人点预览、截图静默；先保方木/超新/潮汐。
+- **改**：`impl_figures` 与 chapter5 图号同源；`thesis_impl_shots` 落盘；材料卡 + Playwright 真采（后续强化见上节）。
+- **余**：三单实机采齐验收；多域 canary 后排。
+
+### 本会话（2026-12-20）· 农产三病 + 裁平台总管客服（对齐开题）
+
+- **站队**：修工厂（探针李锐莹 agri；禁只擦 ZIP）。
+- **波1**：`Register.vue` 商家注册有激活闸时先回显码并进 `/activate`。
+- **波2**：三骨架按行拆单退款 + `MyOrders` 勾选明细。
+- **波3（纠）**：开题/任务书＝买家↔商家客服，平台总管只留言板。`dmShopCs` 时 `admin.dm` 标 `clerkOnly`；FE `AdminLayout`/`staffPosts`/`domainSchema` 裁总管客服。
+- **材料**：`_admin_menu_items`（对偶 `_staff_menu_items`）一处裁 `clerkOnly`；功能图/用例侧栏共用。执行者靠岗包，不另兜 clerkOnly。`Dm.vue` 撕掉「总管选双方」。
+- **规范**：`docs/student-pack-hotfix-land.md`（UTF-8 无 BOM、禁整文件盖、stage+rename）。
+- **测**：`test_dm` **18 绿**（含材料双轨断言）。
+- **下一步**：该题重出材料/重 bake；勿改论文 0.1 手稿。验：总管无客服菜单；商家有客服；功能图/用例图总管枝无「客服」。
+
+### 本会话（2026-12-20）· 用例描述跟大连样例
+
+- **站队**：修工厂。对照 `D:\2027届…\论文参考样例`：第3章动词句 + 多步流；第4章叶子不必同字。
+- **改**：图席打 `menu_key`→按键选题；用例名/流保留流程台；删描述侧猜词表；`_menu_keys_for_module_text` 泛化同名/词干；禁空壳、禁叶子硬顶名。
+- **测**：`test_schema_usecase_descriptions` + `test_schema_modules` 全绿。
+
+### 本会话（2026-12-20）· 用例描述禁功能图空壳（已由样例口径收口）
+
+- 前一刀曾用猜词绑席；已改为样例模式（见上）。
+
+### 本会话（2026-12-20）· E-R 整理连线 + 初局再压
+
+- **站队**：修工厂。parked **m** 两刀：**做整理连线（先 E-R）** + **开几何债-E-R**；**仍不关单**。
+- **波1 整理连线**：`render_er_svg(fixed_entity_pos=…)` 框心冻结只重折线；`er_view.reroute_er_from_svg`；`PUT er-view` `reroute=true`；弹窗「整理连线」。
+- **波2 初局**：枢纽/栅格底距再加宽；缩放候选更疏；通道四分位；折线复检 14 轮；`_CACHE_VER=36`（旧缓存自动失效）。
+- **测**：`test_schema_er_layout` + `test_diagram_pack_cache` **16 绿**。
+- **余**：`做整理钮`（近齐+去叠+绕框，禁 ELK）未开；类图整理连线未开；不关 parked **m**。
+
+### 本会话（2026-12-20）· 论文图几何续波（疏排 + 健康条 + 文案）
+
+- **站队**：修工厂。多波推进 parked **m**，**仍不关单** / 不宣称 D1 齐。
+- **已齐本会话**：E-R 疏排；序列/活动底距；活动「是/否」贴菱形测对齐现网；序列禁「选择预约」容器套话；模块框底距；E-R `geom_health` + 弹窗顶栏一眼知；当时 `_CACHE_VER=35`（现已 36）。
+- **测**：ER layout/geom · 活动 LabelGeometry · 序列 container 套话 · modules 相关 **29 绿**（本轮筛选集）。
+- **余（当时）**：整理连线 / 整理钮；**整理连线 E-R 本会话已齐**。
+
+### 本会话（2026-12-20）· 论文图初局疏排（parked m 首波）
+
+- **站队**：修工厂。按波次开几何债，**不关** parked **m** / 不宣称 D1 齐。
+- **本波**：总 E-R 同交叉偏疏缩放 + 栅格/枢纽底距加宽；序列列距/行距、活动行距加宽；三单缓存已清。
+
+### 本会话（2026-12-20）· 三单门禁清零（方木/超新/潮汐）
+
+- **站队**：修工厂。
+- **方木** `gf-20261207-030223`：旧包未瘦，`p3lean` 红（AppPolicy/Binder 异域常量）→ `scrub_pack_surfaces` 同源瘦身 + 重打包；门禁/ZIP 已绿。
+- **超新** `gf-20261207-023948`：admin/staff 误挂买家 `ai_assistant` → `attach_ai_assistant_menus` 强制清掉并钉测；工作区菜单已同步 + 重打包。
+- **潮汐** `gf-20261207-111145`：门禁本来就绿；演艺样例体检仍绿。
+- **测**：`test_attach_strips_ai_assistant_from_admin_and_staff` · `test_cinema_thesis_sample_audit` 绿。
+- **非本单**：parked **s** Redis、**t** 演艺分区票价仍结单后再做。
 
 ### 本会话（2026-12-19）· 演艺订单去物流列 + 论文中文
 
@@ -44,7 +115,7 @@
 |------|----|-------------|------|
 | 1 | **词表待补消缺** | `做词表建议稿` | **已齐**（建议字段+一键填+草稿；`test_zh_lexicon` 14） |
 | 2 | **资产台落地** | parked **q**；真源 [`docs/factory-asset-catalogs.md`](./docs/factory-asset-catalogs.md) | A～D+#14 已齐；**波次 F·68 域加厚已齐**；余 #13；口令 `做功能名台` |
-| 3 | **D1 论文图几何** | parked **m** | 2026-12-11：功能结构图按身份分页（操作第三层）、论文类图零交叉+中文动词+实心箭头、实体属性椭圆改到矩形下。序列/活动几何与总 E-R 疏排仍债 |
+| 3 | **D1 论文图几何** | parked **m** | 2026-12-20：疏排 + 健康条 + E-R 整理连线 + 初局再压；**未关单**。余：`做整理钮` / 类图整理连线 |
 | 4 | **旧题 canary** | `test_audit_group_canaries` ACTIVITY/CLUB | **已修**（2026-11-19）：题名裸「社团」不再改 CLUB |
 | 5 | **AOCI 收尾** | 本批新路径（含 `status_copy` / `dict_values` / 侧栏页 / 词表建议等）→ scope acknowledge → `aoci_maintain` | 推送后做；MCP 挂则停手重启 |
 
