@@ -751,7 +751,7 @@ def apply_trade_thicken_to_spec(spec: dict[str, Any], proposal_text: str = "") -
         labels.setdefault("seatAttrCoupleLabel", "情侣座")
         labels.setdefault("seatAttrAccessibleLabel", "无障碍座")
         labels.setdefault("seatAttrLegendLabel", "座位说明")
-        labels.setdefault("seatAttrEditLabel", "座位属性")
+        labels.setdefault("seatAttrEditLabel", "座位类型")
         thicken["seatAttrs"] = True
         _add_feature(spec, "情侣座无障碍座标记")
 

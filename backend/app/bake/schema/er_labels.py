@@ -105,6 +105,13 @@ def _labels_from_domain_schema(
         org_noun = str(labels.get("seatOrgNoun") or "").strip()
         if org_noun and _lex_skin_miss("owner_username"):
             _put_col(cols, "owner_username", f"{org_noun}账号")
+        pickup_lab = str(labels.get("pickupCodeLabel") or "").strip()
+        if pickup_lab and _lex_skin_miss("pickup_code"):
+            _put_col(cols, "pickup_code", pickup_lab)
+        if (
+            hall_noun or str(labels.get("cinemaSkin") or "").strip()
+        ) and _lex_skin_miss("seller_note"):
+            _put_col(cols, "seller_note", "场次说明")
     except Exception:  # noqa: BLE001
         hall_noun = str(labels.get("seatHallNoun") or "").strip()
         if hall_noun:
@@ -112,6 +119,11 @@ def _labels_from_domain_schema(
         org_noun = str(labels.get("seatOrgNoun") or "").strip()
         if org_noun:
             _put_col(cols, "owner_username", f"{org_noun}账号")
+        pickup_lab = str(labels.get("pickupCodeLabel") or "").strip()
+        if pickup_lab:
+            _put_col(cols, "pickup_code", pickup_lab)
+        if hall_noun or str(labels.get("cinemaSkin") or "").strip():
+            _put_col(cols, "seller_note", "场次说明")
 
     menus = data.get("menus") if isinstance(data.get("menus"), dict) else {}
     for role_menus in menus.values():

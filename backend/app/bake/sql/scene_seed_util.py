@@ -173,8 +173,8 @@ def _cinema_ticket_demo_sql(
         unit = float(price)
         total = round(unit * qty, 2)
         order_rows.append(
-            f"({oid}, '{user_s}', '{st}', {total}, '{remark_s}', '{contact_s}', "
-            f"'{phone}', '现场取票', '现场取票', '{pickup}', {created}, {done})"
+            f"({oid}, '{user_s}', '{st}', {total}, '{remark_s}', '{pickup}', "
+            f"{created}, {done})"
         )
         line_rows.append(
             f"({oid}, {oid}, {show_id}, '{title_s}', {unit}, {qty})"
@@ -189,8 +189,7 @@ def _cinema_ticket_demo_sql(
             )
     parts = [
         "INSERT IGNORE INTO biz_order (id, username, status, total_yuan, remark, "
-        "receiver_name, receiver_phone, address_line, delivery_type, pickup_code, "
-        "created_at, completed_at) VALUES\n"
+        "pickup_code, created_at, completed_at) VALUES\n"
         + ",\n".join(order_rows)
         + ";\n",
         "INSERT IGNORE INTO order_line (id, order_id, item_id, title, price_yuan, qty) "

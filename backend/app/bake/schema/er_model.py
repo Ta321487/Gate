@@ -495,25 +495,140 @@ def _collapse_role_side(name: str) -> str:
     return n
 
 
-def sample_omit_tables_from_schema(domain: dict | None) -> list[str]:
-    """论文概念图按交付菜单藏表：用户端未挂 addresses → 概念图不画 user_address。
+# 没有对应菜单就不进论文概念图。物理表和全量图仍留着。
+_SAMPLE_OMIT_UNLESS_MENU: tuple[tuple[frozenset[str], str], ...] = (
+    (frozenset({"addresses"}), "user_address"),
+    (frozenset({"messages"}), "sys_message"),
+    (frozenset({"balance_mine", "wallet"}), "user_ledger"),
+    (frozenset({"cinema_snack", "snacks"}), "cinema_snack"),
+)
 
-    跟能力名解耦：seat_select / 酒店 / 租车等凡摘掉地址簿菜单的，同一规则；
-    full 模式与物理 SQL 仍保留表。
+# 柜台取票 / 到店履约：订单壳仍有商城物流列，论文概念与样例 E-R 藏掉，物理 SQL 仍留。
+_SAMPLE_OMIT_ORDER_NO_SHIP_COLS: frozenset[str] = frozenset(
+    {
+        "receiver_name",
+        "receiver_phone",
+        "address_line",
+        "delivery_type",
+        "tracking_no",
+        "shipped_at",
+        "refund_type",
+        "refund_tracking_no",
+    }
+)
+_NO_SHIP_FULFILL: frozenset[str] = frozenset({"cinema", "stay", "rental"})
+_NO_SHIP_DOMAINS: frozenset[str] = frozenset(
+    {"DOM-CINEMA", "DOM-HOTEL", "DOM-CARRENT"}
+)
+
+# 用户表工厂壳/安全列：实包要有，论文属性图/概念设计勿画（老师一问就麻）
+_SAMPLE_OMIT_USER_SHELL_COLS: frozenset[str] = frozenset(
+    {
+        "profile_json",
+        "super_admin",
+        "profile_editable",
+        "enabled",
+        "failed_login_count",
+        "lock_until",
+        "must_change_password",
+        "password_changed_at",
+        "security_question",
+        "security_answer_hash",
+        "email_activated",
+        "activation_code",
+        "real_name_acked",
+        "admin_tags",
+    }
+)
+
+
+def er_sample_omit_rule_fp() -> str:
+    """样例藏列规则指纹：进 diagram_cache / er_view，规则变则旧人工图作废。"""
+    import hashlib
+
+    raw = (
+        "user:"
+        + ",".join(sorted(_SAMPLE_OMIT_USER_SHELL_COLS))
+        + "|order:"
+        + ",".join(sorted(_SAMPLE_OMIT_ORDER_NO_SHIP_COLS))
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _menu_keys(domain: dict) -> set[str]:
+    menus = domain.get("menus") if isinstance(domain.get("menus"), dict) else {}
+    keys: set[str] = set()
+    for items in menus.values():
+        if not isinstance(items, list):
+            continue
+        for raw in items:
+            if isinstance(raw, dict) and raw.get("key"):
+                keys.add(str(raw.get("key") or "").strip())
+    keys.discard("")
+    return keys
+
+
+def sample_omit_tables_from_schema(domain: dict | None) -> list[str]:
+    """论文概念图按交付菜单藏表。
+
+    用户端未挂地址簿 → 不画收货地址。没有站内信菜单 → 不画「消息」（留言另表）。
+    没有余额菜单 → 不画账户流水。没有卖品菜单 → 不画卖品。
+    full 模式与物理 SQL 仍保留这些表。
     """
     if not isinstance(domain, dict):
-        return []
-    menus = domain.get("menus") if isinstance(domain.get("menus"), dict) else {}
-    user = menus.get("user") if isinstance(menus.get("user"), list) else []
-    keys = {
-        str(m.get("key") or "").strip()
-        for m in user
-        if isinstance(m, dict) and m.get("key")
+        return [table for _keys, table in _SAMPLE_OMIT_UNLESS_MENU]
+    keys = _menu_keys(domain)
+    return [
+        table
+        for need, table in _SAMPLE_OMIT_UNLESS_MENU
+        if not (need & keys)
+    ]
+
+
+def sample_omit_columns_from_schema(domain: dict | None) -> dict[str, list[str]]:
+    """论文概念 / 样例 E-R 藏列（物理 SQL / full 模式仍全列）。
+
+    - 全域：用户表工厂壳与登录安全列（总管/可改资料/启用/密保…）
+    - 无物流履约域：订单收货·物流·退货物流列
+    """
+    out: dict[str, list[str]] = {
+        "sys_user": sorted(_SAMPLE_OMIT_USER_SHELL_COLS),
     }
-    omit: list[str] = []
-    if "addresses" not in keys:
-        omit.append("user_address")
-    return omit
+    if not isinstance(domain, dict):
+        return out
+    dom = str(domain.get("domain") or "").strip()
+    ents = domain.get("entities") if isinstance(domain.get("entities"), dict) else {}
+    order = ents.get("order") if isinstance(ents.get("order"), dict) else {}
+    fulfill = str(order.get("fulfillMode") or "").strip()
+    labels = domain.get("labels") if isinstance(domain.get("labels"), dict) else {}
+    hint = str(labels.get("orderFulfillHint") or "")
+    no_ship = (
+        dom in _NO_SHIP_DOMAINS
+        or fulfill in _NO_SHIP_FULFILL
+        or "无物流" in hint
+    )
+    if no_ship:
+        cols = sorted(_SAMPLE_OMIT_ORDER_NO_SHIP_COLS)
+        out["biz_order"] = cols
+        out["orders"] = cols
+    return out
+
+
+def _omit_cols_from_table(table: dict, drop: set[str]) -> dict:
+    """浅拷贝表行并去掉指定列（columns / core / own）。"""
+    if not drop:
+        return table
+    row = dict(table)
+    for key in ("columns", "core_columns", "own_columns"):
+        raw = row.get(key)
+        if not isinstance(raw, list):
+            continue
+        row[key] = [
+            c
+            for c in raw
+            if isinstance(c, dict) and str(c.get("name") or "").strip() not in drop
+        ]
+    return row
 
 
 def _is_sample_shell_table(name: str, extra: set[str] | frozenset[str] | None = None) -> bool:
@@ -536,6 +651,7 @@ def apply_er_display_mode(
     full=现网全量（角色拆分 + 壳表联系仍可见）。
     不改 schema.sql；只影响论文 E-R 图面与导出。
     ``sample_omit_tables``：按交付菜单藏表（如用户端无 addresses → 藏 user_address）。
+    ``sample_omit_columns``：无物流履约藏订单收货/物流列（概念与样例图；物理仍全列）。
     """
     mode_n = normalize_er_display(mode)
     out = dict(model) if isinstance(model, dict) else {}
@@ -550,6 +666,16 @@ def apply_er_display_mode(
         for x in (out.get("sample_omit_tables") or [])
         if str(x).strip()
     }
+    omit_cols_map: dict[str, set[str]] = {}
+    raw_omit_cols = out.get("sample_omit_columns") or {}
+    if isinstance(raw_omit_cols, dict):
+        for tk, cols in raw_omit_cols.items():
+            name = str(tk or "").strip()
+            if not name or not isinstance(cols, (list, tuple, set, frozenset)):
+                continue
+            bag = {str(c).strip() for c in cols if str(c).strip()}
+            if bag:
+                omit_cols_map[name] = bag
     omitted: list[str] = []
     tables: list[dict] = []
     for t in out.get("tables") or []:
@@ -564,7 +690,7 @@ def apply_er_display_mode(
         if _is_sample_shell_table(name, extra_omit):
             omitted.append(name)
             continue
-        tables.append(dict(t))
+        tables.append(_omit_cols_from_table(dict(t), omit_cols_map.get(name) or set()))
 
     kept = {str(t.get("name") or "") for t in tables}
     # 角色边收回 sys_user 后，确保物理用户表仍在图上
@@ -775,6 +901,15 @@ def build_schema_model(workspace: Path, *, with_er_patch: bool = True) -> dict |
         model["sample_omit_tables"] = sorted(
             set(model.get("sample_omit_tables") or []) | set(omit)
         )
+    omit_cols = sample_omit_columns_from_schema(
+        domain if isinstance(domain, dict) else None
+    )
+    if omit_cols:
+        merged = dict(model.get("sample_omit_columns") or {})
+        for tk, cols in omit_cols.items():
+            prev = {str(x) for x in (merged.get(tk) or [])}
+            merged[tk] = sorted(prev | set(cols))
+        model["sample_omit_columns"] = merged
     from app.bake.schema.page_columns import (
         apply_page_column_labels,
         mark_page_missing,

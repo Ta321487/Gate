@@ -58,6 +58,39 @@ class ZhLexiconUnit(unittest.TestCase):
             "全局状态",
         )
 
+    def test_thesis_oral_legacy_upgrades_migrated_not_manual(self) -> None:
+        """库里仍是「占座截止」时：migrated 升自解释名；manual 保留。"""
+        migrated = [
+            {
+                "kind": "column",
+                "key_name": "hold_until",
+                "zh": "占座截止",
+                "domain": "",
+                "skin": "",
+                "table_name": "",
+                "source": "migrated",
+            }
+        ]
+        self.assertEqual(
+            zl.resolve_zh("column", "hold_until", rows=migrated, for_bake=True),
+            "占座到期时间",
+        )
+        manual = [
+            {
+                "kind": "column",
+                "key_name": "hold_until",
+                "zh": "占座截止",
+                "domain": "",
+                "skin": "",
+                "table_name": "",
+                "source": "manual",
+            }
+        ]
+        self.assertEqual(
+            zl.resolve_zh("column", "hold_until", rows=manual, for_bake=True),
+            "占座截止",
+        )
+
     def test_cinema_face_overrides_from_labels_not_seed(self) -> None:
         """演艺皮汉字来自 bake labels 覆盖；种子不写死 DOM×皮行。"""
         from app.bake.schema.builders_slot import cinema_seat_noun_labels
@@ -75,14 +108,22 @@ class ZhLexiconUnit(unittest.TestCase):
             "影厅名称",
         )
         ov = zl.column_zh_overrides_from_labels(
-            cinema_seat_noun_labels(face="performance")
+            {
+                **cinema_seat_noun_labels(face="performance"),
+                "pickupCodeLabel": "取票码",
+            }
         )
         self.assertEqual(ov.get("hall_note"), "场馆名称")
         self.assertEqual(ov.get("owner_username"), "主办方账号")
+        self.assertEqual(ov.get("pickup_code"), "取票码")
         ov_c = zl.column_zh_overrides_from_labels(
-            cinema_seat_noun_labels(face="cinema")
+            {
+                **cinema_seat_noun_labels(face="cinema"),
+                "pickupCodeLabel": "取票码",
+            }
         )
         self.assertEqual(ov_c.get("hall_note"), "影厅名称")
+        self.assertEqual(ov_c.get("pickup_code"), "取票码")
         self.assertEqual(
             zl.lexicon_skin_for_bake(
                 domain="DOM-CINEMA",

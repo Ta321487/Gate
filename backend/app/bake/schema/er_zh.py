@@ -1,6 +1,18 @@
-"""E-R 中文词表（表名/列名/后缀规则）。"""
+"""E-R 中文词表（表名/列名/后缀规则）。
+
+论文粘贴口径：属性名须自解释（带「时间/类型/状态」等量词），
+禁止口语截断如「占座截止」。域×皮异名仍走 labels / 词表侧栏覆盖。
+"""
 
 from __future__ import annotations
+
+# 词表库里仍是口语旧值时（migrated/scan），热加载升到 _COMMON_COL_ZH；manual 不碰
+_THESIS_ORAL_LEGACY: dict[str, frozenset[str]] = {
+    "hold_until": frozenset({"占座截止"}),
+    "hold_expire_at": frozenset({"取书截止"}),
+    "lock_until": frozenset({"锁定截止"}),
+    "seat_attr": frozenset({"座位属性"}),
+}
 
 # —— 中文：领域名从表 domain.schema.json 取；这里只兜底骨架表 + 公共列词根 ——
 
@@ -270,9 +282,13 @@ _COMMON_COL_ZH: dict[str, str] = {
     "organizer": "组织方",
     "service_note": "说明",
     "hall_note": "影厅名称",
-    "seat_attr": "座位属性",
+    "seat_attr": "座位类型",
+    "seat_code": "座位编码",
+    "sold_at": "售出时间",
+    "show_id": "场次编号",
     "refund_fee_yuan": "退票手续费",
-    "hold_until": "占座截止",
+    # 时间类禁口语截断「…截止」——论文粘贴要自解释，少答辩追问
+    "hold_until": "占座到期时间",
     "held_by": "占座人",
     "notice_agreed": "已确认须知",
     "table_no": "桌号",
@@ -395,7 +411,7 @@ _COMMON_COL_ZH: dict[str, str] = {
     "next_action": "下次行动",
     "next_action_done": "行动已完成",
     "renew_count": "续借次数",
-    "hold_expire_at": "取书截止",
+    "hold_expire_at": "取书截止时间",
     "due_soon_notified_at": "到期提醒时间",
     "ever_overdue": "曾逾期",
     "credit_score": "信誉分",
@@ -416,6 +432,7 @@ _COMMON_COL_ZH: dict[str, str] = {
     "kicked": "已踢下线",
     "channel": "渠道",
     "reply_username": "回复人账号",
+    "reply_at": "回复时间",
     "replied_at": "回复时间",
     "owner_username": "店主账号",
     "submitter_username": "提交人账号",
@@ -441,7 +458,7 @@ _COMMON_COL_ZH: dict[str, str] = {
     "content_fmt": "内容格式",
     "profile_json": "扩展资料",
     "failed_login_count": "失败登录次数",
-    "lock_until": "锁定截止",
+    "lock_until": "锁定截止时间",
     "must_change_password": "须修改密码",
     "real_name_acked": "实名已确认",
     "email_activated": "邮箱已激活",
@@ -608,6 +625,9 @@ _COMMON_COL_ZH: dict[str, str] = {
     "max_age": "最高年龄",
     "weather_note": "出团天气须知",
     "pin_top": "加急置顶",
+    "pinned": "是否置顶",
+    # 留言表正文列名就是 reply；勿只靠词根（否则裸列仍露英文）
+    "reply": "回复内容",
     "college": "开课学院",
     "plan_url": "培养方案外链",
     "single_room_note": "单房差说明",

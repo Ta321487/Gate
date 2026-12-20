@@ -22,6 +22,18 @@ BAKE_SOURCES = frozenset({"migrated", "scan", "manual"})
 # 与 factory_zh_lexicon.zh / COMMENT 写出一致；严于 MySQL 列 COMMENT 常见 255 上限
 ZH_MAX_LEN = 64
 
+
+def _upgrade_thesis_oral_zh(kind: str, key: str, zh: str, source: str) -> str:
+    """答辩粘贴：口语截断升自解释名；仅 migrated/scan，manual 侧栏改过的不覆盖。"""
+    if kind != "column" or not zh or _norm(source) == "manual":
+        return zh
+    from app.bake.schema.er_zh import _COMMON_COL_ZH, _THESIS_ORAL_LEGACY
+
+    legacy = _THESIS_ORAL_LEGACY.get(key)
+    if not legacy or zh not in legacy:
+        return zh
+    return _COMMON_COL_ZH.get(key) or zh
+
 # 有把握的后缀：必须先解析出词根再拼接；禁止退回裸默认词（如「时间」）
 _SUGGEST_SUFFIX_RULES: tuple[tuple[str, str], ...] = (
     ("_username", "{stem}账号"),
@@ -183,6 +195,15 @@ def column_zh_overrides_from_labels(labels: dict[str, Any] | None) -> dict[str, 
     org = _norm(str(labels.get("seatOrgNoun") or ""))
     if org:
         out["owner_username"] = f"{org}账号"
+    # 订单 pickup_code：影院/演艺取票、餐饮取餐、商城取货；禁驿站默认「取件码/柜号」串台
+    pickup = _norm(str(labels.get("pickupCodeLabel") or ""))
+    if pickup:
+        out["pickup_code"] = pickup
+    # 影院/演艺场次说明列与商城商品 seller_note 同键，按皮改中文
+    if _norm(str(labels.get("seatHallNoun") or "")) or _norm(
+        str(labels.get("cinemaSkin") or "")
+    ):
+        out["seller_note"] = "场次说明"
     return out
 
 
@@ -197,7 +218,9 @@ def _apply_global_maps(rows: Iterable[dict[str, Any]]) -> None:
         if _norm(r.get("domain")) or _norm(r.get("skin")) or _norm(r.get("table_name")):
             continue
         key = _norm(r.get("key_name"))
-        zh = _norm(r.get("zh"))
+        zh = _upgrade_thesis_oral_zh(
+            kind, key, _norm(r.get("zh")), _norm(r.get("source"))
+        )
         if key and zh:
             maps[kind][key] = zh
     # 种子兜底：库空或缺项时仍可读（仅 er_zh）
@@ -332,7 +355,12 @@ def resolve_zh(
             ):
                 if for_bake and _norm(r.get("source")) not in BAKE_SOURCES:
                     continue
-                zh = _norm(r.get("zh"))
+                zh = _upgrade_thesis_oral_zh(
+                    kind,
+                    key,
+                    _norm(r.get("zh")),
+                    _norm(r.get("source")),
+                )
                 if zh:
                     return zh
         return None
@@ -361,7 +389,12 @@ def resolve_zh(
                 and not _norm(r.get("table_name"))
                 and _norm(r.get("source")) in BAKE_SOURCES
             ):
-                zh = _norm(r.get("zh"))
+                zh = _upgrade_thesis_oral_zh(
+                    kind,
+                    key,
+                    _norm(r.get("zh")),
+                    _norm(r.get("source")),
+                )
                 if zh:
                     return zh
         # 种子兜底仍可读

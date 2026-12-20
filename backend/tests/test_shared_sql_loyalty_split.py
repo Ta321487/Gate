@@ -53,11 +53,16 @@ class LoyaltyColumnSplitUnitTests(unittest.TestCase):
     def test_refund_trade_vs_hotel(self) -> None:
         shop = {n for n, _ in order_refund_columns_for("DOM-SHOP")}
         hotel = {n for n, _ in order_refund_columns_for("DOM-HOTEL")}
+        cinema = {n for n, _ in order_refund_columns_for("DOM-CINEMA")}
         self.assertIn("refund_status", shop)
         self.assertIn("refund_type", shop)
         self.assertIn("completed_at", hotel)
         self.assertNotIn("refund_type", hotel)
         self.assertNotIn("refund_status", hotel)
+        self.assertIn("refund_status", cinema)
+        self.assertIn("completed_at", cinema)
+        self.assertNotIn("refund_type", cinema)
+        self.assertNotIn("refund_tracking_no", cinema)
 
 
 class BareOpeningSqlGateTests(unittest.TestCase):

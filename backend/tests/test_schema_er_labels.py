@@ -590,3 +590,87 @@ def test_shop_trade_relation_verbs_readable():
     labels = {r["label"] for r in model["relations"]}
     assert "提交购物车" not in labels
     assert "提交收藏记录" not in labels
+
+
+def test_thesis_safe_deadline_column_zh():
+    """E-R 时间类属性须自解释，禁口语截断「…截止」（答辩粘贴口径）。"""
+    from app.bake.schema.er_zh import _COMMON_COL_ZH, _STEM_ZH
+
+    assert _COMMON_COL_ZH["hold_until"] == "占座到期时间"
+    assert _COMMON_COL_ZH["hold_expire_at"] == "取书截止时间"
+    assert _COMMON_COL_ZH["lock_until"] == "锁定截止时间"
+    assert _COMMON_COL_ZH["seat_attr"] == "座位类型"
+    # 词根 + _at 后缀拼「报名截止时间」，勿把词根写成已带「时间」
+    assert _STEM_ZH["apply_deadline"] == "报名截止"
+    sql = """
+    CREATE TABLE IF NOT EXISTS cinema_seat (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      hold_until DATETIME NULL,
+      held_by VARCHAR(64) DEFAULT '',
+      seat_attr VARCHAR(16) NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS activity (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      apply_deadline_at DATETIME NULL
+    );
+    """
+    model = schema_model(sql)
+    seat = next(t for t in model["tables"] if t["name"] == "cinema_seat")
+    by_name = {c["name"]: c["label"] for c in seat["columns"]}
+    assert by_name["hold_until"] == "占座到期时间"
+    assert by_name["held_by"] == "占座人"
+    assert by_name["seat_attr"] == "座位类型"
+    act = next(t for t in model["tables"] if t["name"] == "activity")
+    act_by = {c["name"]: c["label"] for c in act["columns"]}
+    assert act_by["apply_deadline_at"] == "报名截止时间"
+
+
+def test_notice_guestbook_no_english_cols():
+    """公告置顶、留言回复不得在论文材料露英文键。"""
+    from app.bake.schema.er_zh import _COMMON_COL_ZH
+
+    assert _COMMON_COL_ZH["pinned"] == "是否置顶"
+    assert _COMMON_COL_ZH["reply"] == "回复内容"
+    sql = """
+    CREATE TABLE IF NOT EXISTS sys_notice (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      title VARCHAR(128),
+      pinned TINYINT NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS sys_guestbook (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      body VARCHAR(512),
+      reply VARCHAR(500) DEFAULT '',
+      reply_at DATETIME NULL
+    );
+    """
+    model = schema_model(sql)
+    notice = next(t for t in model["tables"] if t["name"] == "sys_notice")
+    gb = next(t for t in model["tables"] if t["name"] == "sys_guestbook")
+    assert {c["name"]: c["label"] for c in notice["columns"]}["pinned"] == "是否置顶"
+    by = {c["name"]: c["label"] for c in gb["columns"]}
+    assert by["reply"] == "回复内容"
+    assert by["reply_at"] == "回复时间"
+
+
+def test_cinema_seat_cols_self_explanatory_zh():
+    """座位图列：禁糊成「编码/时间/关联编号」。"""
+    from app.bake.schema.er_zh import _COMMON_COL_ZH
+
+    assert _COMMON_COL_ZH["seat_code"] == "座位编码"
+    assert _COMMON_COL_ZH["sold_at"] == "售出时间"
+    assert _COMMON_COL_ZH["show_id"] == "场次编号"
+    sql = """
+    CREATE TABLE IF NOT EXISTS cinema_seat (
+      id BIGINT PRIMARY KEY AUTO_INCREMENT,
+      show_id BIGINT NOT NULL,
+      seat_code VARCHAR(16) NOT NULL,
+      sold_at DATETIME NULL
+    );
+    """
+    model = schema_model(sql)
+    seat = next(t for t in model["tables"] if t["name"] == "cinema_seat")
+    by = {c["name"]: c["label"] for c in seat["columns"]}
+    assert by["seat_code"] == "座位编码"
+    assert by["sold_at"] == "售出时间"
+    assert by["show_id"] == "场次编号"

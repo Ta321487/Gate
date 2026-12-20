@@ -101,7 +101,7 @@ class DomainColumnForbidTests(unittest.TestCase):
                 "forbid": {"tracking_no", "reservation_id"},
             },
             "DOM-HOTEL": {
-                "allow": {"reservation_id", "refund_status"},
+                "allow": {"reservation_id", "completed_at"},
                 "forbid": {
                     "taste_note",
                     "pickup_code",
@@ -109,6 +109,23 @@ class DomainColumnForbidTests(unittest.TestCase):
                     "receiver_name",
                     "delivery_type",
                     "address_line",
+                    "refund_status",
+                    "refund_type",
+                    "refund_tracking_no",
+                },
+            },
+            "DOM-CINEMA": {
+                "allow": {"pickup_code", "refund_status", "completed_at"},
+                "forbid": {
+                    "taste_note",
+                    "tracking_no",
+                    "receiver_name",
+                    "delivery_type",
+                    "address_line",
+                    "shipped_at",
+                    "reservation_id",
+                    "refund_type",
+                    "refund_tracking_no",
                 },
             },
         }

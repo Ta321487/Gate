@@ -378,25 +378,30 @@ CREATE TABLE ticket_expense_line (
         from app.bake.schema.er_labels import _labels_from_domain_schema
         from app.bake.schema.er_model import sample_omit_tables_from_schema
 
-        self.assertEqual(
+        bare = set(
             sample_omit_tables_from_schema(
                 {"menus": {"user": [{"key": "my_orders", "label": "订单"}]}}
-            ),
-            ["user_address"],
+            )
         )
-        self.assertEqual(
+        self.assertIn("user_address", bare)
+        self.assertIn("sys_message", bare)
+        self.assertIn("user_ledger", bare)
+        self.assertIn("cinema_snack", bare)
+        kept = set(
             sample_omit_tables_from_schema(
                 {
                     "menus": {
                         "user": [
                             {"key": "addresses", "label": "收货地址"},
-                            {"key": "cart", "label": "购物车"},
+                            {"key": "messages", "label": "消息"},
+                            {"key": "balance_mine", "label": "余额"},
+                            {"key": "cinema_snack", "label": "卖品"},
                         ]
                     }
                 }
-            ),
-            [],
+            )
         )
+        self.assertEqual(kept, set())
         m = {
             "tables": [
                 {"name": "sys_user", "label": "用户"},
@@ -416,6 +421,112 @@ CREATE TABLE ticket_expense_line (
             {t["name"] for t in full["tables"] if isinstance(t, dict)},
         )
 
+    def test_sample_omit_user_shell_cols(self) -> None:
+        """样例 E-R 用户属性图不画总管/可改资料/启用等壳列；full 仍全列。"""
+        from app.bake.schema.er_model import sample_omit_columns_from_schema
+
+        omit = sample_omit_columns_from_schema({"domain": "DOM-CINEMA"})
+        for col in ("super_admin", "profile_editable", "enabled", "admin_tags"):
+            self.assertIn(col, omit.get("sys_user") or [])
+        m = {
+            "tables": [
+                {
+                    "name": "sys_user",
+                    "label": "用户",
+                    "columns": [
+                        {"name": "id", "label": "编号"},
+                        {"name": "username", "label": "用户名"},
+                        {"name": "super_admin", "label": "总管"},
+                        {"name": "profile_editable", "label": "可改资料"},
+                        {"name": "enabled", "label": "启用"},
+                        {"name": "nickname", "label": "昵称"},
+                    ],
+                    "own_columns": [
+                        {"name": "id", "label": "编号"},
+                        {"name": "username", "label": "用户名"},
+                        {"name": "super_admin", "label": "总管"},
+                        {"name": "profile_editable", "label": "可改资料"},
+                        {"name": "enabled", "label": "启用"},
+                        {"name": "nickname", "label": "昵称"},
+                    ],
+                }
+            ],
+            "relations": [],
+            "sample_omit_columns": omit,
+        }
+        sample = apply_er_display_mode(m, "sample")
+        user = next(t for t in sample["tables"] if t["name"] == "sys_user")
+        names = {c["name"] for c in user["own_columns"]}
+        self.assertIn("username", names)
+        self.assertIn("nickname", names)
+        self.assertNotIn("super_admin", names)
+        self.assertNotIn("profile_editable", names)
+        self.assertNotIn("enabled", names)
+        full = apply_er_display_mode(m, "full")
+        full_user = next(t for t in full["tables"] if t["name"] == "sys_user")
+        self.assertIn(
+            "super_admin", {c["name"] for c in full_user["columns"]}
+        )
+
+    def test_sample_omit_order_logistics_cols_for_cinema(self) -> None:
+        """影院/演艺无物流：样例 E-R 藏收货·物流·退款物流列；full 仍全列。"""
+        from app.bake.schema.er_model import sample_omit_columns_from_schema
+
+        omit = sample_omit_columns_from_schema(
+            {
+                "domain": "DOM-CINEMA",
+                "entities": {"order": {"fulfillMode": "cinema"}},
+                "labels": {"orderFulfillHint": "柜台取票，无物流发货。"},
+            }
+        )
+        self.assertIn("tracking_no", omit.get("biz_order") or [])
+        self.assertIn("refund_tracking_no", omit.get("biz_order") or [])
+        self.assertIn("receiver_name", omit.get("biz_order") or [])
+        shop = sample_omit_columns_from_schema(
+            {"domain": "DOM-SHOP", "entities": {"order": {"fulfillMode": "ship"}}}
+        )
+        self.assertIn("sys_user", shop)
+        self.assertNotIn("biz_order", shop)
+        m = {
+            "tables": [
+                {
+                    "name": "biz_order",
+                    "label": "订单",
+                    "columns": [
+                        {"name": "id", "label": "编号"},
+                        {"name": "pickup_code", "label": "取票码"},
+                        {"name": "receiver_name", "label": "收货人"},
+                        {"name": "tracking_no", "label": "物流单号"},
+                        {"name": "refund_tracking_no", "label": "退款物流单号"},
+                        {"name": "refund_type", "label": "退款类型"},
+                    ],
+                    "own_columns": [
+                        {"name": "id", "label": "编号"},
+                        {"name": "pickup_code", "label": "取票码"},
+                        {"name": "receiver_name", "label": "收货人"},
+                        {"name": "tracking_no", "label": "物流单号"},
+                        {"name": "refund_tracking_no", "label": "退款物流单号"},
+                        {"name": "refund_type", "label": "退款类型"},
+                    ],
+                }
+            ],
+            "relations": [],
+            "sample_omit_columns": omit,
+        }
+        sample = apply_er_display_mode(m, "sample")
+        order = next(t for t in sample["tables"] if t["name"] == "biz_order")
+        names = {c["name"] for c in order["columns"]}
+        self.assertIn("pickup_code", names)
+        self.assertNotIn("receiver_name", names)
+        self.assertNotIn("tracking_no", names)
+        self.assertNotIn("refund_tracking_no", names)
+        self.assertNotIn("refund_type", names)
+        full = apply_er_display_mode(m, "full")
+        full_order = next(t for t in full["tables"] if t["name"] == "biz_order")
+        self.assertIn(
+            "tracking_no", {c["name"] for c in full_order["columns"]}
+        )
+
     def test_er_col_labels_follow_seat_nouns(self) -> None:
         """出图列中文跟 schema.labels 的 seat* 名词；学生包不见皮参数。"""
         import tempfile
@@ -433,6 +544,7 @@ CREATE TABLE ticket_expense_line (
                 "cinemaSkin": "performance",
                 "seatHallNoun": "场馆",
                 "seatOrgNoun": "主办方",
+                "pickupCodeLabel": "取票码",
             },
             "entities": {},
             "menus": {},
@@ -443,6 +555,8 @@ CREATE TABLE ticket_expense_line (
             _t, cols, _bt, _r, _fk = _labels_from_domain_schema(p)
         self.assertEqual(cols.get("hall_note"), "场馆名称")
         self.assertEqual(cols.get("owner_username"), "主办方账号")
+        self.assertEqual(cols.get("pickup_code"), "取票码")
+        self.assertNotEqual(cols.get("pickup_code"), "取件码/柜号")
         raw2 = {
             "domain": "DOM-CINEMA",
             "cinemaSkin": "cinema",
@@ -450,6 +564,7 @@ CREATE TABLE ticket_expense_line (
                 "cinemaSkin": "cinema",
                 "seatHallNoun": "影厅",
                 "seatOrgNoun": "影城",
+                "pickupCodeLabel": "取票码",
             },
             "entities": {},
             "menus": {},
@@ -459,6 +574,7 @@ CREATE TABLE ticket_expense_line (
             p.write_text(json.dumps(raw2, ensure_ascii=False), encoding="utf-8")
             _t, cols2, _bt, _r, _fk = _labels_from_domain_schema(p)
         self.assertEqual(cols2.get("hall_note"), "影厅名称")
+        self.assertEqual(cols2.get("pickup_code"), "取票码")
 
 
 if __name__ == "__main__":

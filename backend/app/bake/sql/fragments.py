@@ -82,6 +82,11 @@ ORDER_SHOP_FULFILL_COLUMNS: list[tuple[str, str]] = [
     ("shipped_at", "DATETIME NULL"),
 ]
 
+# 影院/演艺：柜台取票，只要取票码；禁收货/物流/发货时刻
+ORDER_CINEMA_FULFILL_COLUMNS: list[tuple[str, str]] = [
+    ("pickup_code", "VARCHAR(32) DEFAULT ''"),
+]
+
 ORDER_RESERVATION_LINK_COLUMNS: list[tuple[str, str]] = [
     ("reservation_id", "BIGINT NULL"),
 ]
@@ -144,6 +149,8 @@ ORDER_REFUND_COLUMNS: list[tuple[str, str]] = (
     + list(ORDER_REFUND_EXTRA_COLUMNS)
     + list(ORDER_LIFECYCLE_COLUMNS)
 )
+# 商城/餐饮：售后含退货类型与退货物流单号；影院另案（仅退票核心列）
+_TRADE_REFUND_SHIP_DOMAINS = frozenset({"DOM-SHOP", "DOM-FOOD"})
 _TRADE_REFUND_DOMAINS = frozenset({"DOM-SHOP", "DOM-FOOD", "DOM-CINEMA"})
 
 ORDER_TRADE_EXTRA_COLUMNS: list[tuple[str, str]] = [
@@ -208,9 +215,12 @@ def loyalty_order_columns_for(caps: set[str]) -> list[tuple[str, str]]:
 
 
 def order_refund_columns_for(domain: str) -> list[tuple[str, str]]:
-    """交易三域售后 A 壳全列；其它有单域只保留 completed_at。"""
-    if (domain or "").strip() in _TRADE_REFUND_DOMAINS:
+    """商城/餐饮售后含退货物流列；影院仅退票核心+完结；其它有单域只 completed_at。"""
+    d = (domain or "").strip()
+    if d in _TRADE_REFUND_SHIP_DOMAINS:
         return list(ORDER_REFUND_COLUMNS)
+    if d == "DOM-CINEMA":
+        return list(ORDER_REFUND_CORE_COLUMNS) + list(ORDER_LIFECYCLE_COLUMNS)
     return list(ORDER_LIFECYCLE_COLUMNS)
 
 
@@ -226,6 +236,8 @@ def order_fulfill_columns_for(
         return list(ORDER_ADDRESS_COLUMNS) + list(ORDER_FOOD_COLUMNS)
     if d == "DOM-SHOP":
         return list(ORDER_ADDRESS_COLUMNS) + list(ORDER_SHOP_FULFILL_COLUMNS)
+    if d == "DOM-CINEMA":
+        return list(ORDER_CINEMA_FULFILL_COLUMNS)
     if d == "DOM-HOTEL":
         return list(ORDER_RESERVATION_LINK_COLUMNS)
     if d == "DOM-CARRENT":
@@ -264,7 +276,7 @@ def ensure_shared_sql_columns(
     预约/订单履约列均按 domain（及 GENERIC 的 archetype）注入并剔除跨域字段。
     交易加厚列由调用方按扫词闸传入 trade_extra_columns。
     忠诚度列按 cap 拆：仅 wallet 默认时不灌 points/会员/券列。
-    售后宽列：交易三域 A 壳全套；其它有单域只保留 completed_at。
+    售后宽列：商城/餐饮含退货物流；影院仅退票核心；其它有单域只 completed_at。
     """
     caps = _loyalty_caps_set(loyalty, loyalty_caps)
     user_loyalty_cols = loyalty_user_columns_for(caps)

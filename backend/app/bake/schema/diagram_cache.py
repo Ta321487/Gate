@@ -21,7 +21,7 @@ _CACHE_DIR = Path("islands") / "diagram_cache"
 # 6：活动图标签几何重写（是/否 贴菱形、条件贴入射处、回边折点按目标泳道）→ 旧 SVG 作废
 # 7：论文图统一宋体 + 图内去标题 + 活动图节点/泳道自适应宽 + 泳道名改「控制器」→ 旧 SVG 作废
 # 8：序列图消息改材料词源（entities.verbs/states → 五相位；缺词出中性骨架）→ 旧 SVG 作废
-_CACHE_VER = 20  # ER 1/n 标签最后统一落位（避开全部菱形/实体框/其他标签）
+_CACHE_VER = 33  # E-R 样例藏用户壳列/无物流订单列；规则变须废旧 SVG/er_view
 
 # 各类图参与指纹的相对路径（缺文件记 0）
 _SOURCE_RELS: dict[str, tuple[str, ...]] = {
@@ -95,6 +95,14 @@ def source_fingerprint(workspace: Path, kind: str) -> str:
                 except OSError:
                     continue
             h.update(f"java:{count}:{newest}".encode("utf-8"))
+    # E-R 样例藏列规则变了也要废 er_view / 与缓存对齐（仅改 SQL 不够）
+    if kind == "er":
+        try:
+            from app.bake.schema.er_model import er_sample_omit_rule_fp
+
+            h.update(f"er_omit:{er_sample_omit_rule_fp()}".encode("utf-8"))
+        except Exception:  # noqa: BLE001
+            h.update(b"er_omit:missing")
     return h.hexdigest()[:32]
 
 
