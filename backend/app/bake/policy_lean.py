@@ -483,7 +483,7 @@ def scan_policy_lean_leaks(
 
 
 def render_trade_domain_binder(
-    java_package: str, *, browse_history: bool = False
+    java_package: str, *, browse_history: bool = False, seat_select: bool = False
 ) -> str:
     """无单据的交易/商城包：整文件生成 DomainRuntimeBinder。
 
@@ -491,6 +491,8 @@ def render_trade_domain_binder(
     ``blind-box`` 等工厂腔英文键（关着也不进 ZIP）。
     未挂 browse_history 时不要写出 BrowseHistoryStore：reseal 会整文件重写 binder，
     写完才剪岛，否则验收收口留下「Java 断 Store」。
+    挂了 seat_select 必须 ``SeatStore.configure``：只在 AppPolicy 写 true、
+    启动不调用时，场次接口一直报未开通，首页场次列表是空的。
     """
     root_pkg = java_package.rsplit(".", 1)[0]
     browse_import = (
@@ -510,6 +512,14 @@ def render_trade_domain_binder(
         if browse_history
         else ""
     )
+    seat_import = (
+        f"import {root_pkg}.service.SeatStore;\n" if seat_select else ""
+    )
+    seat_call = (
+        "        SeatStore.configure(AppPolicy.SEAT_SELECT_ENABLED);\n"
+        if seat_select
+        else ""
+    )
     return f"""package {java_package};
 
 import {root_pkg}.capability.ArchiveStore;
@@ -519,7 +529,7 @@ import {root_pkg}.capability.OrderReviewStore;
 import {root_pkg}.capability.OrderStore;
 import {root_pkg}.common.PasswordHashes;
 import {root_pkg}.service.DmStore;
-import {root_pkg}.service.UserStore;
+{seat_import}import {root_pkg}.service.UserStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -613,7 +623,7 @@ public class DomainRuntimeBinder implements ApplicationRunner {{
 
         FavoriteStore.configure(favoritesEnabled);
         FavoriteStore.configureLike(false);
-{browse_call}        PasswordHashes.bind(passwordHash);
+{browse_call}{seat_call}        PasswordHashes.bind(passwordHash);
         UserStore.ensureStaffColumns();
     }}
 }}
@@ -640,7 +650,11 @@ def write_lean_domain_binder(
         path = hits[0]
     pkg = java_package_of_file(workspace, path)
     path.write_text(
-        render_trade_domain_binder(pkg, browse_history="browse_history" in caps),
+        render_trade_domain_binder(
+            pkg,
+            browse_history="browse_history" in caps,
+            seat_select="seat_select" in caps,
+        ),
         encoding="utf-8",
     )
     return str(path.relative_to(workspace)).replace("\\", "/")
@@ -1034,15 +1048,27 @@ def scrub_ai_foreign_category_hints(
     return notes
 
 
+_LOGIN_MATERIAL_IF = re.compile(
+    r"[ \t]*//[^\n]*材料文件名[^\n]*\n"
+    r"[ \t]*if\s*\(\s*/【材料[\s\S]*?\)\s*\{\s*"
+    r"return '[^']*';\s*\}\s*\n"
+)
+
+
 def scrub_login_factory_dom_pattern(workspace: Path) -> list[str]:
-    """登录页防粘贴：去掉学生可见正则里的 DOM-* 工厂编号。"""
+    """登录页源码不留开题/DOM 字样。脏说明在写出配置时已经换成普通句子。"""
     fe = workspace / "frontend" / "src" / "views" / "Login.vue"
     if not fe.is_file():
         return []
     raw = fe.read_text(encoding="utf-8")
-    new = raw.replace(
+    new = _LOGIN_MATERIAL_IF.sub("", raw)
+    new = new.replace(
         r"/【材料[:：]|开题报告|\d{1,2}-DOM-|DOM-[A-Z]{2,}|\.txt[】\]]|题目[:：]|毕业设计/",
+        "",
+    )
+    new = new.replace(
         r"/【材料[:：]|开题报告|\.txt[】\]]|题目[:：]|毕业设计/",
+        "",
     )
     if new != raw:
         fe.write_text(new, encoding="utf-8")

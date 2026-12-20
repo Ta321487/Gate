@@ -128,7 +128,7 @@ import {
   shellModeFromDelivered,
   shellNavStyleFromDelivered,
 } from '../utils/portalShellNav.js'
-import { chromeDisplayName, isGuestBrowseEnabled, isLoggedIn, onProfileDisplayChange } from '../utils/session.js'
+import { chromeDisplayName, isGuestBrowseEnabled, isLoggedIn, loginRouteLocation, onProfileDisplayChange } from '../utils/session.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -161,14 +161,14 @@ function refreshUserDisplay() {
 
 watch(() => route.fullPath, refreshUserDisplay)
 
-let offProfileDisplay
-onMounted(() => {
-  offProfileDisplay = onProfileDisplayChange(({ nickname: n, avatarUrl: a }) => {
-    nickname.value = n || ''
 function goLogin() {
   router.push(loginRouteLocation(route.fullPath))
 }
 
+let offProfileDisplay
+onMounted(() => {
+  offProfileDisplay = onProfileDisplayChange(({ nickname: n, avatarUrl: a }) => {
+    nickname.value = n || ''
     avatarUrl.value = a || ''
   })
   const k = 'gf_pv_bumped'

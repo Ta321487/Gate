@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 资助公示旁路岛：管理端登记与结束，用户端查阅本人申请的公示。
+ * 资助公示：管理端登记与结束，用户端查阅本人申请的公示。
  * 挂在申请单之后，不改 ticket 状态机。
  */
 @RestController

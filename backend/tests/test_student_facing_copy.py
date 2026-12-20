@@ -165,18 +165,27 @@ class StudentFacingCopyTests(unittest.TestCase):
         self.assertNotIn("不对接", clean)
         self.assertIn("支付宝 / 微信在线支付", clean)
 
-    def test_scrub_preserves_login_script_filter(self) -> None:
-        """不得把 Login 里 if ( /开题|DOM-/ ) 当成括注删掉。"""
+    def test_login_source_has_no_proposal_words(self) -> None:
+        """毕设交源码：登录页不得出现开题报告、DOM 编号。"""
         from app.bake.domain_schema import scrub_vue_source_student_copy
 
         src = (_REPO / "skeletons" / "baseline" / "frontend" / "src" / "views" / "Login.vue").read_text(
             encoding="utf-8"
         )
         out = scrub_vue_source_student_copy(src)
-        self.assertIn("开题报告", out)
-        self.assertIn(".test(raw)", out)
-        self.assertNotIn("if \n  )", out)
-        self.assertRegex(out, r"if\s*\(\s*\n?\s*/【材料")
+        self.assertNotIn("开题报告", out)
+        self.assertNotIn("DOM-", out)
+        self.assertIn("labels.authLead", out)
+
+    def test_student_schema_drops_dom_id(self) -> None:
+        from app.bake.domain_schema import strip_student_domain_ids
+
+        out = strip_student_domain_ids(
+            {"domain": "DOM-CINEMA", "title": "潮汐演艺票务", "keyword_domain": "DOM-SHOP"}
+        )
+        self.assertNotIn("domain", out)
+        self.assertNotIn("keyword_domain", out)
+        self.assertEqual(out["title"], "潮汐演艺票务")
 
     def test_refresh_vue_scrubs_when_baseline_also_dirty(self) -> None:
         """骨架与工作区同脏时，点清洗须就地 scrub，不能 skip。"""

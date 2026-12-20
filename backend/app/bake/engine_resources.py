@@ -31,6 +31,7 @@ from app.bake.domain_schema import (
     deterministic_llm_patch,
     merge_schema,
     product_name_from_title,
+    strip_student_domain_ids,
     validate_schema,
     write_schema_artifacts,
 )
@@ -288,7 +289,7 @@ def _write_factory_delivered(
         "guestTeaserLimit": guest_teaser_limit_for(domain),
         "guestLoginCta": guest_cta if guest_on else "",
         "accept": accept or schema.get("accept") or "reject",
-        "schema": schema,
+        "schema": strip_student_domain_ids(schema) if isinstance(schema, dict) else schema,
     }
     delivered = dest / "frontend" / "src" / "appDelivered.js"
     delivered.parent.mkdir(parents=True, exist_ok=True)

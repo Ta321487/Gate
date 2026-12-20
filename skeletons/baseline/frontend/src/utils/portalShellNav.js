@@ -2,7 +2,7 @@
 
 import { APP_DELIVERED } from '../appDelivered.js'
 
-/** 顶栏业务链软上限（常见顶栏约 2～7；本壳约四五）。超出仅 marketplace 收进右侧栏 */
+/** 顶栏大约放 5 个菜单。放不下时，市集入口收到右侧栏。 */
 export const PRIMARY_MAX = 5
 export const RAIL_OUTSIDE_MAX = 5
 /** 首次无本机偏好时外侧只钉这么多，其余进「更多」，避免编辑弹层与外侧同表 */

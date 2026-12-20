@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 资助公示旁路岛：申请通过后登记公示期，用户端可查阅。
+ * 资助公示：申请通过后登记公示期，用户端可查阅。
  * 挂在单据之后，不扩 ticket 状态机；未建表时 ready=false，接口给「暂不可用」。
  */
 public class FundPublicityStore {

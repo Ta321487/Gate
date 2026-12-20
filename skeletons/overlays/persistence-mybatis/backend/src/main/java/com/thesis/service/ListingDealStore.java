@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 房源成交台账旁路岛：带看跟进办结后登记成交价与成交日。
+ * 房源成交台账：带看跟进办结后登记成交价与成交日。
  * 只记成交事实，不接管交易/支付；房源档案仍由档案维护。
  */
 public class ListingDealStore {

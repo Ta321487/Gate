@@ -751,11 +751,6 @@ def _student_copy_hits(workspace: Path, spec: dict[str, Any]) -> list[dict[str, 
             for bad in FACTORY_UI_FORBIDDEN:
                 if bad in text:
                     rel = str(p.relative_to(workspace)).replace("\\", "/")
-                    # Login 用开题/DOM 作污染过滤正则，不是展示句
-                    if p.name == "Login.vue" and (
-                        bad.startswith("开题") or bad.startswith("DOM") or "DOM-" in bad
-                    ):
-                        continue
                     line = next((ln.strip() for ln in text.splitlines() if bad in ln), bad)
                     hits.append({"path": rel, "bad": bad, "snippet": line[:120]})
                     break

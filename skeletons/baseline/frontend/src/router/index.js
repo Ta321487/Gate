@@ -795,7 +795,7 @@ function withGradeScoreRoutes(baseRoutes) {
   return routes
 }
 
-/** 资助公示/发放旁路岛：登记、台账、公示查阅。资助模块启用时注册。 */
+/** 资助公示与发放：登记、台账、公示查阅。资助模块启用时注册。 */
 function withFundIslandRoutes(baseRoutes) {
   if (!getSchema().fundIsland) return baseRoutes
   const routes = cloneRoutes(baseRoutes)

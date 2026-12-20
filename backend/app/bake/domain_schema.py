@@ -1123,6 +1123,21 @@ def find_factory_ui_hits(obj: Any, path: str = "") -> list[tuple[str, str, str]]
     return hits
 
 
+_DOM_ID_RE = re.compile(r"^DOM-[A-Z0-9-]+$")
+
+
+def strip_student_domain_ids(schema: dict[str, Any]) -> dict[str, Any]:
+    """学生能打开的配置不留 DOM-*。工厂自己的 domain.schema.json 仍保留该编号。"""
+    if not isinstance(schema, dict):
+        return schema
+    out = dict(schema)
+    for key in ("domain", "keyword_domain"):
+        val = out.get(key)
+        if isinstance(val, str) and _DOM_ID_RE.match(val.strip()):
+            out.pop(key, None)
+    return out
+
+
 def scrub_schema_student_copy(schema: dict[str, Any]) -> dict[str, Any]:
     """出包前清洗 labels / seeds / 菜单文案等学生可见面。"""
     if not isinstance(schema, dict):
@@ -1431,7 +1446,10 @@ def write_schema_artifacts(workspace: Path, schema: dict[str, Any]) -> list[str]
     public_schema = public_dir / "domain.schema.json"
     if public_schema.is_file() or public_dir.is_dir():
         public_dir.mkdir(parents=True, exist_ok=True)
-        public_schema.write_text(blob, encoding="utf-8")
+        public_schema.write_text(
+            json.dumps(strip_student_domain_ids(schema), ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
         written.append("frontend/public/domain.schema.json")
 
     islands = workspace / "islands"

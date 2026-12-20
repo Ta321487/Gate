@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 资助发放台账旁路岛：对已通过申请登记发放金额与日期。
+ * 资助发放台账：对已通过申请登记发放金额与日期。
  * 与额度台账（balance_ledger）分开：本表只记发放事实，不做额度扣减。
  */
 public class FundDisburseStore {

@@ -128,6 +128,7 @@ import { roleLabel, schemaLabels, getSchema } from '../utils/domainSchema.js'
 import { portalBrandHomePath } from '../utils/menuRoutes.js'
 import { homePathAfterLogin } from '../utils/staffPosts.js'
 import {
+  authPolicy,
   isGuestBrowseEnabled,
   mustActivateEmail,
   peekPostLoginRedirect,
@@ -246,12 +247,6 @@ const authLead = computed(() => {
   }
   if (entrySide.value === 'staff') return '员工端独立入口，办理派送、维修等现场作业。'
   const raw = String(labels.authLead || '').trim()
-  // 材料文件名 / 报告套话不得上登录页
-  if (
-    /【材料[:：]|开题报告|\d{1,2}-DOM-|DOM-[A-Z]{2,}|\.txt[】\]]|题目[:：]|毕业设计/.test(raw)
-  ) {
-    return '验证码登录，开放注册；登录后可使用系统主流程。'
-  }
   return raw || '验证码登录，开放注册；登录后可使用系统基础能力。'
 })
 const authPoints = computed(() => {
@@ -261,8 +256,18 @@ const authPoints = computed(() => {
       : ['身份校验', '总管/子管理分权', '验证码登录']
   }
   if (entrySide.value === 'staff') return ['岗位校验', '作业台', '验证码登录']
-  if (Array.isArray(labels.authPoints) && labels.authPoints.length) return labels.authPoints
-  return ['验证码登录', '开放注册', '个人资料与头像']
+  const base =
+    Array.isArray(labels.authPoints) && labels.authPoints.length
+      ? [...labels.authPoints]
+      : ['验证码登录', '开放注册', '个人资料与头像']
+  // 开了站内激活时提示跟 Register / authPolicy 同源，禁止裸用未 import 的 authPolicy
+  if (
+    Number(authPolicy().requireEmailActivate) > 0 &&
+    !base.some((x) => /激活码/.test(String(x)))
+  ) {
+    base.push('新注册须用站内激活码完成激活')
+  }
+  return base
 })
 
 const captchaImg = ref('')

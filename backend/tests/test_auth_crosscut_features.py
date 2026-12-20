@@ -337,6 +337,19 @@ class AuthCrosscutFeatureTests(unittest.TestCase):
         login = (fe / "views/Login.vue").read_text(encoding="utf-8")
         self.assertIn("!mustActivateEmail()", login)
 
+    def test_login_auth_policy_imported_when_used(self) -> None:
+        """Login 若调用 authPolicy() 必须从 session 导入，否则登录页白屏。"""
+        login = (REPO / "skeletons/baseline/frontend/src/views/Login.vue").read_text(
+            encoding="utf-8"
+        )
+        if "authPolicy()" not in login:
+            return
+        self.assertRegex(
+            login,
+            r"import\s*\{[^}]*\bauthPolicy\b[^}]*\}\s*from\s*['\"]\.\./utils/session\.js['\"]",
+            "Login.vue uses authPolicy() without importing it",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
