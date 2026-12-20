@@ -421,22 +421,27 @@ async function onPrimary() {
     const res = await http.post('/api/auth/register', payload)
     captchaFailHintOn.value = false
     clearRegisterDraft()
-    if (shopMarketplace.value && form.accountType === 'merchant') {
-      ElMessage.success('已提交，待平台审核开通')
-    } else if (res.data?.mustActivateEmail || res.data?.activationCode) {
+    const asMerchant = shopMarketplace.value && form.accountType === 'merchant'
+    // 开了激活闸：商家也必须先回显激活码并进激活页，禁止「待审核」吞掉激活导致注册卡死
+    if (res.data?.mustActivateEmail || res.data?.activationCode) {
+      const code = res.data?.activationCode
+      const activateMsg = code
+        ? `注册成功，站内激活码：${code}`
+        : '注册成功，请使用站内激活码激活'
       ElMessage.success(
-        res.data?.activationCode
-          ? `注册成功，站内激活码：${res.data.activationCode}`
-          : '注册成功，请使用站内激活码激活',
+        asMerchant ? `${activateMsg}；激活后仍待平台审核开通` : activateMsg,
       )
       router.push({
         path: '/activate',
         query: {
           u: form.username,
-          ...(res.data?.activationCode ? { code: res.data.activationCode } : {}),
+          ...(code ? { code } : {}),
         },
       })
       return
+    }
+    if (asMerchant) {
+      ElMessage.success('已提交，待平台审核开通')
     } else {
       ElMessage.success('注册成功，请登录')
     }

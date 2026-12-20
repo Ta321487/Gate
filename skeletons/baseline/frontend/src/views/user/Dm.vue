@@ -165,19 +165,25 @@ const pageLead = computed(() => {
   if (merchantDesk.value) {
     return labels.value.dmMerchantPageLead || '回复买家咨询，打开会话后自动刷新新消息。'
   }
-  if (platformDesk.value) {
-    return labels.value.dmPlatformPageLead || '查看与回复用户咨询，打开会话后自动刷新新消息。'
+  // 平台台文案仅单店/开放客服；店铺客服总管无入口
+  if (platformDesk.value && !shopCs.value) {
+    return labels.value.dmPlatformPageLead
+      || '查看与回复用户、商家咨询，打开会话后自动刷新新消息。'
   }
   return labels.value.dmPageLead || '与其他用户一对一沟通，打开会话后自动刷新新消息。'
 })
 const newDialogTitle = computed(() => {
   if (merchantDesk.value) return labels.value.dmMerchantNewTitle || '联系买家'
-  if (platformDesk.value) return labels.value.dmPlatformNewTitle || '联系用户'
+  if (platformDesk.value && !shopCs.value) {
+    return labels.value.dmPlatformNewTitle || '联系用户或商家'
+  }
   return labels.value.dmNewTitle || '新建私信'
 })
 const peerPlaceholder = computed(() => {
   if (merchantDesk.value) return labels.value.dmMerchantPeerPlaceholder || '选择买家账号'
-  if (platformDesk.value) return labels.value.dmPlatformPeerPlaceholder || '选择用户账号'
+  if (platformDesk.value && !shopCs.value) {
+    return labels.value.dmPlatformPeerPlaceholder || '选择用户或商家账号'
+  }
   return labels.value.dmPeerPlaceholder || '选择对方账号'
 })
 const emptyPeers = computed(() => {
@@ -185,9 +191,9 @@ const emptyPeers = computed(() => {
     return labels.value.dmMerchantEmptyPeers
       || '暂无会话，买家发起咨询后会出现在这里；也可点「新建」选买家。'
   }
-  if (platformDesk.value) {
+  if (platformDesk.value && !shopCs.value) {
     return labels.value.dmPlatformEmptyPeers
-      || '暂无会话，用户发起咨询后会出现在这里；也可点「新建」选用户。'
+      || '暂无会话，用户或商家发起咨询后会出现在这里；也可点「新建」选对方。'
   }
   return labels.value.dmEmptyPeers || '暂无会话，点「新建」选人开聊。'
 })
@@ -195,8 +201,8 @@ const emptyChat = computed(() => {
   if (merchantDesk.value) {
     return labels.value.dmMerchantEmptyChat || '选择左侧会话，或新建联系买家。'
   }
-  if (platformDesk.value) {
-    return labels.value.dmPlatformEmptyChat || '选择左侧会话，或新建联系用户。'
+  if (platformDesk.value && !shopCs.value) {
+    return labels.value.dmPlatformEmptyChat || '选择左侧会话，或新建联系用户/商家。'
   }
   return labels.value.dmEmptyChat || '选择左侧会话，或新建私信。'
 })
@@ -272,13 +278,11 @@ function isBuyerPeer(p) {
 async function loadPeers() {
   const res = await http.get('/api/dm/peers')
   let list = Array.isArray(res.data) ? res.data : []
-  // 店铺客服：按当前台再收窄，避免总管/错台把买家塞进「选择店铺商家」
+  // 店铺客服只两台：商家↔买家；总管无客服入口，不在此伪造平台台
   if (shopCs.value) {
-    if (merchantDesk.value || platformDesk.value) {
-      list = list.filter(isBuyerPeer)
-    } else {
-      list = list.filter(isShopMerchantPeer)
-    }
+    if (merchantDesk.value) list = list.filter(isBuyerPeer)
+    else if (!platformDesk.value) list = list.filter(isShopMerchantPeer)
+    else list = []
   }
   peerOptions.value = list
 }

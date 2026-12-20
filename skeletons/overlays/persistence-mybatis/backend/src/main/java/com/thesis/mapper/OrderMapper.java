@@ -48,6 +48,18 @@ public interface OrderMapper {
 
     int insertOrder(Map<String, Object> row);
 
+    int moveLinesToOrder(
+            @Param("lineTable") String lineTable,
+            @Param("newOrderId") long newOrderId,
+            @Param("lineIds") List<Long> lineIds);
+
+    @Update("UPDATE `${orderTable}` SET total_yuan=#{totalYuan}, updated_at=#{updatedAt} WHERE id=#{id}")
+    int setOrderTotal(
+            @Param("orderTable") String orderTable,
+            @Param("id") long id,
+            @Param("totalYuan") BigDecimal totalYuan,
+            @Param("updatedAt") Timestamp updatedAt);
+
     @Insert("INSERT INTO `${lineTable}` (order_id,item_id,title,price_yuan,qty) "
             + "VALUES (#{orderId},#{itemId},#{title},#{priceYuan},#{qty})")
     int insertLine(

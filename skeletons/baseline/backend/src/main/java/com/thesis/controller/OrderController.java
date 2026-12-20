@@ -240,7 +240,8 @@ public class OrderController {
                 boolean pass = bool(b.get("pass"), true);
                 return R.ok(OrderStore.decideRefund(id, pass, str(b.get("note"))));
             }
-            return R.ok(OrderStore.requestRefund(id, uid, str(b.get("reason")), str(b.get("refundType"))));
+            return R.ok(OrderStore.requestRefund(
+                    id, uid, str(b.get("reason")), str(b.get("refundType")), itemIdsOf(b.get("lineIds"))));
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw new BizException(ErrorCode.BAD_REQUEST, e.getMessage());
         }

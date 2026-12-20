@@ -246,7 +246,28 @@ const refundForm = reactive({
   refundType: 'refund_only',
   reasonChip: '',
   reasonDetail: '',
+  lineIds: [],
 })
+const refundLineOptions = computed(() => {
+  const lines = refundOrder.value?.lines
+  if (!Array.isArray(lines)) return []
+  return lines
+    .map((ln) => {
+      const id = Number(ln?.id || 0)
+      if (!id) return null
+      const title = String(ln.title || ln.itemTitle || '商品').trim() || '商品'
+      const qty = Number(ln.qty || 1)
+      const yuan = Number(ln.lineYuan ?? (Number(ln.priceYuan || 0) * qty))
+      return {
+        id,
+        label: `${title} ×${qty}${Number.isFinite(yuan) ? ` · ¥${yuan.toFixed(2)}` : ''}`,
+      }
+    })
+    .filter(Boolean)
+})
+const refundPickLinesOn = computed(
+  () => !isCinema.value && refundLineOptions.value.length > 1,
+)
 
 /** 多店商城筛选项：四态；影院多店仍跟 schema 态名（待取票/已出票），禁止套「待发货」 */
 const statusOptions = computed(() => {
@@ -505,6 +526,10 @@ function openRefund(row) {
   refundForm.refundType = 'refund_only'
   refundForm.reasonChip = refundReasonOptions.value[0] || ''
   refundForm.reasonDetail = ''
+  const lines = Array.isArray(row?.lines) ? row.lines : []
+  refundForm.lineIds = lines
+    .map((ln) => Number(ln?.id || 0))
+    .filter((id) => id > 0)
   refundVisible.value = true
 }
 
@@ -528,11 +553,19 @@ async function submitRefund() {
     ElMessage.warning('不支持无理由退货')
     return
   }
+  const lineIds = refundPickLinesOn.value
+    ? (refundForm.lineIds || []).map((id) => Number(id)).filter((id) => id > 0)
+    : []
+  if (refundPickLinesOn.value && !lineIds.length) {
+    ElMessage.warning('请选择要售后的商品')
+    return
+  }
   refundSaving.value = true
   try {
     await http.post(`/api/orders/${refundOrder.value.id}/refund`, {
       reason,
       refundType: refundTypeOn.value ? refundForm.refundType : '',
+      ...(lineIds.length ? { lineIds } : {}),
     })
     ElMessage.success('已提交售后申请')
     refundVisible.value = false

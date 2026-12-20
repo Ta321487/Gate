@@ -289,6 +289,16 @@
         {{ refundTypeHint || refundReasonHint }}
       </p>
       <el-form label-position="top">
+        <el-form-item v-if="refundPickLinesOn" label="售后商品" required>
+          <el-checkbox-group v-model="refundForm.lineIds" class="refund-lines">
+            <el-checkbox
+              v-for="opt in refundLineOptions"
+              :key="opt.id"
+              :label="opt.id"
+            >{{ opt.label }}</el-checkbox>
+          </el-checkbox-group>
+          <p class="pay-tip">可只勾选部分商品；其余仍留在原订单，互不影响。</p>
+        </el-form-item>
         <el-form-item v-if="refundTypeOn" :label="refundTypeLabel" required>
           <el-radio-group v-model="refundForm.refundType">
             <el-radio

@@ -46,6 +46,38 @@ class MarketplaceOrderSplitGateTests(unittest.TestCase):
         self.assertIn("merchantSolelyOwnsOrder", text)
         self.assertIn("别家店铺的商品", text)
 
+    def test_partial_line_refund_split_then_whole(self) -> None:
+        """按行售后：先拆子单再整单退；Controller 透传 lineIds；前端可勾选明细。"""
+        store = (BASELINE / "capability" / "OrderStore.java").read_text(encoding="utf-8")
+        self.assertIn("splitOrderLinesForRefund", store)
+        self.assertIn("Collection<Long> lineIds", store)
+        ctrl = (BASELINE / "controller" / "OrderController.java").read_text(encoding="utf-8")
+        self.assertIn('itemIdsOf(b.get("lineIds"))', ctrl)
+        fe = (
+            ROOT
+            / "skeletons"
+            / "baseline"
+            / "frontend"
+            / "src"
+            / "views"
+            / "user"
+            / "MyOrders.setup.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("lineIds", fe)
+        self.assertIn("refundPickLinesOn", fe)
+        vue = (
+            ROOT
+            / "skeletons"
+            / "baseline"
+            / "frontend"
+            / "src"
+            / "views"
+            / "user"
+            / "MyOrders.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn("refundPickLinesOn", vue)
+        self.assertIn("refundForm.lineIds", vue)
+
     def test_overlays_order_store_aligned(self) -> None:
         for label, path in (
             ("mybatis", MYBATIS / "capability" / "OrderStore.java"),
@@ -54,6 +86,7 @@ class MarketplaceOrderSplitGateTests(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             self.assertIn("placeOrdersSplitByMerchant", text, msg=label)
             self.assertIn("merchantSolelyOwnsOrder", text, msg=label)
+            self.assertIn("splitOrderLinesForRefund", text, msg=label)
 
     def test_mybatis_mapper_count_order_lines(self) -> None:
         text = (MYBATIS / "mapper" / "OrderMapper.java").read_text(encoding="utf-8")

@@ -33,6 +33,14 @@
         )
     </insert>
 
+    <update id="moveLinesToOrder">
+        UPDATE `${lineTable}` SET order_id=#{newOrderId}
+        WHERE id IN
+        <foreach collection="lineIds" item="lid" open="(" separator="," close=")">
+            #{lid}
+        </foreach>
+    </update>
+
     <select id="selectOrderById" resultType="map">
         SELECT * FROM `${orderTable}` WHERE id=#{id}
     </select>

@@ -1,6 +1,6 @@
 /** 岗位：子管理(clerk) / 业务员工(worker) */
 
-import { getSchema, superOnlyAdminPaths } from './domainSchema.js'
+import { clerkOnlyAdminPaths, getSchema, superOnlyAdminPaths } from './domainSchema.js'
 import { ADMIN_MENU_PATHS } from './menuRoutes.js'
 
 const ADMIN_KEY_BY_PATH = Object.fromEntries(
@@ -16,7 +16,10 @@ export function canOpenAdminPath(path) {
   const p = String(path || '').split('?')[0]
   if (!p.startsWith('/admin')) return false
   if (localStorage.getItem('role') !== 'admin') return false
-  if (localStorage.getItem('superAdmin') === 'true') return true
+  if (localStorage.getItem('superAdmin') === 'true') {
+    // clerkOnly 菜单总管不可进（如店铺客服）
+    return !clerkOnlyAdminPaths().has(p)
+  }
   if (isWorkerSession()) return false
   if (superOnlyAdminPaths().has(p)) return false
   const allowed = clerkAllowedMenuKeys(currentStaffPost())

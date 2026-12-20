@@ -186,11 +186,11 @@ def _dm_label_bundle(*, merchant: bool, use_cs: bool) -> dict[str, str]:
             "dmMerchantPeerPlaceholder": "选择买家账号",
             "dmMerchantEmptyPeers": "暂无会话，买家发起咨询后会出现在这里；也可点「新建」选买家。",
             "dmMerchantEmptyChat": "选择左侧会话，或新建联系买家。",
-            "dmPlatformPageLead": "查看与回复用户咨询，打开会话后自动刷新新消息。",
-            "dmPlatformNewTitle": "联系用户",
-            "dmPlatformPeerPlaceholder": "选择用户账号",
-            "dmPlatformEmptyPeers": "暂无会话，用户发起咨询后会出现在这里；也可点「新建」选用户。",
-            "dmPlatformEmptyChat": "选择左侧会话，或新建联系用户。",
+            "dmPlatformPageLead": "查看与回复用户、商家咨询，打开会话后自动刷新新消息。",
+            "dmPlatformNewTitle": "联系用户或商家",
+            "dmPlatformPeerPlaceholder": "选择用户或商家账号",
+            "dmPlatformEmptyPeers": "暂无会话，用户或商家发起咨询后会出现在这里；也可点「新建」选人。",
+            "dmPlatformEmptyChat": "选择左侧会话，或新建联系用户/商家。",
         }
     if use_cs:
         return {
@@ -205,11 +205,11 @@ def _dm_label_bundle(*, merchant: bool, use_cs: bool) -> dict[str, str]:
             "dmMerchantPeerPlaceholder": "选择用户账号",
             "dmMerchantEmptyPeers": "暂无会话，用户发起咨询后会出现在这里；也可点「新建」选用户。",
             "dmMerchantEmptyChat": "选择左侧会话，或新建联系用户。",
-            "dmPlatformPageLead": "查看与回复用户咨询，打开会话后自动刷新新消息。",
-            "dmPlatformNewTitle": "联系用户",
-            "dmPlatformPeerPlaceholder": "选择用户账号",
-            "dmPlatformEmptyPeers": "暂无会话，用户发起咨询后会出现在这里；也可点「新建」选用户。",
-            "dmPlatformEmptyChat": "选择左侧会话，或新建联系用户。",
+            "dmPlatformPageLead": "查看与回复用户、商家咨询，打开会话后自动刷新新消息。",
+            "dmPlatformNewTitle": "联系用户或商家",
+            "dmPlatformPeerPlaceholder": "选择用户或商家账号",
+            "dmPlatformEmptyPeers": "暂无会话，用户或商家发起咨询后会出现在这里；也可点「新建」选对方。",
+            "dmPlatformEmptyChat": "选择左侧会话，或新建联系用户/商家。",
         }
     return {
         "dmPageTitle": "私信",
@@ -223,15 +223,26 @@ def _dm_label_bundle(*, merchant: bool, use_cs: bool) -> dict[str, str]:
         "dmMerchantPeerPlaceholder": "选择用户账号",
         "dmMerchantEmptyPeers": "暂无会话，点「新建」选用户开聊。",
         "dmMerchantEmptyChat": "选择左侧会话，或新建联系用户。",
-        "dmPlatformPageLead": "查看与回复用户咨询，打开会话后自动刷新新消息。",
-        "dmPlatformNewTitle": "联系用户",
-        "dmPlatformPeerPlaceholder": "选择用户账号",
-        "dmPlatformEmptyPeers": "暂无会话，用户发起咨询后会出现在这里；也可点「新建」选用户。",
-        "dmPlatformEmptyChat": "选择左侧会话，或新建联系用户。",
+        "dmPlatformPageLead": "查看与回复用户、商家咨询，打开会话后自动刷新新消息。",
+        "dmPlatformNewTitle": "联系用户或商家",
+        "dmPlatformPeerPlaceholder": "选择用户或商家账号",
+        "dmPlatformEmptyPeers": "暂无会话，用户或商家发起咨询后会出现在这里；也可点「新建」选对方。",
+        "dmPlatformEmptyChat": "选择左侧会话，或新建联系用户/商家。",
     }
 
 
-def _ensure_dm_menu_entries(schema: dict[str, Any], *, use_cs: bool) -> None:
+def _ensure_dm_menu_entries(
+    schema: dict[str, Any],
+    *,
+    use_cs: bool,
+    clerk_only: bool = False,
+) -> None:
+    """挂 user + admin 的 dm 菜单。
+
+    clerk_only：店铺客服（多店买卖家通道）——管理端入口只给商家岗，
+    平台总管不挂客服（材料：管理员走留言反馈）。菜单项仍留在 admin 列表，
+    供 merchant_ops 岗包装载；前端用 clerkOnly 对超管隐藏。
+    """
     from app.bake.schema.menu_utils import ensure_menu
 
     menus = schema.setdefault("menus", {})
@@ -255,6 +266,7 @@ def _ensure_dm_menu_entries(schema: dict[str, Any], *, use_cs: bool) -> None:
         "key": "dm",
         "label": "客服" if use_cs else "私信",
         "superOnly": False,
+        "clerkOnly": bool(clerk_only),
     }
     if not any(isinstance(m, dict) and m.get("key") == "dm" for m in admin):
         placed = False
@@ -270,6 +282,7 @@ def _ensure_dm_menu_entries(schema: dict[str, Any], *, use_cs: bool) -> None:
             if isinstance(m, dict) and m.get("key") == "dm":
                 m["label"] = "客服" if use_cs else "私信"
                 m["superOnly"] = False
+                m["clerkOnly"] = bool(clerk_only)
     ents = schema.setdefault("entities", {})
     if "dm" not in ents:
         ents["dm"] = {
@@ -287,7 +300,8 @@ def attach_dm_menus(
 ) -> None:
     merchant = peer_mode == DM_PEER_MERCHANT
     use_cs = merchant or cs_labels
-    _ensure_dm_menu_entries(schema, use_cs=use_cs)
+    # 店铺客服：总管无客服菜单；商家岗仍见（对齐开题/任务书双轨）
+    _ensure_dm_menu_entries(schema, use_cs=use_cs, clerk_only=merchant)
     labels = schema.setdefault("labels", {})
     labels.update(_dm_label_bundle(merchant=merchant, use_cs=use_cs))
 
@@ -305,7 +319,7 @@ def sync_dm_surface_from_caps(schema: dict[str, Any]) -> None:
     labels = schema.setdefault("labels", {})
     cs_labels = (not merchant) and str(labels.get("dmPageTitle") or "") == "客服"
     use_cs = merchant or cs_labels
-    _ensure_dm_menu_entries(schema, use_cs=use_cs)
+    _ensure_dm_menu_entries(schema, use_cs=use_cs, clerk_only=merchant)
     for k, v in _dm_label_bundle(merchant=merchant, use_cs=use_cs).items():
         labels.setdefault(k, v)
 

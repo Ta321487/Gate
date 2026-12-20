@@ -1821,7 +1821,7 @@ public final class OrderStore {
     }
 
     public static Map<String, Object> requestRefund(long orderId, String username, String reason) {
-        return requestRefund(orderId, username, reason, "");
+        return requestRefund(orderId, username, reason, "", null);
     }
 
     /**
@@ -1829,6 +1829,18 @@ public final class OrderStore {
      */
     public static Map<String, Object> requestRefund(
             long orderId, String username, String reason, String refundType) {
+        return requestRefund(orderId, username, reason, refundType, null);
+    }
+
+    /**
+     * 用户申请售后；lineIds 非空且为部分明细时先拆出售后子单，再走整单售后（其余行留原单）。
+     */
+    public static Map<String, Object> requestRefund(
+            long orderId,
+            String username,
+            String reason,
+            String refundType,
+            Collection<Long> lineIds) {
         requireEnabled();
         ensureRefundColumns();
         Map<String, Object> m = getOrder(orderId);
@@ -1858,9 +1870,10 @@ public final class OrderStore {
         if (noCasualRefund && casualRefundReason(why)) {
             throw new IllegalStateException("不支持无理由退货，请填写质量问题等具体原因");
         }
+        long targetId = splitOrderLinesForRefund(orderId, lineIds);
         String type = normalizeRefundType(refundType);
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
-        mapper().requestRefund(ORDER, orderId, why, type, now, now);
+        mapper().requestRefund(ORDER, targetId, why, type, now, now);
         try {
             String typeTip = "return_refund".equals(type) ? "退货退款"
                     : ("refund_only".equals(type) ? "仅退款"
@@ -1868,14 +1881,105 @@ public final class OrderStore {
                     : ("exchange".equals(type) ? "换货" : "")));
             MessageStore.notifyAdmins(
                     "售后待处理",
-                    UserStore.displayName(username) + " 申请订单 #" + orderId
+                    UserStore.displayName(username) + " 申请订单 #" + targetId
                             + (typeTip.isBlank() ? "" : ("（" + typeTip + "）"))
                             + " 售后：" + why,
                     "order",
-                    orderId);
+                    targetId);
         } catch (Exception ignored) {
         }
-        return getOrder(orderId);
+        return getOrder(targetId);
+    }
+
+    /**
+     * 按明细拆出售后子单：勾选部分行时新建子单并迁行，原单保留其余行；全选或空则返回原单。
+     */
+    private static long splitOrderLinesForRefund(long orderId, Collection<Long> lineIds) {
+        if (lineIds == null || lineIds.isEmpty()) return orderId;
+        List<Map<String, Object>> lines = listLines(orderId);
+        if (lines.size() <= 1) return orderId;
+        Set<Long> want = new LinkedHashSet<>();
+        for (Long id : lineIds) {
+            if (id != null && id > 0) want.add(id);
+        }
+        if (want.isEmpty()) return orderId;
+        Set<Long> all = new LinkedHashSet<>();
+        double refundYuan = 0;
+        double remainYuan = 0;
+        List<Long> moveIds = new ArrayList<>();
+        for (Map<String, Object> line : lines) {
+            long lid = ((Number) line.get("id")).longValue();
+            all.add(lid);
+            double ly = line.get("lineYuan") instanceof Number
+                    ? ((Number) line.get("lineYuan")).doubleValue()
+                    : round2(((Number) line.get("priceYuan")).doubleValue()
+                            * ((Number) line.get("qty")).intValue());
+            if (want.contains(lid)) {
+                moveIds.add(lid);
+                refundYuan = round2(refundYuan + ly);
+            } else {
+                remainYuan = round2(remainYuan + ly);
+            }
+        }
+        if (moveIds.isEmpty()) {
+            throw new IllegalArgumentException("请选择要售后的商品明细");
+        }
+        for (Long id : want) {
+            if (!all.contains(id)) {
+                throw new IllegalArgumentException("售后明细不属于该订单");
+            }
+        }
+        if (moveIds.size() >= all.size()) return orderId;
+
+        Map<String, Object> parent = getOrder(orderId);
+        if (parent == null) throw new IllegalArgumentException("订单不存在");
+        String uname = String.valueOf(parent.get("username"));
+        String status = String.valueOf(parent.get("status"));
+        String remark = String.valueOf(parent.getOrDefault("remark", ""));
+        if (remark == null || "null".equals(remark)) remark = "";
+        String splitNote = "售后拆单自 #" + orderId;
+        String childRemark = remark.isBlank() ? splitNote : (remark + "；" + splitNote);
+        if (childRemark.length() > 255) childRemark = childRemark.substring(0, 255);
+
+        LinkedHashMap<String, Object> extraCols = new LinkedHashMap<>();
+        copyOrderStrCol(parent, extraCols, "receiverName", "receiver_name");
+        copyOrderStrCol(parent, extraCols, "receiverPhone", "receiver_phone");
+        copyOrderStrCol(parent, extraCols, "addressLine", "address_line");
+        copyOrderStrCol(parent, extraCols, "deliveryType", "delivery_type");
+        copyOrderStrCol(parent, extraCols, "tasteNote", "taste_note");
+        copyOrderStrCol(parent, extraCols, "payChannel", "pay_channel");
+
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+        Map<String, Object> orderRow = new LinkedHashMap<>();
+        orderRow.put("orderTable", ORDER);
+        orderRow.put("username", uname);
+        orderRow.put("status", status);
+        orderRow.put("totalYuan", BigDecimal.valueOf(refundYuan).setScale(2, RoundingMode.HALF_UP));
+        orderRow.put("remark", childRemark);
+        orderRow.put("extraCols", extraCols);
+        orderRow.put("createdAt", now);
+        orderRow.put("updatedAt", now);
+        mapper().insertOrder(orderRow);
+        Number key = orderRow.get("id") instanceof Number n ? n : null;
+        if (key == null) throw new IllegalStateException("售后拆单失败");
+        long childId = key.longValue();
+        mapper().moveLinesToOrder(LINE, childId, moveIds);
+        mapper().setOrderTotal(
+                ORDER,
+                orderId,
+                BigDecimal.valueOf(remainYuan).setScale(2, RoundingMode.HALF_UP),
+                now);
+        return childId;
+    }
+
+    private static void copyOrderStrCol(
+            Map<String, Object> parent, Map<String, Object> extraCols, String camel, String column) {
+        if (!hasOrderColumn(column)) return;
+        Object v = parent.get(camel);
+        if (v == null) return;
+        String s = String.valueOf(v).trim();
+        if (s.isBlank() || "null".equalsIgnoreCase(s)) return;
+        extraCols.put(column, s);
     }
 
     /** 用户或商家回填退货物流单号（退货退款时）。 */

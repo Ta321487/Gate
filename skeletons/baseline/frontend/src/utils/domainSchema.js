@@ -148,6 +148,7 @@ export function schemaMenus(side = 'admin') {
           key: 'dm',
           label: labs.dmPageTitle || (shopCs ? '客服' : '私信'),
           superOnly: false,
+          clerkOnly: !!shopCs,
         },
         ['guestbook', 'orders', 'order_reviews', 'content'],
       )
@@ -168,6 +169,27 @@ export function isSuperOnlyMenu(item) {
   if (item.superOnly === true) return true
   if (item.superOnly === false) return false
   return SUPER_ONLY_FALLBACK_KEYS.has(item.key)
+}
+
+/** 仅办理岗可见（平台总管菜单/路由隐藏），如多店店铺客服 */
+export function isClerkOnlyMenu(item) {
+  if (!item) return false
+  return item.clerkOnly === true
+}
+
+/** 总管不可打开的 admin 路径（clerkOnly 菜单）；与 menuRoutes.ADMIN_MENU_PATHS 常见项对齐 */
+const CLERK_ONLY_PATH_BY_KEY = {
+  dm: '/admin/dm',
+}
+
+export function clerkOnlyAdminPaths() {
+  const paths = new Set()
+  for (const m of schemaMenus('admin')) {
+    if (!isClerkOnlyMenu(m)) continue
+    const p = CLERK_ONLY_PATH_BY_KEY[m.key]
+    if (p) paths.add(p)
+  }
+  return paths
 }
 
 export function superOnlyAdminPaths() {

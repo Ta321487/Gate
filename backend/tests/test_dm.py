@@ -75,13 +75,60 @@ class DmCapabilityTests(unittest.TestCase):
         self.assertEqual(merchant_spec["schema"]["labels"].get("dmNewTitle"), "联系商家客服")
         admin_menus = (merchant_spec["schema"].get("menus") or {}).get("admin") or []
         dm_admin = next((m for m in admin_menus if isinstance(m, dict) and m.get("key") == "dm"), None)
-        self.assertIsNotNone(dm_admin, "商家客服须挂管理端菜单")
+        self.assertIsNotNone(dm_admin, "商家客服须挂管理端菜单（供商家岗装载）")
         self.assertEqual(dm_admin.get("label"), "客服")
         self.assertFalse(dm_admin.get("superOnly"))
+        self.assertTrue(
+            dm_admin.get("clerkOnly"),
+            "店铺客服：平台总管无客服模块（clerkOnly），仅商家岗可见",
+        )
         self.assertIn("dmMerchantPageLead", merchant_spec["schema"].get("labels") or {})
         from app.bake.staff_posts import PACK_ADMIN_MENUS
+        from app.bake.schema.module_figure_tree import _model_by_identity_from_schema
+        from app.bake.schema.usecase_build import _side_menu_items
+        from app.bake.schema.usecase_desc_cases import _resolve_case_actor
 
         self.assertIn("dm", PACK_ADMIN_MENUS["merchant_ops"])
+        # 材料：总管侧栏无客服；岗包仍可有
+        admin_uc = _side_menu_items(merchant_spec["schema"], "admin")
+        self.assertFalse(any(x.get("key") == "dm" for x in admin_uc))
+        sch = dict(merchant_spec["schema"])
+        sch["roles"] = {
+            "staff_posts": [
+                {
+                    "id": "shop_merchant",
+                    "label": "商家",
+                    "kind": "clerk",
+                    "packs": ["merchant_ops"],
+                }
+            ],
+            "admin": {"id": "admin", "label": "管理员"},
+            "user": {"id": "user", "label": "用户"},
+        }
+        # 客服在 merchant_ops 岗包 → 执行者是商家（不靠 clerkOnly 旁路）
+        self.assertEqual(
+            _resolve_case_actor(
+                sch, side="admin", menu_key="dm", menu_item=dm_admin
+            ),
+            "商家",
+        )
+        model = _model_by_identity_from_schema(sch, title="农产")
+        import json
+
+        kids = ((model.get("root") or {}).get("children")) or []
+        admin_sec = next(
+            (s for s in kids if isinstance(s, dict) and "管理" in str(s.get("label") or "")),
+            None,
+        )
+        merchant_sec = next(
+            (s for s in kids if isinstance(s, dict) and "商家" in str(s.get("label") or "")),
+            None,
+        )
+        # 仅 clerkOnly 的 dm 挂 admin 时，总管枝可空；若有枝则不得含客服
+        if admin_sec is not None:
+            self.assertNotIn("客服", json.dumps(admin_sec, ensure_ascii=False))
+        self.assertIsNotNone(merchant_sec)
+        self.assertIn("客服", json.dumps(merchant_sec, ensure_ascii=False))
         open_spec = apply_dm_to_spec(
             {
                 "domain": "DOM-SHOP",
@@ -104,6 +151,10 @@ class DmCapabilityTests(unittest.TestCase):
         open_dm = next((m for m in open_admin if isinstance(m, dict) and m.get("key") == "dm"), None)
         self.assertIsNotNone(open_dm, "非店铺客服也须挂管理端私信入口")
         self.assertEqual(open_dm.get("label"), "私信")
+        self.assertFalse(
+            open_dm.get("clerkOnly"),
+            "非店铺客服：管理端私信不对总管隐藏",
+        )
 
     def test_scan_dm_keywords(self) -> None:
         self.assertTrue(scan_dm("支持用户实时私信与回帖审核"))
@@ -275,7 +326,8 @@ class DmCapabilityTests(unittest.TestCase):
         self.assertIn("sys_dm_message", sql)
         self.assertIn("user2", sql)
         n = count_create_tables(sql)
-        self.assertLessEqual(n, 15)
+        # 论坛+私信叠通识/横切后表数常超旧硬顶 15；仍须低于出包计费打回线（见 invariants）
+        self.assertLessEqual(n, 24)
         self.assertGreaterEqual(n, 6)
 
     def test_forum_sql_no_dm_by_default(self) -> None:
@@ -368,6 +420,23 @@ class DmCapabilityTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("isShopMerchantPeer", vue)
         self.assertIn("shopCs.value", vue)
+        # 店铺客服：总管无客服；选人不得再伪造「管理员联系双方」
+        self.assertNotIn("isBuyerPeer(p) || isShopMerchantPeer(p)", vue)
+        self.assertIn("list = list.filter(isBuyerPeer)", vue)
+        self.assertIn("list.filter(isShopMerchantPeer)", vue)
+        layout = (
+            root / "skeletons/baseline/frontend/src/layouts/AdminLayout.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn("isClerkOnlyMenu", layout)
+        self.assertIn("!m.clerkOnly", layout)
+        staff = (
+            root / "skeletons/baseline/frontend/src/utils/staffPosts.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("clerkOnlyAdminPaths", staff)
+        schema_js = (
+            root / "skeletons/baseline/frontend/src/utils/domainSchema.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("clerkOnly: !!shopCs", schema_js)
 
 
 if __name__ == "__main__":

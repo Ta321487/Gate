@@ -93,7 +93,13 @@ import ForceNoticeGate from '../components/ForceNoticeGate.vue'
 import http from '../api/http'
 import MessageBell from '../components/MessageBell.vue'
 import { APP_DELIVERED } from '../appDelivered.js'
-import { getSchema, isSuperOnlyMenu, schemaLabels, schemaMenus } from '../utils/domainSchema.js'
+import {
+  getSchema,
+  isClerkOnlyMenu,
+  isSuperOnlyMenu,
+  schemaLabels,
+  schemaMenus,
+} from '../utils/domainSchema.js'
 import { adminLoginPath } from '../utils/authEntry.js'
 import {
   clerkAllowedMenuKeys,
@@ -224,18 +230,23 @@ const menuItems = computed(() => {
         label: m.label,
         navSection: m.navSection || '',
         superOnly: isSuperOnlyMenu(m),
+        clerkOnly: isClerkOnlyMenu(m),
       })).filter((m) => m.index)
     : [
-        { key: 'dashboard', index: '/admin/dashboard', label: '工作台', navSection: '', superOnly: false },
-        { key: 'ticket_pending', index: '/admin/tickets', label: '待办受理', navSection: '', superOnly: false },
-        { key: 'ticket_records', index: '/admin/ticket-records', label: '办理记录', navSection: '', superOnly: false },
-        { key: 'lookup_site', index: '/admin/sites', label: '楼栋房间', navSection: '', superOnly: true },
-        { key: 'lookup_type', index: '/admin/types', label: '类型管理', navSection: '', superOnly: true },
-        { key: 'users', index: '/admin/users', label: '用户管理', navSection: '', superOnly: true },
-        { key: 'guestbook', index: '/admin/guestbook', label: '留言管理', navSection: '', superOnly: true },
-        { key: 'content', index: '/admin/notices', label: '公告管理', navSection: '', superOnly: true },
+        { key: 'dashboard', index: '/admin/dashboard', label: '工作台', navSection: '', superOnly: false, clerkOnly: false },
+        { key: 'ticket_pending', index: '/admin/tickets', label: '待办受理', navSection: '', superOnly: false, clerkOnly: false },
+        { key: 'ticket_records', index: '/admin/ticket-records', label: '办理记录', navSection: '', superOnly: false, clerkOnly: false },
+        { key: 'lookup_site', index: '/admin/sites', label: '楼栋房间', navSection: '', superOnly: true, clerkOnly: false },
+        { key: 'lookup_type', index: '/admin/types', label: '类型管理', navSection: '', superOnly: true, clerkOnly: false },
+        { key: 'users', index: '/admin/users', label: '用户管理', navSection: '', superOnly: true, clerkOnly: false },
+        { key: 'guestbook', index: '/admin/guestbook', label: '留言管理', navSection: '', superOnly: true, clerkOnly: false },
+        { key: 'content', index: '/admin/notices', label: '公告管理', navSection: '', superOnly: true, clerkOnly: false },
       ]
-  let items = raw.filter((m) => superAdmin || !m.superOnly)
+  // 总管见非 clerkOnly；办理岗见非 superOnly（再经岗包裁剪）
+  let items = raw.filter((m) => {
+    if (superAdmin) return !m.clerkOnly
+    return !m.superOnly
+  })
   if (!superAdmin) {
     const allowed = clerkAllowedMenuKeys(staffPost)
     if (allowed) {
