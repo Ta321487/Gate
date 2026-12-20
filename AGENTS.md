@@ -54,3 +54,11 @@ AOCI 在本仓库维护 `aoci.txt`（Root 清单）与 `aoci.meta.txt` / `aoci.c
 - 直接编辑 `.aoci/config.json` 不是生效通道：Scope Change Apply 会按其记录的 desired policy 重写 `config.json`，手改数值不会被采纳。
 <!-- aoci:end -->
 
+## Agent 硬约束（本仓库）
+
+详细真源：`.cursor/rules/agent-hard-stops.mdc`（always）、`capability-home`、`no-reinvent`、`boss-intent`。
+
+- **先停线再动手**：半搬家、旁路第二套、未搜就新建、老板「都改好」却一轮清空未钉测巨石 → 停手说明，禁止边做边圆。
+- **合法转发壳**（如 `modules.py` / `usecases.py`）≠ 半搬家；宿主仍留大段正文 = 没做完。
+- 规则改完必须跑 `scripts/sync-ide-rules.ps1`，避免 Cursor / Trae 漂移。
+
