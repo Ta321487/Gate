@@ -46,9 +46,42 @@ function writeProgress( partial ) {
   } catch (_) {}
 }
 
-function applySession(page, blob, { keepAuthGate = false } = {}) {
+function isLoginUrl(url) {
+  const s = String(url || '')
+  // hash / history 两种路由
+  return (
+    /\/(?:admin\/|staff\/)?login(?:\?|#|$)/i.test(s) ||
+    /#\/(?:admin\/|staff\/)?login(?:\?|$)/i.test(s)
+  )
+}
+
+/**
+ * 学生包鉴权是 HttpSession：login 回包 token === sessionId，必须写入 Cookie。
+ * 只写 localStorage 时 /api/auth/me 无会话 → 被踢回登录页，截图全是登录壳。
+ */
+async function applySession(context, page, blob, origin, { keepAuthGate = false } = {}) {
   const b = blob && typeof blob === 'object' ? blob : {}
-  return page.addInitScript(
+  const token = String(b.token || '')
+  const cookies = Array.isArray(b.cookies) ? b.cookies : []
+  const jar = []
+  if (cookies.length) {
+    for (const c of cookies) {
+      if (!c || !c.name || c.value == null) continue
+      jar.push({
+        name: String(c.name),
+        value: String(c.value),
+        url: origin,
+      })
+    }
+  } else if (token) {
+    jar.push({ name: 'JSESSIONID', value: token, url: origin })
+  }
+  if (jar.length) {
+    try {
+      await context.addCookies(jar)
+    } catch (_) {}
+  }
+  await page.addInitScript(
     (s) => {
       try {
         localStorage.setItem('token', s.token || '')
@@ -71,6 +104,26 @@ function applySession(page, blob, { keepAuthGate = false } = {}) {
     },
     { ...b, keepAuthGate: !!keepAuthGate },
   )
+}
+
+async function assertNotLoginWall(page, rel, keepGate) {
+  if (keepGate || /login/i.test(String(rel || ''))) return
+  const url = page.url()
+  if (isLoginUrl(url)) {
+    throw new Error(`落在登录页: ${url}`)
+  }
+  // 客户端跳转后 URL 偶发仍像业务路径：用登录壳兜底
+  let authN = 0
+  let mainN = 0
+  try {
+    authN = await page.locator('.auth-shell').count()
+  } catch (_) {}
+  try {
+    mainN = await page.locator('.layout-main, .el-main, .portal-main, .admin-main').count()
+  } catch (_) {}
+  if (authN > 0 && mainN === 0) {
+    throw new Error(`落在登录页(界面): ${url}`)
+  }
 }
 
 async function dismissBlockers(page) {
@@ -170,41 +223,40 @@ async function main() {
           throw new Error(`no session for ${role}`)
         }
         let page
+        let context
         if (keepGate) {
-          const context = await browser.newContext({
+          context = await browser.newContext({
             viewport: { width: 1280, height: 800 },
             locale: 'zh-CN',
           })
           page = await context.newPage()
           if (role !== 'anon' && sess) {
-            await applySession(page, sess, { keepAuthGate: true })
+            await applySession(context, page, sess, baseURL, { keepAuthGate: true })
           }
           tempSlot = { context, page }
         } else {
           let slot = byRole.get(role)
           if (!slot) {
-            const context = await browser.newContext({
+            context = await browser.newContext({
               viewport: { width: 1280, height: 800 },
               locale: 'zh-CN',
             })
             page = await context.newPage()
             if (role !== 'anon' && sess) {
-              await applySession(page, sess, { keepAuthGate: false })
+              await applySession(context, page, sess, baseURL, { keepAuthGate: false })
             }
             slot = { context, page }
             byRole.set(role, slot)
           }
           page = slot.page
+          context = slot.context
         }
         const target = rel.startsWith('http')
           ? rel
           : `${baseURL}${rel.startsWith('/') ? '' : '/'}${rel}`
         await page.goto(target, { waitUntil: 'domcontentloaded', timeout: 35000 })
-        const url = page.url()
-        if (/\/login(?:\?|$)/i.test(url) && !/login/i.test(rel) && !keepGate) {
-          throw new Error(`落在登录页: ${url}`)
-        }
         await settle(page)
+        await assertNotLoginWall(page, rel, keepGate)
         const dest = path.join(outDir, outName)
         await page.screenshot({ path: dest, fullPage: true, type: 'png' })
         row.ok = true

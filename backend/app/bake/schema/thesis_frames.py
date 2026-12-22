@@ -67,6 +67,17 @@ def chapter5_module_line(index: int, name: str, figure_no: int) -> str:
     )
 
 
+def chapter5_module_line_on_host(
+    index: int, name: str, host_label: str, figure_no: int
+) -> str:
+    """材料独立成框、交付落在宿主页：插图采宿主，正文不假装有专页。"""
+    host = (host_label or "").strip() or "业务"
+    return (
+        f"（{index}）{name}。在{host}页面完成本项操作，"
+        f"相关界面如图5.{figure_no}所示。"
+    )
+
+
 def chapter5_module_line_no_page(index: int, name: str) -> str:
     """功能图有框、交付菜单无 path：正文注明无页面，不写「如图」。"""
     return f"（{index}）{name}。本包无对应页面，不配插图。"

@@ -71,6 +71,64 @@ def shot_file_name(figure_no: int) -> str:
     return f"fig-5-{int(figure_no)}.png"
 
 
+def operator_capture_error(raw: str) -> str:
+    """Playwright/Node 原文 → 产品提示（克制、可行动；不堆维护腔/英文堆栈）。"""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    low = text.lower()
+    if "eperm" in low or "mkdtemp" in low or "playwright-artifacts" in low:
+        return "截图环境临时目录不可写，请重启工厂后端后重试采图"
+    if (
+        "executable doesn't exist" in low
+        or "please run the following command to download new browsers" in low
+        or ("playwright" in low and "install" in low and ("browser" in low or "chromium" in low))
+    ):
+        return "截图浏览器组件未就绪，请在工厂 frontend 安装 Playwright Chromium 后重试"
+    if "browsertype.launch" in low:
+        return "截图浏览器启动失败，请确认预览就绪并重启工厂后端后重试"
+    if "落在登录页" in text:
+        return "截到登录页而非业务页：会话未生效或账号无效，请确认预览由工厂「运行」启动后重采"
+    if "net::" in low or "err_connection" in low or "econnrefused" in low:
+        return "预览地址不可达，请确认工厂「运行」前后端均已就绪"
+    if "timeout" in low or "超时" in text:
+        return "页面打开超时，请确认预览就绪后重试"
+    if "target closed" in low or "browser has been closed" in low:
+        return "截图浏览器已关闭，请重试采图"
+    if text.startswith("Playwright 采图失败"):
+        return operator_capture_error(text.split("\n", 1)[-1]) or "截图失败，请确认预览就绪后重试"
+    # 已是中文产品句：保留
+    if any("\u4e00" <= ch <= "\u9fff" for ch in text[:80]):
+        return text[:240]
+    return "截图失败，请确认预览就绪后重试"
+
+
+def format_shot_failures(fail_rows: list[dict[str, Any]]) -> str:
+    """多张失败时按原因归并，避免 5.1/5.2… 重复同一句。"""
+    groups: dict[str, list[str]] = {}
+    for row in fail_rows:
+        if not isinstance(row, dict):
+            continue
+        fid = str(row.get("id") or "").strip()
+        msg = operator_capture_error(str(row.get("detail") or row.get("error") or "截图失败"))
+        if not msg:
+            msg = "截图失败，请确认预览就绪后重试"
+        groups.setdefault(msg, []).append(fid)
+    if not groups:
+        return ""
+    parts: list[str] = []
+    for msg, ids in list(groups.items())[:4]:
+        ids = [i for i in ids if i]
+        if not ids:
+            parts.append(msg)
+            continue
+        shown = "、".join(ids[:8])
+        if len(ids) > 8:
+            shown += f" 等{len(ids)}张"
+        parts.append(f"{msg}（{shown}）")
+    return "；".join(parts)
+
+
 def shot_already_ok(workspace: Path, figure_no: int, stored: dict[str, Any] | None = None) -> bool:
     """磁盘上已有非空 PNG 则视为已采（只采缺图用）。"""
     root = impl_shots_dir(workspace)
@@ -90,10 +148,14 @@ def merge_status(
     workspace: Path,
     *,
     preview_ok: bool = False,
+    include_capture_feedback: bool = False,
 ) -> dict[str, Any]:
     """图位 + 磁盘对账。
 
     无 path → skipped（无页面），不挡齐；有 path 无文件 → missing。
+
+    include_capture_feedback：仅本次采图响应为 True。
+    齐度/刚打开弹层必须 False——不回显上次失败红字与进度残骸，进入态是等操作。
     """
     man = load_manifest(workspace)
     stored = man.get("shots") if isinstance(man.get("shots"), dict) else {}
@@ -145,7 +207,17 @@ def merge_status(
     # 全部无页面时：不算「图已齐」（没有可交插图），但也不算缺图红
     if need_n == 0 and skipped > 0:
         gate_ok = False
-    progress = load_progress(workspace)
+    progress: dict[str, Any] | None = None
+    err = ""
+    if include_capture_feedback:
+        progress = load_progress(workspace)
+        if isinstance(progress, dict) and progress.get("detail"):
+            progress = {
+                **progress,
+                "detail": operator_capture_error(str(progress.get("detail") or ""))
+                or str(progress.get("detail") or ""),
+            }
+        err = operator_capture_error(str(man.get("last_error") or ""))
     return {
         "ok": gate_ok,
         "preview_ok": preview_ok,
@@ -157,6 +229,6 @@ def merge_status(
         "unreachable_count": skipped,  # 兼容旧前端字段
         "figures": rows,
         "captured_at": man.get("captured_at") or "",
-        "error": str(man.get("last_error") or ""),
+        "error": err,
         "progress": progress,
     }

@@ -374,8 +374,11 @@ def _menus_for_thesis_modules(
         if key not in _THESIS_SHELL_MENU_KEYS:
             out.append(it)
             continue
-        if blob and _menu_keys_for_module_text(blob, [it]):
-            out.append(it)
+        if blob:
+            from app.bake.schema.module_figure_match import _menu_keys_for_module_text
+
+            if _menu_keys_for_module_text(blob, [it]):
+                out.append(it)
     return out
 
 

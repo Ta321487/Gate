@@ -28,6 +28,7 @@ from app.bake.schema.module_figure_match import (
     _menu_keys_for_module_text,
     _menu_keys_in_order,
     _match_staff_post,
+    resolve_impl_capture_binding,
     _menu_nodes,
     _menus_for_thesis_modules,
     _merge_slot_order_buckets,
@@ -410,8 +411,16 @@ def _with_figure_operations(
             existing = str(mod.get("menu_key") or "").strip()
             keys = _menu_keys_for_module_text(lab, items) if items else []
             mod["side"] = side
-            # 已有 key 不覆盖；否则才短签重猜
-            mod["menu_key"] = existing or (str(keys[0]) if keys else "")
+            # 已有 key 不覆盖；否则才短签重猜 / 宿主补绑
+            if existing:
+                mod["menu_key"] = existing
+            else:
+                bind = resolve_impl_capture_binding(
+                    name=lab, side=side, menu_key="", schema=schema
+                )
+                mod["menu_key"] = str(bind.get("menu_key") or "").strip() or (
+                    str(keys[0]) if keys else ""
+                )
         out.append(
             {
                 "label": ident,
@@ -419,6 +428,124 @@ def _with_figure_operations(
             }
         )
     return out
+
+
+def _ensure_delivered_addon_modules(
+    sections: list[dict[str, Any]],
+    schema: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """开则必交：材料未点名、但能力已开且菜单已挂的岛，补进对应身份框。
+
+    当前：``ai_assistant`` → 用户「AI助手」、管理端「AI知识库」（有菜单才补）。
+    """
+    caps = {str(c) for c in (schema.get("capabilities") or [])}
+    if "ai_assistant" not in caps:
+        return sections
+    menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
+    want: list[tuple[str, str, str]] = []
+    # (side_filter, menu_key, prefer identity slot)
+    user_items = _side_menu_items(list(menus.get("user") or []))
+    admin_items = _side_menu_items(list(menus.get("admin") or []))
+    for it in user_items:
+        if str(it.get("key") or "") == "ai_assistant":
+            want.append(
+                (
+                    "user",
+                    "ai_assistant",
+                    str(it.get("label") or "AI助手").strip() or "AI助手",
+                )
+            )
+    for it in admin_items:
+        if str(it.get("key") or "") == "ai_knowledge":
+            want.append(
+                (
+                    "admin",
+                    "ai_knowledge",
+                    str(it.get("label") or "AI知识库").strip() or "AI知识库",
+                )
+            )
+    if not want:
+        return sections
+
+    out = [dict(sec) for sec in sections]
+    for side_need, mkey, lab in want:
+        placed = False
+        for sec in out:
+            ident = str(sec.get("label") or "")
+            side = _side_for_identity(ident, schema)
+            if side_need == "user" and side != "user":
+                continue
+            if side_need == "admin" and side == "user":
+                continue
+            # 知识库挂总管，不挂商家岗
+            if mkey == "ai_knowledge" and _match_staff_post(ident, schema):
+                continue
+            mods = list(sec.get("modules") or [])
+            if any(str(m.get("menu_key") or "") == mkey for m in mods if isinstance(m, dict)):
+                placed = True
+                break
+            if any(
+                mkey in _menu_keys_for_module_text(str(m.get("label") or ""), [{"key": mkey, "label": lab}])
+                for m in mods
+                if isinstance(m, dict)
+            ):
+                placed = True
+                break
+            mods.append({"label": lab, "details": [], "menu_key": mkey, "side": side})
+            sec["modules"] = mods
+            placed = True
+            break
+        if placed:
+            continue
+    return out
+
+
+def _partition_capturable_modules(
+    sections: list[dict[str, Any]],
+    schema: dict[str, Any],
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    """写进第5章/采图的必须有 path；材料有、交付无页 → omitted，禁止「有字无图」。"""
+    kept_secs: list[dict[str, Any]] = []
+    omitted: list[dict[str, str]] = []
+    for sec in sections:
+        ident = str(sec.get("label") or "").strip()
+        side = _side_for_identity(ident, schema)
+        kept_mods: list[dict[str, Any]] = []
+        for mod in sec.get("modules") or []:
+            if not isinstance(mod, dict):
+                continue
+            lab = str(mod.get("label") or "").strip()
+            if not lab:
+                continue
+            mkey = str(mod.get("menu_key") or "").strip()
+            if is_login_module_label(lab):
+                kept_mods.append({**mod, "side": side, "menu_key": mkey})
+                continue
+            bind = resolve_impl_capture_binding(
+                name=lab, side=side, menu_key=mkey, schema=schema
+            )
+            path = str(bind.get("path") or "").strip()
+            if path:
+                kept_mods.append(
+                    {
+                        **mod,
+                        "side": side,
+                        "menu_key": str(bind.get("menu_key") or mkey).strip(),
+                    }
+                )
+                continue
+            omitted.append(
+                {
+                    "kind": "undelivered_page",
+                    "branch": ident,
+                    "side": side,
+                    "label": lab,
+                    "note": f"{ident}「{lab}」材料有、本包无对应页面，不进功能图与系统实现插图",
+                }
+            )
+        if kept_mods:
+            kept_secs.append({"label": ident, "modules": kept_mods})
+    return kept_secs, omitted
 
 
 def _drop_identity_echo_modules(
@@ -524,25 +651,90 @@ def _impl_figure_row(
     menu_key: str,
     schema: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    from app.bake.menu_routes import menu_path_for_key
-
     side_n = str(side or "").strip() or "user"
-    mkey = str(menu_key or "").strip()
-    if is_login_module_label(name):
+    name_n = str(name or "").strip()
+    if is_login_module_label(name_n):
         path = "/admin/login" if side_n in ("admin", "staff", "special") else "/login"
+        mkey = str(menu_key or "").strip()
+        host_label = ""
+        bind_kind = "login"
     else:
-        path = menu_path_for_key(side_n, mkey) if mkey else ""
+        bind = resolve_impl_capture_binding(
+            name=name_n,
+            side=side_n,
+            menu_key=str(menu_key or "").strip(),
+            schema=schema,
+        )
+        mkey = str(bind.get("menu_key") or "").strip()
+        path = str(bind.get("path") or "").strip()
+        host_label = str(bind.get("host_label") or "").strip()
+        bind_kind = str(bind.get("bind_kind") or "").strip()
     role = _impl_capture_role(side=side_n, identity=identity, schema=schema)
-    return {
+    row: dict[str, Any] = {
         "figure_no": fig,
         "figure_id": f"5.{fig}",
         "identity": identity,
-        "name": name,
+        "name": name_n,
         "side": side_n,
         "role": role,
         "menu_key": mkey,
         "path": path,
     }
+    if host_label:
+        row["host_label"] = host_label
+    if bind_kind:
+        row["bind_kind"] = bind_kind
+    return row
+
+
+def enrich_impl_figures_for_capture(
+    figures: list[dict[str, Any]] | None,
+    *,
+    schema: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """读旧缓存图位时补 path：已有可用 path 保留；空 path 再走绑定。
+
+    避免「逻辑已能绑宿主/chrome，齐度仍显示无页面」的假红。
+    """
+    out: list[dict[str, Any]] = []
+    for raw in figures or []:
+        if not isinstance(raw, dict):
+            continue
+        row = dict(raw)
+        name = str(row.get("name") or "").strip()
+        side = str(row.get("side") or "").strip() or "user"
+        path = str(row.get("path") or "").strip()
+        mkey = str(row.get("menu_key") or "").strip()
+        if is_login_module_label(name):
+            if not path:
+                path = (
+                    "/admin/login"
+                    if side in ("admin", "staff", "special")
+                    else "/login"
+                )
+                row["path"] = path
+                row["bind_kind"] = "login"
+            out.append(row)
+            continue
+        if path:
+            out.append(row)
+            continue
+        bind = resolve_impl_capture_binding(
+            name=name, side=side, menu_key=mkey, schema=schema
+        )
+        new_key = str(bind.get("menu_key") or "").strip()
+        new_path = str(bind.get("path") or "").strip()
+        if new_path:
+            row["menu_key"] = new_key
+            row["path"] = new_path
+            host = str(bind.get("host_label") or "").strip()
+            kind = str(bind.get("bind_kind") or "").strip()
+            if host:
+                row["host_label"] = host
+            if kind:
+                row["bind_kind"] = kind
+        out.append(row)
+    return out
 
 
 def impl_figures_for_sections(
@@ -607,23 +799,30 @@ def impl_figures_from_figure_modules(
     return rows
 
 
-def chapter5_plain_for_sections(sections: list[dict[str, Any]], *, noun: str) -> str:
+def chapter5_plain_for_sections(
+    sections: list[dict[str, Any]],
+    *,
+    noun: str,
+    schema: dict[str, Any] | None = None,
+) -> str:
     """第 5 章系统实现。只写功能图上的模块，图号从 5.1 起，明年改 thesis_frames。"""
     from app.bake.schema.thesis_frames import (
         chapter5_heading,
         chapter5_intro,
         chapter5_module_line,
-        chapter5_module_line_no_page,
+        chapter5_module_line_on_host,
         chapter5_section_heading,
         chapter5_section_lead,
     )
 
     chunks = [chapter5_heading(noun), "", chapter5_intro(noun), ""]
-    figs = impl_figures_for_sections(sections)
+    figs = impl_figures_for_sections(sections, schema=schema)
     if not figs:
         return ""
     by_ident: dict[str, list[dict[str, Any]]] = {}
     for row in figs:
+        if not str(row.get("path") or "").strip():
+            continue
         by_ident.setdefault(str(row.get("identity") or ""), []).append(row)
     for i, (ident, rows) in enumerate(by_ident.items(), start=1):
         names = [str(r.get("name") or "") for r in rows]
@@ -631,12 +830,12 @@ def chapter5_plain_for_sections(sections: list[dict[str, Any]], *, noun: str) ->
         chunks.append(chapter5_section_lead(ident, "、".join(names)))
         for j, row in enumerate(rows, start=1):
             name = str(row.get("name") or "")
-            if str(row.get("path") or "").strip():
-                chunks.append(
-                    chapter5_module_line(j, name, int(row.get("figure_no") or j))
-                )
+            fig_no = int(row.get("figure_no") or j)
+            host = str(row.get("host_label") or "").strip()
+            if host:
+                chunks.append(chapter5_module_line_on_host(j, name, host, fig_no))
             else:
-                chunks.append(chapter5_module_line_no_page(j, name))
+                chunks.append(chapter5_module_line(j, name, fig_no))
         chunks.append("")
     return "\n".join(chunks).rstrip() + "\n"
 
@@ -766,6 +965,9 @@ def _model_by_identity(
         return blank
 
     drawn = _with_figure_operations(sections, schema)
+    drawn = _ensure_delivered_addon_modules(drawn, schema)
+    drawn, undelivered = _partition_capturable_modules(drawn, schema)
+    omitted = list(omitted) + list(undelivered)
     # 第 4 章读图上的模块排。和身份重名、已被旁边个人资料盖住的那一格不写第二遍。
     sentences = chapter_sentences_for_sections(drawn)
     from app.bake.schema.thesis_frames import chapter_align_note
@@ -773,7 +975,9 @@ def _model_by_identity(
 
     figure_rows = figure_modules_for_sections(drawn)
     impl_figs = impl_figures_for_sections(drawn, schema=schema)
-    chapter5 = chapter5_plain_for_sections(drawn, noun=delivery_system_noun(title))
+    chapter5 = chapter5_plain_for_sections(
+        drawn, noun=delivery_system_noun(title), schema=schema
+    )
     model = _model_from_parsed_identities(
         drawn,
         title=title,

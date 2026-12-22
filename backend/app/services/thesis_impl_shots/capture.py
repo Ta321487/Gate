@@ -17,8 +17,10 @@ from app.models import Project
 from app.services import runtime as rt
 
 from .store import (
+    format_shot_failures,
     impl_shots_dir,
     load_manifest,
+    operator_capture_error,
     save_manifest,
     shot_already_ok,
     shot_file_name,
@@ -216,6 +218,11 @@ def _creds_for_role(
         # 总管优先（super_admin），否则任取 admin 角色
         supers = [r for r in role_rows if r.get("super_admin") == "1"]
         pool = supers or role_rows
+    elif want == "staff" and not role_rows:
+        # 多题岗位落在 admin 角色的非总管号（商家/馆员），库里往往没有 role=staff
+        pool = [r for r in db_rows if r.get("role") == "admin" and r.get("super_admin") != "1"]
+        if not demo:
+            demo = _demo_account_creds(spec, "admin")
     else:
         pool = role_rows
 
@@ -224,6 +231,12 @@ def _creds_for_role(
         preferred = None
         if demo:
             preferred = next((r for r in pool if r["username"] == demo[0]), None)
+        # 岗位：优先非 admin 用户名的商家号（如 subadmin），避免误用总管
+        if want == "staff" and preferred is None:
+            preferred = next(
+                (r for r in pool if r["username"] not in ("admin", "root")),
+                None,
+            )
         pick = preferred or pool[0]
         un = pick["username"]
         pw_stored = pick["password"]
@@ -242,10 +255,45 @@ def _creds_for_role(
         u, p = _admin_user(spec)
         return u, p, "fallback"
     if want == "staff":
-        # demoAccounts / 库行已在上面处理；无则常见种子
-        return "staff", "staff123", "fallback"
+        # 无库无 demo 时不要瞎填 staff/staff123（库里常没有）
+        return "subadmin", "admin123", "fallback"
     u, p = _portal_user(spec)
     return u, p, "fallback"
+
+
+def _login_fail_tip(
+    *,
+    role: str,
+    username: str,
+    err: BaseException | str,
+    db_name: str,
+    db_users: list[dict[str, str]],
+) -> str:
+    """采图登录失败：产品提示（角色≠密码；不堆 factory-ui / 闸处理）。"""
+    role_zh = {"user": "用户端", "admin": "管理端", "staff": "岗位端"}.get(
+        str(role or "").lower(), str(role or "账号")
+    )
+    why = str(err).strip()
+    for prefix in ("登录失败 · ", "登录失败·"):
+        if why.startswith(prefix):
+            why = why[len(prefix) :].strip()
+            break
+    reason = "用户名或密码错误" if "用户名或密码" in why else (why[:80] if why else "登录失败")
+    parts = [
+        f"{role_zh}登录失败：账号 {username or '（空）'} · {reason}。",
+        "请填写可登录预览的明文密码，勿粘贴库内加密串。",
+    ]
+    if db_users:
+        names = "、".join(
+            f"{r.get('username')}（{r.get('role')}）" for r in db_users[:12]
+        )
+        parts.append(f"预览库账号：{names}（括号内为角色，非密码）。")
+    else:
+        parts.append(f"预览库 {db_name or '—'} 未读到启用账号。")
+    has_staff_row = any(str(r.get("role") or "").lower() == "staff" for r in db_users)
+    if str(role or "").lower() == "staff" and db_users and not has_staff_row:
+        parts.append("库中无岗位角色账号，请改用商家/岗位演示账号（如 subadmin）。")
+    return "".join(parts)
 
 
 def _biz_message(body: Any) -> str:
@@ -269,8 +317,28 @@ def _biz_message(body: Any) -> str:
     return ""
 
 
+def _cookies_from_httpx(client: httpx.Client) -> list[dict[str, str]]:
+    """登录后的会话 Cookie（Playwright 须带上，单靠 localStorage 不够）。"""
+    rows: list[dict[str, str]] = []
+    try:
+        for c in client.cookies.jar:
+            name = str(getattr(c, "name", "") or "").strip()
+            if not name:
+                continue
+            rows.append(
+                {
+                    "name": name,
+                    "value": str(getattr(c, "value", "") or ""),
+                    "path": str(getattr(c, "path", None) or "/"),
+                }
+            )
+    except Exception:  # noqa: BLE001
+        return rows
+    return rows
+
+
 def _api_login(be_base: str, username: str, password: str, *, login_as: str | None = None) -> dict[str, Any]:
-    """真后端登录；验证码走明文。返回 user 字段 dict（含 token）。"""
+    """真后端登录；验证码走明文。返回 user 字段 dict（含 token + cookies）。"""
     with httpx.Client(timeout=20.0, follow_redirects=True) as client:
         try:
             cr = client.get(urljoin(be_base, "/api/auth/captcha"))
@@ -308,9 +376,9 @@ def _api_login(be_base: str, username: str, password: str, *, login_as: str | No
         if isinstance(out, dict):
             data2 = out.get("data")
             if isinstance(data2, dict) and (data2.get("token") or data2.get("accessToken")):
-                user = data2
+                user = dict(data2)
             elif out.get("token"):
-                user = out
+                user = dict(out)
         token = str(user.get("token") or user.get("accessToken") or "").strip()
         if not token:
             why = _biz_message(out) or f"HTTP {lr.status_code}"
@@ -318,10 +386,16 @@ def _api_login(be_base: str, username: str, password: str, *, login_as: str | No
             raise RuntimeError(f"登录失败 · {username}{as_bit} · {why}")
         if not user.get("token") and user.get("accessToken"):
             user = {**user, "token": token}
+        # token === HttpSession id；Cookie 必须进浏览器，否则探针失败整站跳登录
+        cookies = _cookies_from_httpx(client)
+        if not any(c.get("name") == "JSESSIONID" for c in cookies) and token:
+            cookies.append({"name": "JSESSIONID", "value": token, "path": "/"})
+        user["_cookies"] = cookies
         return user
 
 
-def _session_blob(user: dict[str, Any]) -> dict[str, str]:
+def _session_blob(user: dict[str, Any]) -> dict[str, Any]:
+    cookies = user.get("_cookies") if isinstance(user.get("_cookies"), list) else []
     return {
         "token": str(user.get("token") or ""),
         "role": str(user.get("role") or "user"),
@@ -332,6 +406,7 @@ def _session_blob(user: dict[str, Any]) -> dict[str, str]:
         "superAdmin": str(bool(user.get("superAdmin"))).lower(),
         "staffPost": str(user.get("staffPost") or ""),
         "staffKind": str(user.get("staffKind") or ""),
+        "cookies": cookies,
     }
 
 
@@ -498,22 +573,23 @@ def capture_impl_shots(
             user_obj = _api_login(be_base, user, pwd, login_as=login_as)
         except RuntimeError as e:
             db_users = _list_sys_users(db_name)
-            names = "、".join(
-                f"{r.get('username')}({r.get('role')})" for r in db_users[:12]
-            ) or "（库内无启用账号）"
+            tip = _login_fail_tip(
+                role=role,
+                username=user,
+                err=e,
+                db_name=db_name,
+                db_users=db_users,
+            )
             write_progress(
                 workspace,
                 {
                     "status": "error",
                     "done": 0,
                     "total": len(shots_plan),
-                    "detail": str(e)[:300],
+                    "detail": tip[:400],
                 },
             )
-            raise RuntimeError(
-                f"{e} · 凭证来源 {src} · 闸处理 {gate_note} · "
-                f"预览库 {db_name or '（无 db_name）'} 账号：{names}"
-            ) from e
+            raise RuntimeError(tip) from e
         # 普通采图：登录回包若仍带墙，再清一次库并去掉前端旗
         if not need_force_gate and (
             user_obj.get("mustChangePassword") or user_obj.get("mustActivateEmail")
@@ -545,6 +621,8 @@ def capture_impl_shots(
     env["THESIS_IMPL_PLAN"] = str(plan_path)
     env["NODE_PATH"] = str(fe / "node_modules")
     env["LAYOUT_SMOKE_FE_ROOT"] = str(fe)
+    # Windows 系统 Temp 偶发 EPERM（杀软/ACL）；与预览启动同源，改项目本地临时目录
+    rt.apply_local_tmpdir(env, workspace / ".runtime-tmp" / "playwright")
     t0 = time.perf_counter()
     # 等稳加长后单张约 8–15s；超时按张数留余量
     proc = subprocess.run(
@@ -569,20 +647,22 @@ def capture_impl_shots(
             result = json.loads(line)
         except Exception:  # noqa: BLE001
             result = {"ok": False, "detail": out[-1500:]}
+    script_detail = ""
+    if isinstance(result, dict):
+        script_detail = str(result.get("detail") or result.get("error") or "").strip()
     if proc.returncode != 0 and not result:
+        raw = (err or out)[-800:] or "采图进程失败"
+        detail = operator_capture_error(raw)
         write_progress(
             workspace,
             {
                 "status": "error",
                 "done": 0,
                 "total": len(shots_plan),
-                "detail": (err or out)[-400:] or "采图进程失败",
+                "detail": detail,
             },
         )
-        raise RuntimeError(
-            "Playwright 采图失败:\n"
-            f"stdout={out[-1500:]}\nstderr={err[-1500:]}"
-        )
+        raise RuntimeError(detail)
 
     man = load_manifest(workspace)
     shots_map: dict[str, Any] = dict(man.get("shots") or {}) if isinstance(man.get("shots"), dict) else {}
@@ -607,13 +687,27 @@ def capture_impl_shots(
     man["captured_at"] = datetime.now(timezone.utc).isoformat()
     man["last_error"] = ""
     if fail_rows:
-        bits = [
-            f"{r.get('id')}:{r.get('detail') or r.get('error') or '失败'}"
-            for r in fail_rows[:8]
-        ]
-        man["last_error"] = "；".join(bits)
+        # 按原因归并，禁止 5.1/5.2… 各跟同一句产品废话
+        man["last_error"] = format_shot_failures(fail_rows)
+        # 原文留底，避免清洗后无法排障
+        man["last_error_raw"] = "；".join(
+            f"{r.get('id')}:{r.get('detail') or r.get('error') or ''}"
+            for r in fail_rows[:12]
+            if isinstance(r, dict)
+        )[:2000]
     if proc.returncode != 0 and not ok_ids:
-        man["last_error"] = man["last_error"] or err[-500:] or "采图进程失败"
+        raw = (
+            man.get("last_error_raw")
+            or script_detail
+            or err[-500:]
+            or out[-500:]
+            or "采图进程失败"
+        )
+        man["last_error_raw"] = str(raw)[:2000]
+        tip = man.get("last_error") or operator_capture_error(raw)
+        if not tip:
+            tip = operator_capture_error(raw) or "截图失败，请确认预览就绪后重试"
+        man["last_error"] = tip
         save_manifest(workspace, man)
         write_progress(
             workspace,
@@ -621,10 +715,14 @@ def capture_impl_shots(
                 "status": "error",
                 "done": 0,
                 "total": len(shots_plan),
-                "detail": man["last_error"][:400],
+                "detail": tip[:400],
+                "raw_detail": str(raw)[:800],
             },
         )
-        raise RuntimeError(man["last_error"])
+        raise RuntimeError(tip)
+    if not fail_rows:
+        man["last_error"] = ""
+        man["last_error_raw"] = ""
     save_manifest(workspace, man)
     write_progress(
         workspace,

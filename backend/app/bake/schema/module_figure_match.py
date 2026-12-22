@@ -344,14 +344,30 @@ def _menu_keys_for_module_text(text: str, menu_items: list[dict[str, Any]]) -> l
         elif key == "category" and "分类" in blob:
             hits.append(key)
         elif key == "users" and "用户" in blob:
+            # 「商家/主办方管理」仅多商家宿主绑定，不在此冒充用户菜单已覆盖
             hits.append(key)
         elif key == "dm" and any(t in blob for t in ("客服", "私信", "在线沟通")):
             hits.append(key)
         elif key in ("order_reviews",) and "评价" in blob:
             hits.append(key)
-        elif key.startswith("ticket") and any(
-            t in blob for t in ("售后", "报修", "申请", "工单", "审批")
+        elif key in ("orders", "my_orders") and any(
+            t in blob for t in ("售后", "退货", "退票")
         ):
+            # 交易域售后/退票挂订单；勿与单据域「售后工单」抢 ticket
+            hits.append(key)
+        elif key.startswith("ticket") and any(
+            t in blob for t in ("报修", "工单", "审批")
+        ):
+            hits.append(key)
+        elif key.startswith("ticket") and "售后" in blob:
+            # 纯「售后」且本侧无订单菜单 → 单据域售后工单
+            has_orders = any(
+                str(it.get("key") or "").strip() in ("orders", "my_orders")
+                for it in menu_items
+            )
+            if not has_orders:
+                hits.append(key)
+        elif key.startswith("ticket") and "申请" in blob and "售后" not in blob:
             hits.append(key)
         elif key in ("slots", "my_reservations", "reservations") and any(
             t in blob for t in ("预约", "预订", "挂号")
@@ -369,6 +385,12 @@ def _menu_keys_for_module_text(text: str, menu_items: list[dict[str, Any]]) -> l
             t in blob for t in ("在线用户", "在线会话", "在线人数")
         ):
             hits.append(key)
+        elif key == "dashboard" and any(
+            t in blob for t in ("数据分析", "数据统计", "工作台", "统计汇总", "可视化")
+        ):
+            hits.append(key)
+        elif key == "home" and any(t in blob for t in ("首页", "门户首页", "网站首页")):
+            hits.append(key)
     out: list[str] = []
     seen: set[str] = set()
     for k in hits:
@@ -376,6 +398,238 @@ def _menu_keys_for_module_text(text: str, menu_items: list[dict[str, Any]]) -> l
             seen.add(k)
             out.append(k)
     return out
+
+
+def _impl_side_menu_items(
+    schema: dict[str, Any] | None, side: str
+) -> list[dict[str, Any]]:
+    """系统实现绑 path：本侧菜单 + 顶栏 chrome（dashboard/home/profile）。
+
+    功能图叶子仍走 `_SKIP_MENU_KEYS`；此处只给 `_menu_keys_for_module_text` 候选，
+    不另开第二套中文→key 词表。
+    """
+    from app.bake.menu_routes import menu_path_for_key
+
+    menus = schema.get("menus") if isinstance(schema, dict) else None
+    side_n = str(side or "").strip().lower() or "user"
+    raw: list[Any] = []
+    if isinstance(menus, dict):
+        if side_n in ("staff", "special"):
+            raw = list(menus.get("staff") or []) or list(menus.get("admin") or [])
+        elif side_n == "admin":
+            raw = list(menus.get("admin") or [])
+        else:
+            raw = list(menus.get("user") or [])
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("key") or "").strip()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    # 顶栏/工作台常不进侧栏叶子：补候选，匹配仍走 `_menu_keys_for_module_text`
+    chrome: list[tuple[str, str]] = []
+    if side_n in ("admin", "staff", "special"):
+        chrome.extend((("dashboard", "工作台"), ("profile", "个人资料")))
+    else:
+        chrome.extend((("home", "首页"), ("profile", "个人中心")))
+    for key, lab in chrome:
+        if key in seen:
+            continue
+        if not menu_path_for_key(side_n, key):
+            continue
+        seen.add(key)
+        out.append({"key": key, "label": lab})
+    return out
+
+
+def _impl_host_menu_key(
+    name: str,
+    side: str,
+    *,
+    items: list[dict[str, Any]],
+    schema: dict[str, Any] | None = None,
+) -> tuple[str, str]:
+    """材料独立框、交付无专页：挂已有宿主菜单。（menu_key, host_label）
+
+    与功能图「支付并进购物车细节」同口径；此处只解决采图 path，不复制 chrome 词表。
+    售后/商家：按域族分流——交易挂订单；单据挂工单；多商家挂用户页商家页签。
+    """
+    from app.bake.menu_routes import menu_path_for_key
+
+    blob = str(name or "").strip()
+    side_n = str(side or "").strip().lower() or "user"
+    if not blob:
+        return "", ""
+    available = {
+        str(it.get("key") or "").strip() for it in items if str(it.get("key") or "").strip()
+    }
+    label_of = {
+        str(it.get("key") or "").strip(): str(it.get("label") or it.get("title") or "").strip()
+        for it in items
+        if str(it.get("key") or "").strip()
+    }
+    sch = schema if isinstance(schema, dict) else {}
+    caps = {
+        str(c).strip()
+        for c in (sch.get("capabilities") or [])
+        if str(c).strip()
+    }
+    domain = str(sch.get("domain") or "").strip().upper()
+    trade_aftersale = domain in ("DOM-SHOP", "DOM-FOOD", "DOM-CINEMA") or (
+        "order_lines" in caps and "ticket_flow" not in caps
+    )
+
+    def pick(key: str, fallback_lab: str) -> tuple[str, str]:
+        """有菜单项，或路由表有 path（支付/购物车等壳页）。"""
+        if key not in available and not menu_path_for_key(side_n, key):
+            return "", ""
+        return key, label_of.get(key) or fallback_lab
+
+    def pick_menu(key: str, fallback_lab: str) -> tuple[str, str]:
+        """须本侧菜单已挂该 key，禁止只凭路由表冒充已交付。"""
+        if key not in available:
+            return "", ""
+        return key, label_of.get(key) or fallback_lab
+
+    def has_ticket_menus() -> bool:
+        return any(
+            k.startswith("ticket") or k in ("my_tickets", "peer_tickets") for k in available
+        )
+
+    # 与 align「支付→并进购物车」同一判断入口
+    if side_n == "user" and "支付" in blob and "购物车" not in blob and "订单" not in blob:
+        hit = pick("cart", "购物车")
+        if hit[0]:
+            return hit
+        return pick("my_orders", "我的订单")
+    if side_n == "user" and any(t in blob for t in ("申请售后", "售后申请", "申请退票")):
+        if not has_ticket_menus():
+            hit = pick_menu("my_orders", "我的订单")
+            if hit[0]:
+                return hit
+            return pick("my_orders", "我的订单")
+    # 管理/岗位：售后·退货·退票 → 订单；工单/报修腔或无订单 → 工单
+    if side_n in ("admin", "staff", "special") and any(
+        t in blob for t in ("售后", "退货", "退票")
+    ):
+        ticketish = any(t in blob for t in ("工单", "报修"))
+        has_orders = "orders" in available
+        # 单据域工单腔，或无交易订单：挂 ticket
+        prefer_ticket = has_ticket_menus() and (
+            ticketish or not has_orders or (not trade_aftersale and "order_lines" not in caps)
+        )
+        if prefer_ticket:
+            for k, lab in (
+                ("ticket_pending", "待办工单"),
+                ("ticket_records", "工单记录"),
+                ("my_tickets", "我的工单"),
+            ):
+                hit = pick_menu(k, lab)
+                if hit[0]:
+                    return hit
+        if has_orders and not ticketish:
+            hit = pick_menu("orders", "订单管理")
+            if hit[0]:
+                return hit
+    # 管理端：多商家/多主办方「商家管理」→ 用户管理页（页签深链另拼）
+    if side_n == "admin" and any(
+        t in blob
+        for t in ("商家管理", "商户管理", "主办方商家管理", "主办方管理")
+    ):
+        if sch.get("shopMarketplace"):
+            hit = pick_menu("users", "用户管理")
+            if hit[0]:
+                host = "主办方商家管理" if "主办方" in blob else "商家管理"
+                return hit[0], host
+    return "", ""
+
+
+def resolve_impl_capture_binding(
+    *,
+    name: str,
+    side: str,
+    menu_key: str = "",
+    schema: dict[str, Any] | None = None,
+) -> dict[str, str]:
+    """系统实现图位 → 可采 path。
+
+    已有 key → `_menu_keys_for_module_text`（含 chrome 候选）→ 宿主回落；
+    仍无 → 空 path（没交付，标无页面）。
+    """
+    from app.bake.menu_routes import menu_path_for_key
+
+    side_n = str(side or "").strip().lower() or "user"
+    name_n = str(name or "").strip()
+    mkey = str(menu_key or "").strip()
+    host_label = ""
+    bind_kind = "exact" if mkey else ""
+
+    items = _impl_side_menu_items(schema, side_n)
+
+    if not mkey and items:
+        hits = _menu_keys_for_module_text(name_n, items)
+        if hits:
+            mkey = str(hits[0] or "").strip()
+            bind_kind = "menu"
+            matched_lab = ""
+            for it in items:
+                if str(it.get("key") or "").strip() == mkey:
+                    matched_lab = str(it.get("label") or it.get("title") or "").strip()
+                    break
+            # 售后→订单、商家→用户：菜单命中但是宿主页，正文写「在××页面完成」
+            if mkey == "users" and any(
+                t in name_n for t in ("商家", "商户", "主办方")
+            ):
+                host_label = (
+                    "主办方商家管理" if "主办方" in name_n else "商家管理"
+                )
+                bind_kind = "host"
+            elif matched_lab and not (
+                _same_function_name(name_n, matched_lab)
+                or _labels_share_cover_stem(name_n, matched_lab, min_len=2)
+            ):
+                host_label = matched_lab
+                bind_kind = "host"
+
+    if not mkey:
+        mkey, host_label = _impl_host_menu_key(
+            name_n, side_n, items=items, schema=schema
+        )
+        if mkey:
+            bind_kind = "host"
+
+    path = menu_path_for_key(side_n, mkey) if mkey else ""
+    if mkey and not path:
+        mkey, host_label, bind_kind, path = "", "", "", ""
+
+    if bind_kind == "host" and not host_label:
+        for it in items:
+            if str(it.get("key") or "").strip() == mkey:
+                host_label = str(it.get("label") or it.get("title") or "").strip()
+                break
+
+    # 多商家：采图落到用户管理「商家/主办方」页签
+    sch = schema if isinstance(schema, dict) else {}
+    if (
+        path
+        and mkey == "users"
+        and side_n == "admin"
+        and sch.get("shopMarketplace")
+        and any(t in name_n for t in ("商家", "商户", "主办方"))
+        and "?" not in path
+    ):
+        path = f"{path}?scope=merchants"
+
+    return {
+        "menu_key": mkey,
+        "path": path,
+        "host_label": host_label,
+        "bind_kind": bind_kind if path else "",
+    }
 
 
 def _cover_stem(lab: str) -> str:

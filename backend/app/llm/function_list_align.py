@@ -75,6 +75,15 @@ def accept_links(payload: dict[str, Any], data: dict[str, Any]) -> list[dict[str
     return kept
 
 
+def align_cache_fresh(workspace: Path, proposal_text: str) -> bool:
+    """对照缓存是否已覆盖当前材料（命中则出图路径可跳过 LLM）。"""
+    payload = function_align_payload(proposal_text or "")
+    if not payload.get("identities"):
+        return True
+    old = read_function_list_align(workspace)
+    return str(old.get("sha") or "") == _sha(payload)
+
+
 async def ensure_function_list_align(
     db: AsyncSession,
     rt: LlmRuntime,
