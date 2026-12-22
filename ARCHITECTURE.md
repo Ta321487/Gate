@@ -40,10 +40,11 @@ flowchart TB
         BAKE_ENG["engine_bake.py<br/>复制 baseline → 叠加域 / 持久层 / 能力"]
         BAKE_SQL["sql/ · DOM-*.sql 模板 + compose 拼 GENERIC"]
         BAKE_FEAT["features/ · 能力扫词 / 菜单 / ensure_*"]
-        BAKE_PRUNE["pack_prune.py · 出包前剪未挂岛"]
-        BAKE_SCH["schema/ · 壳 / ER / 模块 / 用例 / 类图 model·layout·svg"]
-        BAKE_EXPORT["schema/diagram_* · 论文图三档导出<br/>SVG / Mermaid / Draw.io + rubric 闸"]
-        BAKE_SWATCH["shell_color_swatches.py · 壳色色点池（静态资产）"]
+        BAKE_PRUNE["pack_* 出包瘦身族<br/>prune 编排 · islands · rewrite · health<br/>notes · schema_gate · lean（p3lean）"]
+        BAKE_SCH["schema/ · 论文材料分册<br/>ER / 模块图 / 用例 / 序列·活动 / 类图<br/>旧 modules·usecases 等只转发"]
+        BAKE_EXPORT["schema/diagram_* · 三档导出<br/>SVG / Mermaid / Draw.io + rubric 闸"]
+        BAKE_COVER["demo_covers.py · 货架封面<br/>本机检索缓存 / vault / id 缓存 → 外网"]
+        BAKE_SWATCH["shell_color_swatches.py · 壳色色点池"]
         BAKE_GATE["gates/ · p0a…p3controls + layout/form_controls 工作区闸"]
         SCENE["scene_scan.py · 场景身份唯一真源"]
     end
@@ -73,7 +74,7 @@ flowchart TB
     subgraph L9["⑨ 外部依赖"]
         DS["DeepSeek API"]
         GEM["Gemini API（可选，双开互备）"]
-        UNS["Unsplash（可选，失败用本地色板）"]
+        UNS["Unsplash（可选；封面/氛围图）"]
     end
 
     DB_STU[("学生 MySQL<br/>每题一个 schema")]
@@ -93,13 +94,14 @@ flowchart TB
     BAKE_ENG --> BAKE_FEAT
     BAKE_ENG --> BAKE_SCH
     BAKE_ENG --> BAKE_EXPORT
+    BAKE_ENG --> BAKE_COVER
     BAKE_ENG --> BAKE_SWATCH
     BAKE_ENG --> SCENE
     BAKE_ENG --> BAKE_PRUNE
     SVC --> LLM_FLOW --> LLM_AG --> LLM_RT
     LLM_RT --> DS
     LLM_RT --> GEM
-    BAKE_SCH -.->|本地色板兜底| UNS
+    BAKE_COVER -.->|本机未命中才外网| UNS
     SVC --> BAKE_GATE
     BAKE_ENG --> DEL_BE
     BAKE_ENG --> DEL_FE
@@ -167,7 +169,7 @@ flowchart LR
 | 3 `island_fill` | `llm/unit_flow/`：`build_delivery_plan` → 并发跑 Unit → `merge` 写回 workspace | 白名单岛文案、角色、E-R / 模块 / 用例标签；`fill_event_hub` 推 SSE |
 | 4 `build_verify` | `llm/agents_fix.py` 的 `run_fix_agent` | 构建与修复轮次（`fix_rounds_max`） |
 | 5 `gate_e2e` | `bake/gates/evaluate.py` 的 `evaluate_domain_gates` + `delivery_review.evaluate_workspace_gates` + QA Agent | `projects.gates`、`projects.checklist`；`overall` 决定能否打包 |
-| 6 `pack` | `delivery_review.finalize_pack` → `jobs.pack_zip`；bake 末段已跑 `pack_prune` | 临时文件写完再原子替换的 ZIP；排除 `node_modules` / `target` / `.git` / `islands` / `.factory`；未挂岛文件由 `pack_prune` 剪掉，残留则 `p3lean` 拒 ZIP |
+| 6 `pack` | `delivery_review.finalize_pack` → `jobs.pack_zip`；bake 末段已跑 `pack_prune` 编排（分册 `pack_islands` / `pack_source_rewrite` / `pack_health` / `pack_factory_notes` / `pack_schema_gate` / `pack_lean_gate`） | 临时文件写完再原子替换的 ZIP；排除 `node_modules` / `target` / `.git` / `islands` / `.factory`；未挂岛/工厂注记/异域壳由 pack_* 剪掉，残留则 `p3lean` 拒 ZIP |
 
 **门禁键（交付闸）**：`p0a` 后端骨架、`p0b` 前端骨架、`p1` 登录基线、`p2` 领域主流程 E2E、`p3a` 清单实装、`p3b` Spec/契约一致、`p3t` 技术栈、`p3d` 文档、`p3s` 语义、`p3n` 库表、`p3ac` 档案语义列、`p3q` 质量摘要、`p3lean` 出包精简（无未挂岛残留）、`p3layout` 起包前布局闸、`p3controls` 可交互控件闸；外加可接题边界 `accept`。单调性键见 `bake/gates/keys.py`，复审期间由 `forbid_full_rebake` 拦截整段重跑。
 
@@ -216,9 +218,10 @@ flowchart TB
     PD --> T2["GenerateTab 生成 / soft-bake 选项 / 步骤轨"]
     PD --> T3["RuntimeTab 预览启停 + 日志"]
     PD --> T4["LogsTab 日志过滤"]
-    PD --> T5["ArtifactsTab 库表 / 论文材料 / API / 复审 / 质量 / PPT"]
-    T5 --> AV["图查看器组件<br/>ER · 模块 · 架构 · 序列 · 活动 · 类 · 用例 · 测试用例"]
-    T5 --> DX["论文图导出：SVG / Mermaid(.mmd) / Draw.io(.drawio)<br/>导出前过 rubric 闸"]
+    PD --> T5["ArtifactsTab 库表 / 论文材料 / 系统实现 / API / 复审 / 质量 / PPT"]
+    T5 --> AV["图查看器<br/>ER · 模块 · 架构 · 序列 · 活动 · 类 · 用例 · 测试用例"]
+    T5 --> DX["论文图导出 SVG / Mermaid / Draw.io<br/>导出前 rubric 闸；draw.io 可跟手调坐标"]
+    T5 --> IMP["系统实现采图 thesis_impl_shots<br/>静默缺图 + 进度（须先「运行」预览）"]
     T2 --> PPM["components/defensePpt/ + ppt/<br/>答辩 PPT 面板与页预览"]
 
     V0 --> API["api.js · axios baseURL='/api'<br/>timeout 60s（重操作 600s / 轮询 8s 静默）"]
@@ -279,6 +282,7 @@ flowchart TB
         SV5A["thesis_absorb · thesis_absorb_extract · thesis_absorb_figures · thesis_absorb_schema"]
         SV6["student_db · student_copy · student_api_smoke"]
         SV7["defense_ppt/（planner · job_runner · export_pptx · figures · screenshots）"]
+        SV7A["thesis_impl_shots/ · 系统实现独立采图<br/>三角色静默截屏（不进 ZIP 业务码）"]
         SV8["资产台：zh_lexicon · status_copy · dict_values · … · demo_accounts"]
     end
 
@@ -291,11 +295,12 @@ flowchart TB
     subgraph BAKE["app/bake · 纯函数为主，便于单测"]
         B1["engine*.py 入口（sql / bake / resources / islands 分册）"]
         B2["domains_catalog/ + domain_registry + domain_entities"]
-        B3["schema/ · shells · er_* · class_model/layout/svg · modules · usecases · diagram_*"]
+        B3["schema/ · shells · er_* · diagram_*<br/>类图 model→layout_geom/place/route→svg<br/>模块/用例/序列/活动：决定分册 + 画出分册；旧文件名转发壳"]
         B4["sql/templates + compose + ddl_edit"]
         B5["gates/ · evaluate · semantic · schema_nf · layout/form_controls_workspace"]
         B6["features/ · 能力正文：扫词 / 菜单 / ensure_*"]
-        B7["pack_prune.py · 出包前按挂载剪未用岛"]
+        B7["pack_* 出包瘦身 DAG → pack_prune 编排再导出"]
+        B8["demo_covers · policy_lean · pack_themes · archive/account face prune"]
     end
 
     MODELS["app/models · Project / Job / LlmCall / SettingRow + factory_* 资产表 + FactoryThesisAbsorb"]
@@ -316,7 +321,9 @@ flowchart TB
 - `api/system.py` 只聚合：大模型 / 用量 / 环境走 `system_deepseek` 等；资产台各页走同级 `system_zh_lexicon` / `system_dict_values` / …；终稿吸收走 `system_thesis_absorb`（导入副作用挂到共享 `system_router`）。
 - 终稿吸收**独立于** `projects`：厂库表 `factory_thesis_absorb`；抽取 `thesis_absorb_extract` + 可选 LLM `thesis_absorb_drafts`；库表章 → `draft_schema_sql`（`thesis_absorb_schema`，不进 ZIP）；真源 [`docs/thesis-absorb.md`](./docs/thesis-absorb.md)。
 - `bake/` 尽量保持确定性、可单测；LLM 相关一律在 `llm/`。能力岛正文落在 `bake/features/<cap>.py`（扫词、菜单、`ensure_*` SQL），`sql/fragments.py` 只按开关调用。
-- 论文类图：`class_model.py` 从 SQL + Java 组装模型；布局/折线 `class_layout`；出图 `class_svg`（零交叉拆分，禁止臆造类）。
+- 出包瘦身（`pack_*`）：`pack_workspace`（路径）→ `pack_islands` / `pack_source_rewrite` / `pack_health` → `pack_factory_notes` · `pack_schema_gate` · `pack_lean_gate` → `pack_prune` 只编排并再导出；分册**不**回指 `pack_prune`。旁支仍独立：`pack_themes`、`archive_detail_prune`、`account_face_prune`、`policy_lean`（由 lean / surfaces 调用）。
+- 论文材料（`bake/schema/`）：**决定 / 画出**分册——类图 `class_model` → `class_layout_geom` / `_place` / `_route`（`class_layout.py` 转发）→ `class_svg`；功能图 `module_figure_match` / `_tree` / `_api`（`module_figure.py` 转发）；用例 `usecase_build` / `_from_list` / `_draw`（`usecases.py` 转发）；序列/活动/E-R 同理。旧宿主只做合法转发壳，禁止半搬家。
+- 系统实现采图：`services/thesis_impl_shots/` 独立静默截屏（三角色账号），进论文「系统实现」材料卡；**不**写进学生 ZIP 业务码。
 - 域目录：**A～F 具名 → G 真交叉 → H 兜底**（见 [`docs/domains.md`](./docs/domains.md)）；匹配落到 `DOM-*`，兜底才是 `DOM-GENERIC`。
 - 挂载/对齐：**A 壳底 / B 扫词开 / C 能力加深** 三档全族已齐；双向门禁见 [`docs/opening-align-gate.md`](./docs/opening-align-gate.md) 与各组 `*_ALIGN_RULES`。
 - 表结构演进用 `create_all` + `_migrate_project_columns`（幂等 ALTER），没有 Alembic；资产台表同走 `create_all`，lifespan 只**追加**缺主键种子，禁止覆盖已有行。
@@ -558,7 +565,7 @@ flowchart LR
 
 **为什么这样设计**（见 `docs/preview-capacity-and-batch-ops.md`、`docs/background-reconcile-cost.md`）：学生预览一个实例就是一组 JVM + Node 进程，内存是硬约束，所以上了三重闸门：
 
-1. **只读库**：列表 GET 与 `/stats` 不扫盘、不探活；真实运行态由后台 `runtime_reconcile` 每 `GF_RUNTIME_RECONCILE_SEC` 对账回写（投影输入签名 + 20s TTL + 每轮扫描额度，避免对账本身变贵）。
+1. **只读库**：列表 GET 与 `/stats` 不扫盘、不探活；**项目详情**非生成态跳过门禁重算（`checklist=False`），无登记端口不 `probe_http`；生成中反而不跑 runtime 探活（`runtime=False`）。真实运行态由后台 `runtime_reconcile` 每 `GF_RUNTIME_RECONCILE_SEC` 对账回写（投影输入签名 + 20s TTL + 每轮扫描额度）。
 2. **内存闸门**：批量启动的额度 = `GF_PREVIEW_MAX_RUNNING − 实际在跑`，再被 `可用内存 ÷ 约 1.1 GB` 夹一次；超出额度的项返回 `deferred` 而不是硬起。
 3. **错峰**：按 `GF_PREVIEW_START_STAGGER_SEC` 间隔依次启动，避开首次 Maven 编译吃满 CPU / 磁盘。
 
@@ -616,7 +623,8 @@ flowchart TB
 - 骨架**不含** `node_modules` / `target` / `dist`：`bake_project` 的 `copytree(ignore=…)` 明确跳过，前端依赖由预览子系统按共享缓存挂载，Maven `target` 由编译再生。
 - 持久层由 `bake/persistence.py` 决定：默认 `jdbc`（JdbcTemplate），开题点名时切 `mybatis` / `jpa`，并按需叠 `addon-spring-security`。
 - 场景身份（校园 / 企业 / 社区）由 `bake/scene_scan.py` 的 `scene_for(domain, title, proposal)` 统一决定，壳文案与注册资料页必须读同一 scene——**禁止改开题迁就模板**。
-- 论文图与壳色：`bake/schema/diagram_export.py` 三档同源导出（SVG / Mermaid / Draw.io，同一 model），导出前过 `diagram_rubric` 闸（红禁导出，见 [`docs/thesis-diagram-export.md`](./docs/thesis-diagram-export.md)）。类图真源拆为 `class_model`（SQL+Java 组装）→ `class_layout`（零交叉排版）→ `class_svg`；模块图等仍走各自 builder。壳色来自 `bake/shell_color_swatches.py` 色点池，人可有限自配 brand + accent，禁止运行时 LLM 现吐 hex（见 [`docs/shell-color-swatch-pool.md`](./docs/shell-color-swatch-pool.md)）。
+- 论文图与壳色：`bake/schema/diagram_export.py` 三档同源导出（SVG / Mermaid / Draw.io，同一 model），导出前过 `diagram_rubric` 闸（红禁导出，见 [`docs/thesis-diagram-export.md`](./docs/thesis-diagram-export.md)）。类图 / 模块 / 用例等按「决定 → 画出」分册（见 §5）；`diagram_geom_health` 可框心冻结后只重排折线。壳色来自 `bake/shell_color_swatches.py` 色点池，人可有限自配 brand + accent，禁止运行时 LLM 现吐 hex（见 [`docs/shell-color-swatch-pool.md`](./docs/shell-color-swatch-pool.md)）。
+- 演示封面：`bake/demo_covers.py` 顺序为**本机检索缓存 → vault 图库 → 固定 id 缓存 → 外网 Unsplash**；题名只进检索句；禁止空图或纯色块冒充封面。
 
 ---
 
@@ -626,7 +634,7 @@ flowchart TB
 |---|---|---|
 | DeepSeek API | 匹配推荐、填岛、标签、QA、Fix、样例题、终稿吸收三栏（`thesis_absorb_drafts`） | 无 Key 仍可 bake：业务岛走确定性填充；吸收关开关或无 Key 时退回表题注弱抽 |
 | Gemini API（可选） | 与 DeepSeek 并存，可双开，优先一家失败自动换 | 单开时按 `LLM_PROVIDER` / 运营台开关 |
-| Unsplash | 登录氛围图、门户轮播（共用 `unsplash_fetch`；优先本机缓存；可选 `UNSPLASH_HTTP_PROXY`） | 缓存未命中且外网失败 → 按 `themes.css` 色板本地生成 |
+| Unsplash | 登录氛围图、门户轮播、货架封面（`unsplash_fetch` / `demo_covers`；**本机缓存与 vault 优先**；可选 `UNSPLASH_HTTP_PROXY`） | 本机皆未命中且外网失败 → 氛围图可退色板；**封面不得用空图/纯色块交差** |
 | MySQL | 学生库必用；工厂元库可选 | 工厂元库退化为 SQLite `data/factory.db` |
 
 ---
