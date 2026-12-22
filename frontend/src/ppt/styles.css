@@ -36,7 +36,7 @@
   color: var(--teal-deep);
   font-weight: 600;
 }
-.ppt-slide-stage { min-width: 0; }
+.ppt-slide-stage { min-width: 0; position: relative; }
 .ppt-slide {
   aspect-ratio: 16 / 9;
   background: var(--surface);
@@ -87,6 +87,11 @@
   object-fit: contain;
   align-self: flex-start;
 }
+.ppt-slide-badge.n-image,
+.ppt-slide-badge .n-image img {
+  max-height: 56px;
+  max-width: 96px;
+}
 .ppt-slide.is-center .ppt-slide-badge { align-self: center; }
 .ppt-slide.is-modules .ppt-slide-body,
 .ppt-slide.is-er .ppt-slide-body,
@@ -111,6 +116,11 @@
   object-fit: contain;
   display: block;
   margin: 0 auto;
+}
+.ppt-figure-img.n-image,
+.ppt-figure-img .n-image img {
+  max-width: 100%;
+  max-height: 220px;
 }
 .ppt-bullets { list-style: disc; padding-left: 1.2em; margin: 8px 0 0; }
 .ppt-bullets li {
@@ -166,11 +176,22 @@
   justify-content: center;
   min-height: 88px;
 }
-.ppt-badge-preview img {
+.ppt-badge-preview img,
+.ppt-badge-preview .n-image img {
   max-height: 88px;
   max-width: 160px;
   object-fit: contain;
 }
+/* 组内翻页用的幽灵缩略图：注册进 n-image-group，不占版面 */
+.ppt-figure-gallery-ghost {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  overflow: hidden !important;
+}
+
 .ppt-mini-table {
   width: 100%;
   border-collapse: collapse;

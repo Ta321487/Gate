@@ -149,13 +149,16 @@ export function useDefensePpt({ p, canDownload, tab, artifactView, goArtifacts }
       } else {
         stopPptPoll()
       }
-      if (loadDeck || st.has_deck) {
+      // P10：仅显式 loadDeck（PPT 面）才拉 deck.json；has_deck 只驱动状态展示，
+      // 避免论文材料进页对「尚无答辩 PPT」打一轮 404。
+      if (loadDeck) {
         try {
           pptDeck.value = await pptClient.getDeck(p.value.id)
           if (pptPageIndex.value >= (pptDeck.value.pages?.length || 0)) {
             pptPageIndex.value = 0
           }
         } catch {
+          pptDeck.value = null
           /* 尚无 deck */
         }
       }
@@ -459,10 +462,10 @@ export function useDefensePpt({ p, canDownload, tab, artifactView, goArtifacts }
     Object.assign(pptCover, EMPTY_COVER())
   }
 
+  // P10：只同步导出上下文；勿在 canDownload 翻转时再打 defense-ppt（进论文材料会双请求叠 5s）
   watch(canDownload, (ok) => {
     if (p.value?.id) {
       pptClientSyncContext(p.value.id, { title: p.value.title, canDownload: ok })
-      refreshPptStatus()
     }
   })
 

@@ -604,10 +604,10 @@ async function downloadMermaid() {
   line-height: 1.7;
 }
 .mod-source-note {
-  color: var(--n-text-color-3, #888);
+  color: var(--muted);
 }
 .mod-warn {
-  color: #c45c26;
+  color: var(--amber);
 }
 .mod-gate-banner,
 .mod-gap-banner {

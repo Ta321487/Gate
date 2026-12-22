@@ -3,11 +3,12 @@
     <div v-if="layoutFamily !== 'center'" class="ppt-slide-band" />
     <div class="ppt-slide-body">
       <template v-if="page?.role === 'cover'">
-        <img
+        <n-image
           v-if="cover.badge_data_url"
           class="ppt-slide-badge"
           :src="cover.badge_data_url"
           alt="校徽"
+          object-fit="contain"
         />
         <div class="ppt-slide-school">{{ cover.school || '学校' }} · {{ cover.college || '学院' }}</div>
         <h2>{{ deckTitle }}</h2>
@@ -32,11 +33,13 @@
           class="ppt-figure-slot"
           :class="{ 'is-missing': page.figure.missing }"
         >
-          <img
+          <n-image
             v-if="figureSrc"
             class="ppt-figure-img"
             :src="figureSrc"
             :alt="page.figure.label || '图示'"
+            object-fit="contain"
+            width="100%"
           />
           <span v-else-if="page.figure.missing">{{ page.figure.hint || page.figure.label || '缺图' }}</span>
           <span v-else>{{ page.figure.label || '图示' }}</span>
@@ -87,6 +90,7 @@
 <script setup>
 import { computed } from 'vue'
 import { api } from '../../api.js'
+import { resolvePptFigureSrc } from '../../ppt/figureSrc.js'
 
 const props = defineProps({
   page: { type: Object, default: null },
@@ -110,22 +114,9 @@ const slideClass = computed(() => {
   }
 })
 
-const figureSrc = computed(() => {
-  const fig = props.page?.figure
-  if (!fig || fig.missing) return ''
-  if (fig.url) return fig.url
-  if (fig.path && props.projectId) {
-    return `/api/projects/${props.projectId}/defense-ppt/figures/${fig.path}`
-  }
-  // 回退：直接用现网 modules/er SVG API（同源产物）
-  if (fig.project_svg === 'modules' && props.projectId) {
-    return api.modulesSvgUrl(props.projectId, { layout: 'identity' })
-  }
-  if (fig.project_svg === 'er' && props.projectId) {
-    return api.erSvgUrl(props.projectId, { mode: 'total' })
-  }
-  return ''
-})
+const figureSrc = computed(() =>
+  resolvePptFigureSrc(props.page?.figure, props.projectId, api),
+)
 
 function shortId(id) {
   return String(id || '').split('-').pop() || id

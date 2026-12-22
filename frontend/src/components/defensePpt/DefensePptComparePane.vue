@@ -73,15 +73,25 @@
         </div>
 
         <div class="ppt-slide-stage">
-          <DefensePptSlidePreview
-            :page="pptCurrentPage"
-            :cover="pptDeck?.cover || pptCover"
-            :deck-title="pptDeck?.title || p?.title || '毕业设计答辩'"
-            :layout-family="pptSkin.layout_family"
-            :project-id="p?.id || ''"
-            @save-bullet="onSaveBullet"
-            @toggle-lock="onToggleLock"
-          />
+          <n-image-group>
+            <!-- 其它页图：挂进同一组以便预览左右翻，不占版面 -->
+            <n-image
+              v-for="item in pptSiblingFigures"
+              :key="item.id"
+              :src="item.src"
+              :alt="item.alt"
+              class="ppt-figure-gallery-ghost"
+            />
+            <DefensePptSlidePreview
+              :page="pptCurrentPage"
+              :cover="pptDeck?.cover || pptCover"
+              :deck-title="pptDeck?.title || p?.title || '毕业设计答辩'"
+              :layout-family="pptSkin.layout_family"
+              :project-id="p?.id || ''"
+              @save-bullet="onSaveBullet"
+              @toggle-lock="onToggleLock"
+            />
+          </n-image-group>
           <div
             v-if="pptCurrentPage?.role === 'demo'"
             class="row mt-8"
@@ -133,9 +143,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { bindPd } from '../../views/projectDetail/bindPd'
-import { message } from '../../api.js'
+import { api, message } from '../../api.js'
 import { readBlobAsDataUrl } from '../../ppt/badgeKnockout.js'
 import { PPT_THEME_OPTIONS, PPT_LAYOUT_OPTIONS } from '../../ppt/deckDefaults.js'
+import { resolvePptFigureSrc } from '../../ppt/figureSrc.js'
 import DefensePptDirtyBanner from './DefensePptDirtyBanner.vue'
 import DefensePptSlidePreview from './DefensePptSlidePreview.vue'
 import DefensePptCheckModal from './DefensePptCheckModal.vue'
@@ -185,6 +196,24 @@ const pageRefs = computed(() => {
   return [...set]
 })
 
+/** 当前页以外的插图，供 n-image-group 左右翻（与 SlidePreview 同源解析） */
+const pptSiblingFigures = computed(() => {
+  const projectId = p.value?.id || ''
+  const curId = pptCurrentPage.value?.id
+  const rows = []
+  for (const pg of pptDeck.value?.pages || []) {
+    if (!pg || pg.id === curId) continue
+    const src = resolvePptFigureSrc(pg.figure, projectId, api)
+    if (!src) continue
+    rows.push({
+      id: pg.id,
+      src,
+      alt: pg.figure?.label || pg.title || '图示',
+    })
+  }
+  return rows
+})
+
 watch(
   () => pptBizDirty.value,
   (v) => {
@@ -219,8 +248,8 @@ async function onUploadShot(e) {
   e.target.value = ''
 }
 
-// 进入子页时拉 deck
-loadPptDeck()
+// P10：PptTab 是 v-show，进论文材料也会挂载本组件；禁止在此无条件预拉 deck（常 404）。
+// 进答辩 PPT 主轨时由 goArtifacts('ppt') / refreshPptStatus({ loadDeck: true }) 拉。
 </script>
 
 <style scoped>

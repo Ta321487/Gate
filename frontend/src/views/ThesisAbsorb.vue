@@ -847,8 +847,8 @@ const loading = ref(false)
 const dragover = ref(false)
 const items = ref([])
 const q = ref('')
-/** all | unknown | covered | skin_gap | domain_gap | thin · 默认灰区待判断 */
-const filterMode = ref('unknown')
+/** all | unknown | covered | skin_gap | domain_gap | thin · 进页先看全部，待办自己点「待判断」 */
+const filterMode = ref('all')
 const maskTitles = ref(true)
 const page = ref(1)
 const pageSize = ref(20)

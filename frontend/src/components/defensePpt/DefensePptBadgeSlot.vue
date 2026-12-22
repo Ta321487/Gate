@@ -12,8 +12,13 @@
       @paste="onPaste"
       @click="onSlotClick"
     >
-      <div v-if="modelValue" class="ppt-badge-preview">
-        <img :src="modelValue" alt="校徽预览" />
+      <div v-if="modelValue" class="ppt-badge-preview" @click.stop>
+        <n-image
+          :src="modelValue"
+          alt="校徽预览"
+          object-fit="contain"
+          style="width:100%;height:100%;max-height:120px"
+        />
       </div>
       <div v-else class="ppt-badge-empty">
         <div class="ppt-badge-empty-title">在此粘贴校徽</div>
