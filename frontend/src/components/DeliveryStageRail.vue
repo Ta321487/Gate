@@ -189,7 +189,7 @@ function onClick(s) {
 }
 .is-current .stage-rail-idx {
   background: var(--teal);
-  color: #fff;
+  color: var(--on-accent);
 }
 .is-locked .stage-rail-btn {
   background: var(--surface-2);

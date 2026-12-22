@@ -17,24 +17,63 @@
           <div class="brand-sub">Gate · 运营台</div>
         </div>
         <nav class="nav">
-          <template v-for="sec in navSections" :key="sec.label">
-            <div class="nav-label">{{ sec.label }}</div>
-            <div
-              v-for="item in sec.items"
-              :key="item.to"
-              class="nav-item"
-              :class="{ active: isActive(item) }"
-              @click="go(item.to)"
-            >
-              <span class="dot" />
-              <span class="nav-item-text">
+          <template v-for="sec in navSections" :key="sec.id">
+            <!-- 主航线常显：工作台 / 运行与连接 -->
+            <div v-if="sec.items" class="nav-section">
+              <div class="nav-label">{{ sec.label }}</div>
+              <div
+                v-for="item in sec.items"
+                :key="item.to"
+                class="nav-item"
+                :class="{ active: isActive(item) }"
+                :title="item.desc || undefined"
+                role="link"
+                tabindex="0"
+                @click="go(item.to)"
+                @keydown.enter.prevent="go(item.to)"
+                @keydown.space.prevent="go(item.to)"
+              >
                 <span class="nav-item-label">{{ item.label }}</span>
-                <span v-if="item.desc" class="nav-item-desc">{{ item.desc }}</span>
-              </span>
+              </div>
+            </div>
+            <!-- 资产台：段标与主航线同款静置；下面 4 条分组行同 nav-item，点开再出子项 -->
+            <div v-else class="nav-section nav-section--asset">
+              <div class="nav-label">{{ sec.label }}</div>
+              <div
+                v-for="g in sec.groups"
+                :key="g.id"
+                class="nav-subgroup"
+              >
+                <button
+                  type="button"
+                  class="nav-item nav-item--group"
+                  :class="{ 'is-open': isAssetGroupOpen(g.id), active: isAssetGroupActive(g) && !isAssetGroupOpen(g.id) }"
+                  :aria-expanded="isAssetGroupOpen(g.id) ? 'true' : 'false'"
+                  @click="toggleAssetGroup(g.id)"
+                >
+                  <span class="nav-item-label">{{ g.label }}</span>
+                  <span class="nav-caret" aria-hidden="true" />
+                </button>
+                <div v-show="isAssetGroupOpen(g.id)" class="nav-subfold-body">
+                  <div
+                    v-for="item in g.items"
+                    :key="item.to"
+                    class="nav-item nav-item--leaf"
+                    :class="{ active: isActive(item) }"
+                    :title="item.desc || undefined"
+                    role="link"
+                    tabindex="0"
+                    @click="go(item.to)"
+                    @keydown.enter.prevent="go(item.to)"
+                    @keydown.space.prevent="go(item.to)"
+                  >
+                    <span class="nav-item-label">{{ item.label }}</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </template>
         </nav>
-        <div class="sidebar-foot">毕设港 · 运营台</div>
       </aside>
       <div class="main">
         <header class="topbar">
@@ -118,8 +157,52 @@ const route = useRoute()
 const router = useRouter()
 const navOpen = ref(false)
 
+const assetGroups = [
+  {
+    id: 'copy',
+    label: '文案与字典',
+    items: [
+      { to: '/zh-lexicon', label: '词表维护', desc: '列/表中文 COMMENT', match: ['zh-lexicon'] },
+      { to: '/status-copy', label: '状态话术', desc: '状态码中文与空态', match: ['status-copy'] },
+      { to: '/error-copy', label: '错误码中文', desc: '业务错误默认中文', match: ['error-copy'] },
+      { to: '/dict-values', label: '字典台', desc: '业务枚举与下拉选项', match: ['dict-values'] },
+      { to: '/widget-hints', label: '控件语义', desc: '字段标签到控件映射', match: ['widget-hints'] },
+    ],
+  },
+  {
+    id: 'demo',
+    label: '演示与账号',
+    items: [
+      { to: '/demo-scripts', label: '演示剧本', desc: '答辩步骤与所需数据', match: ['demo-scripts'] },
+      { to: '/demo-accounts', label: '测试账号', desc: '三端演示账号', match: ['demo-accounts'] },
+      { to: '/menu-matrix', label: '菜单矩阵', desc: '岗位 × 菜单入口', match: ['menu-matrix'] },
+    ],
+  },
+  {
+    id: 'caps',
+    label: '能力与规则',
+    items: [
+      { to: '/addon-suggest', label: '开关建议', desc: '开题扫词与开关证据', match: ['addon-suggest'] },
+      { to: '/cap-cards', label: '能力说明', desc: 'README 说明与菜单入口', match: ['cap-cards'] },
+      { to: '/rule-params', label: '规则参数', desc: '超时 / 提前量 / 倍率', match: ['rule-params'] },
+    ],
+  },
+  {
+    id: 'thesis',
+    label: '论文图与表',
+    items: [
+      { to: '/diagram-titles', label: '论文图题', desc: '图种标题模板', match: ['diagram-titles'] },
+      { to: '/diagram-verbs', label: '实体动作词', desc: '图内业务动词词源', match: ['diagram-verbs'] },
+      { to: '/usecase-flows', label: '用例流程', desc: '用例描述表事件流', match: ['usecase-flows'] },
+      { to: '/er-edge-copy', label: '表关系叙事', desc: '表边一句人话', match: ['er-edge-copy'] },
+      { to: '/er-rel-verbs', label: 'E-R联系动词', desc: '菱形短词真源', match: ['er-rel-verbs'] },
+    ],
+  },
+]
+
 const navSections = [
   {
+    id: 'work',
     label: '工作台',
     items: [
       { to: '/', label: '开工台', desc: '今日待办总览', match: ['ops-home'] },
@@ -136,6 +219,7 @@ const navSections = [
     ],
   },
   {
+    id: 'runtime',
     label: '运行与连接',
     items: [
       { to: '/llm', label: '大模型', desc: '连接与用量', match: ['llm'] },
@@ -144,31 +228,46 @@ const navSections = [
     ],
   },
   {
+    id: 'assets',
     label: '资产台',
-    items: [
-      { to: '/zh-lexicon', label: '词表维护', desc: '列/表中文 COMMENT', match: ['zh-lexicon'] },
-      { to: '/status-copy', label: '状态话术', desc: '状态码中文与空态', match: ['status-copy'] },
-      { to: '/dict-values', label: '字典台', desc: '业务枚举与下拉选项', match: ['dict-values'] },
-      { to: '/demo-scripts', label: '演示剧本', desc: '答辩步骤与所需数据', match: ['demo-scripts'] },
-      { to: '/addon-suggest', label: '开关建议', desc: '开题扫词与开关证据', match: ['addon-suggest'] },
-      { to: '/cap-cards', label: '能力说明', desc: 'README 说明与菜单入口', match: ['cap-cards'] },
-      { to: '/error-copy', label: '错误码中文', desc: '业务错误默认中文', match: ['error-copy'] },
-      { to: '/widget-hints', label: '控件语义', desc: '字段标签到控件映射', match: ['widget-hints'] },
-      { to: '/menu-matrix', label: '菜单矩阵', desc: '岗位 × 菜单入口', match: ['menu-matrix'] },
-      { to: '/rule-params', label: '规则参数', desc: '超时 / 提前量 / 倍率', match: ['rule-params'] },
-      { to: '/er-edge-copy', label: '表关系叙事', desc: '表边一句人话', match: ['er-edge-copy'] },
-      { to: '/er-rel-verbs', label: 'E-R联系动词', desc: '菱形短词真源', match: ['er-rel-verbs'] },
-      { to: '/demo-accounts', label: '测试账号', desc: '三端演示账号', match: ['demo-accounts'] },
-      { to: '/diagram-titles', label: '论文图题', desc: '图种标题模板', match: ['diagram-titles'] },
-      { to: '/diagram-verbs', label: '实体动作词', desc: '图内业务动词词源', match: ['diagram-verbs'] },
-      { to: '/usecase-flows', label: '用例流程', desc: '用例描述表事件流', match: ['usecase-flows'] },
-    ],
+    groups: assetGroups,
   },
 ]
+
+/** 资产台只折子组：进某维护页时展开对应组，离开主航线时收起叶子 */
+const assetGroupOpen = ref({})
 
 function isActive(item) {
   return item.match.includes(route.name)
 }
+
+function findAssetGroupId(routeName) {
+  for (const g of assetGroups) {
+    if (g.items.some((it) => it.match.includes(routeName))) return g.id
+  }
+  return null
+}
+
+function isAssetGroupOpen(id) {
+  return !!assetGroupOpen.value[id]
+}
+
+function isAssetGroupActive(g) {
+  return g.items.some((it) => isActive(it))
+}
+
+function syncAssetFoldFromRoute() {
+  const gid = findAssetGroupId(route.name)
+  assetGroupOpen.value = gid ? { [gid]: true } : {}
+}
+
+function toggleAssetGroup(id) {
+  const nextOpen = !assetGroupOpen.value[id]
+  // 手风琴：同时只开一组，避免资产区再次拉长
+  assetGroupOpen.value = nextOpen ? { [id]: true } : {}
+}
+
+watch(() => route.name, syncAssetFoldFromRoute, { immediate: true })
 
 function closeNav() {
   navOpen.value = false

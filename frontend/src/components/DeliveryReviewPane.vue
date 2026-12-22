@@ -1541,12 +1541,12 @@ async function onResolveNote(noteId, done) {
   vertical-align: middle;
 }
 .fix-note-status.open {
-  background: #fff7e6;
-  color: #ad6800;
+  background: var(--amber-soft);
+  color: var(--amber);
 }
 .fix-note-status.done {
-  background: #f6ffed;
-  color: #389e0d;
+  background: var(--green-soft);
+  color: var(--green);
 }
 .fix-note-text {
   word-break: break-word;

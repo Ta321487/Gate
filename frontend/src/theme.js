@@ -7,8 +7,44 @@ const STORAGE_KEY = 'gf-ops-theme'
 const ACCENT_KEY = 'gf-ops-accent'
 
 /**
+ * 中性色真源：与 styles.css :root / [data-theme=dark] 对齐（Primer / Linear 级 AA）。
+ * Naive overrides 读这里，避免日夜切换后控件仍吃旧硬编码。
+ */
+export const OPS_NEUTRALS = {
+  light: {
+    ink: '#0f172a',
+    ink2: '#334155',
+    muted: '#57606a',
+    line: '#d0d7de',
+    lineSoft: '#e8eef3',
+    surface: '#ffffff',
+    surface2: '#f6f8fa',
+    surface3: '#eef2f6',
+    bg: '#eef1f4',
+    success: '#047857',
+    warning: '#b45309',
+    error: '#b91c1c',
+  },
+  dark: {
+    ink: '#e6edf3',
+    ink2: '#c9d1d9',
+    muted: '#8b949e',
+    line: '#30363d',
+    lineSoft: '#21262d',
+    surface: '#161b22',
+    surface2: '#1c2128',
+    surface3: '#21262d',
+    bg: '#0d1117',
+    success: '#3fb950',
+    warning: '#fbbf24',
+    error: '#f85149',
+  },
+}
+
+/**
  * 主色板：偏 Naive / Element 系可用主色，避开默认紫渐变与奶油陶土套路。
  * light/dark 各给 primary / deep / soft / tint / pressed。
+ * 深色主色偏亮时，按钮字色由 onAccentColor() 自动选深墨，避免白字翻车。
  */
 export const ACCENT_PRESETS = [
   {
@@ -43,11 +79,11 @@ export const ACCENT_PRESETS = [
       dropHover: '#eff6ff',
     },
     dark: {
-      primary: '#60a5fa',
-      deep: '#93c5fd',
+      primary: '#58a6ff',
+      deep: '#79b8ff',
       soft: '#1e3a8a',
-      tint: 'rgba(96, 165, 250, 0.08)',
-      pressed: '#3b82f6',
+      tint: 'rgba(88, 166, 255, 0.08)',
+      pressed: '#388bfd',
       dropHover: '#0f1f36',
     },
   },
@@ -63,11 +99,11 @@ export const ACCENT_PRESETS = [
       dropHover: '#fff1f2',
     },
     dark: {
-      primary: '#fb7185',
-      deep: '#fda4af',
+      primary: '#f778ba',
+      deep: '#ff9bce',
       soft: '#881337',
-      tint: 'rgba(251, 113, 133, 0.08)',
-      pressed: '#f43f5e',
+      tint: 'rgba(247, 120, 186, 0.08)',
+      pressed: '#db61a2',
       dropHover: '#2a1218',
     },
   },
@@ -75,19 +111,19 @@ export const ACCENT_PRESETS = [
     id: 'bamboo',
     label: '竹青',
     light: {
-      primary: '#16a34a',
-      deep: '#15803d',
+      primary: '#15803d',
+      deep: '#166534',
       soft: '#bbf7d0',
-      tint: 'rgba(22, 163, 74, 0.05)',
-      pressed: '#166534',
+      tint: 'rgba(21, 128, 61, 0.05)',
+      pressed: '#14532d',
       dropHover: '#f0fdf4',
     },
     dark: {
-      primary: '#4ade80',
-      deep: '#86efac',
+      primary: '#3fb950',
+      deep: '#56d364',
       soft: '#14532d',
-      tint: 'rgba(74, 222, 128, 0.08)',
-      pressed: '#22c55e',
+      tint: 'rgba(63, 185, 80, 0.08)',
+      pressed: '#2ea043',
       dropHover: '#102418',
     },
   },
@@ -95,19 +131,19 @@ export const ACCENT_PRESETS = [
     id: 'cinnabar',
     label: '朱砂',
     light: {
-      primary: '#ea580c',
-      deep: '#c2410c',
+      primary: '#c2410c',
+      deep: '#9a3412',
       soft: '#fed7aa',
-      tint: 'rgba(234, 88, 12, 0.05)',
-      pressed: '#9a3412',
+      tint: 'rgba(194, 65, 12, 0.05)',
+      pressed: '#7c2d12',
       dropHover: '#fff7ed',
     },
     dark: {
-      primary: '#fb923c',
-      deep: '#fdba74',
+      primary: '#ffa657',
+      deep: '#ffb77c',
       soft: '#9a3412',
-      tint: 'rgba(251, 146, 60, 0.08)',
-      pressed: '#f97316',
+      tint: 'rgba(255, 166, 87, 0.08)',
+      pressed: '#f0883e',
       dropHover: '#2a160c',
     },
   },
@@ -123,11 +159,11 @@ export const ACCENT_PRESETS = [
       dropHover: '#f1f5f9',
     },
     dark: {
-      primary: '#cbd5e1',
-      deep: '#e2e8f0',
-      soft: '#334155',
-      tint: 'rgba(203, 213, 225, 0.07)',
-      pressed: '#94a3b8',
+      primary: '#8b949e',
+      deep: '#c9d1d9',
+      soft: '#30363d',
+      tint: 'rgba(139, 148, 158, 0.08)',
+      pressed: '#6e7681',
       dropHover: '#141a22',
     },
   },
@@ -163,13 +199,39 @@ function hexToRgb(hex) {
   const h = String(hex || '').replace('#', '')
   const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h
   const n = parseInt(full, 16)
-  if (Number.isNaN(n)) return { r: 11, g: 110, b: 117 }
+  if (Number.isNaN(n)) return { r: 15, g: 118, b: 110 }
   return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 }
 }
 
 function rgba(hex, alpha) {
   const { r, g, b } = hexToRgb(hex)
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function channelLin(c) {
+  const s = c / 255
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+}
+
+/** WCAG 相对亮度 */
+export function relativeLuminance(hex) {
+  const { r, g, b } = hexToRgb(hex)
+  return 0.2126 * channelLin(r) + 0.7152 * channelLin(g) + 0.0722 * channelLin(b)
+}
+
+function contrastRatio(fgHex, bgHex) {
+  const L1 = relativeLuminance(fgHex)
+  const L2 = relativeLuminance(bgHex)
+  const hi = Math.max(L1, L2)
+  const lo = Math.min(L1, L2)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+/** 主色实心底上的字色：优先白，不够 AA 则深墨（产品常见做法） */
+export function onAccentColor(bgHex) {
+  const white = '#ffffff'
+  const ink = '#0f172a'
+  return contrastRatio(white, bgHex) >= 4.5 ? white : ink
 }
 
 export const themeMode = ref(readInitialMode())
@@ -191,20 +253,27 @@ export function accentColors(mode = themeMode.value, id = accentId.value) {
 function paintAccentVars() {
   if (typeof document === 'undefined') return
   const c = accentColors()
+  const on = onAccentColor(c.primary)
   const root = document.documentElement
   root.setAttribute('data-accent', accentId.value)
   root.style.setProperty('--teal', c.primary)
   root.style.setProperty('--teal-deep', c.deep)
   root.style.setProperty('--teal-soft', c.soft)
   root.style.setProperty('--accent', c.primary)
+  root.style.setProperty('--on-accent', on)
   root.style.setProperty('--main-tint', c.tint)
   root.style.setProperty('--dropzone-hover', c.dropHover)
+  root.style.setProperty('--focus-ring', rgba(c.primary, isDark.value ? 0.5 : 0.45))
 }
 
-/** Naive 主色与卡片底对齐 Ops CSS 变量，避免日夜切换后仍是默认绿/白块 */
+/** Naive 主色与卡片底对齐 Ops 中性色，日夜/主题色切换后控件对比度跟 CSS 同一套 */
 export const naiveThemeOverrides = computed(() => {
   const dark = isDark.value
+  const n = dark ? OPS_NEUTRALS.dark : OPS_NEUTRALS.light
   const c = accentColors()
+  const on = onAccentColor(c.primary)
+  const hoverOn = onAccentColor(c.deep)
+  const line = `1px solid ${n.line}`
   return {
     common: {
       fontFamily:
@@ -215,63 +284,145 @@ export const naiveThemeOverrides = computed(() => {
       primaryColorPressed: c.pressed,
       primaryColorSuppl: c.primary,
       infoColor: c.primary,
-      successColor: dark ? '#34d399' : '#047857',
-      warningColor: dark ? '#fbbf24' : '#b45309',
-      errorColor: dark ? '#f87171' : '#b91c1c',
+      successColor: n.success,
+      warningColor: n.warning,
+      errorColor: n.error,
+      textColorBase: n.ink,
+      textColor1: n.ink,
+      textColor2: n.ink2,
+      textColor3: n.muted,
+      placeholderColor: n.muted,
+      borderColor: n.line,
+      dividerColor: n.lineSoft,
+      cardColor: n.surface,
+      modalColor: n.surface,
+      popoverColor: n.surface,
+      tableColor: n.surface,
+      tableHeaderColor: n.surface2,
+      inputColor: n.surface2,
+      actionColor: n.surface2,
+      hoverColor: dark ? rgba('#e6edf3', 0.06) : rgba('#0f172a', 0.04),
+      bodyColor: n.bg,
+      invertedColor: dark ? n.ink : n.bg,
       borderRadius: '6px',
     },
+    Button: {
+      textColorPrimary: on,
+      textColorHoverPrimary: hoverOn,
+      textColorPressedPrimary: on,
+      textColorFocusPrimary: on,
+      textColorDisabledPrimary: on,
+      opacityDisabled: '0.45',
+    },
     Card: {
-      color: dark ? '#151e27' : '#ffffff',
-      colorModal: dark ? '#151e27' : '#ffffff',
-      borderColor: dark ? '#2a3a48' : '#d5dde3',
+      color: n.surface,
+      colorModal: n.surface,
+      borderColor: n.line,
+      titleTextColor: n.ink,
+      textColor: n.ink2,
     },
     DataTable: {
-      thColor: dark ? '#1a2430' : '#f4f7f9',
-      tdColor: dark ? '#151e27' : '#ffffff',
-      borderColor: dark ? '#2a3a48' : '#d5dde3',
-      thTextColor: dark ? '#8a9ba8' : '#6b7c8a',
-      tdTextColor: dark ? '#e8eef2' : '#15202b',
+      thColor: n.surface2,
+      tdColor: n.surface,
+      borderColor: n.line,
+      thTextColor: n.ink2,
+      tdTextColor: n.ink,
     },
     Tabs: {
-      tabTextColorLine: dark ? '#8a9ba8' : '#6b7c8a',
-      tabTextColorActiveLine: c.deep,
+      tabTextColorLine: n.muted,
+      tabTextColorActiveLine: dark ? c.deep : c.deep,
+      tabTextColorHoverLine: n.ink,
       barColor: c.primary,
     },
-    // radio-button：未选中禁止主色描边/主色字，否则像「双选中」（库表论文稿、测例字段数、E-R 等）
+    // radio-button：未选中禁止主色描边/主色字，否则像「双选中」
     Radio: {
-      buttonBorderColor: dark ? '#2a3a48' : '#d5dde3',
-      buttonBorderColorHover: dark ? '#2a3a48' : '#d5dde3',
+      buttonBorderColor: n.line,
+      buttonBorderColorHover: n.line,
       buttonBorderColorActive: c.primary,
-      buttonColor: dark ? '#151e27' : '#ffffff',
+      buttonColor: n.surface,
       buttonColorActive: rgba(c.primary, dark ? 0.18 : 0.12),
-      buttonTextColor: dark ? '#e8eef2' : '#15202b',
-      buttonTextColorHover: dark ? '#e8eef2' : '#15202b',
-      buttonTextColorActive: c.deep,
+      buttonTextColor: n.ink,
+      buttonTextColorHover: n.ink,
+      buttonTextColorActive: dark ? c.deep : c.deep,
       buttonBoxShadow: 'inset 0 0 0 1px transparent',
       buttonBoxShadowHover: 'inset 0 0 0 1px transparent',
       buttonBoxShadowFocus: 'inset 0 0 0 1px transparent',
     },
     Collapse: {
-      titleTextColor: dark ? '#e8eef2' : '#15202b',
-      arrowColor: dark ? '#8a9ba8' : '#6b7c8a',
+      titleTextColor: n.ink,
+      arrowColor: n.muted,
     },
     Input: {
-      color: dark ? '#1a2430' : '#ffffff',
-      colorFocus: dark ? '#1a2430' : '#ffffff',
-      border: dark ? '1px solid #2a3a48' : '1px solid #d5dde3',
+      color: n.surface2,
+      colorFocus: n.surface2,
+      border: line,
       borderHover: `1px solid ${c.primary}`,
       borderFocus: `1px solid ${c.primary}`,
-      placeholderColor: dark ? '#8a9ba8' : '#6b7c8a',
-      textColor: dark ? '#e8eef2' : '#15202b',
+      placeholderColor: n.muted,
+      textColor: n.ink,
+      caretColor: c.primary,
     },
     InternalSelection: {
-      color: dark ? '#1a2430' : '#ffffff',
-      border: dark ? '1px solid #2a3a48' : '1px solid #d5dde3',
+      color: n.surface2,
+      border: line,
       borderHover: `1px solid ${c.primary}`,
       borderActive: `1px solid ${c.primary}`,
       borderFocus: `1px solid ${c.primary}`,
-      placeholderColor: dark ? '#8a9ba8' : '#6b7c8a',
-      textColor: dark ? '#e8eef2' : '#15202b',
+      placeholderColor: n.muted,
+      textColor: n.ink,
+    },
+    Tag: {
+      textColor: n.ink2,
+      border: n.line,
+      color: n.surface2,
+    },
+    Tooltip: {
+      color: dark ? '#21262d' : n.ink,
+      textColor: dark ? n.ink : '#ffffff',
+    },
+    Dialog: {
+      color: n.surface,
+      titleTextColor: n.ink,
+      textColor: n.ink2,
+    },
+    Dropdown: {
+      color: n.surface,
+      optionTextColor: n.ink,
+      optionTextColorHover: n.ink,
+      optionTextColorActive: dark ? c.deep : c.deep,
+      optionColorHover: dark ? rgba('#e6edf3', 0.08) : rgba('#0f172a', 0.05),
+      optionColorActive: rgba(c.primary, dark ? 0.16 : 0.1),
+    },
+    Pagination: {
+      itemTextColor: n.ink2,
+      itemTextColorHover: c.deep,
+      itemTextColorActive: on,
+      itemColor: n.surface,
+      itemColorHover: n.surface2,
+      itemColorActive: c.primary,
+      itemColorActiveHover: c.deep,
+      itemBorder: line,
+      itemBorderActive: `1px solid ${c.primary}`,
+      buttonColor: n.surface,
+      buttonBorder: line,
+    },
+    Alert: {
+      colorSuccess: dark ? 'rgba(13, 59, 36, 0.55)' : '#ecfdf5',
+      colorWarning: dark ? 'rgba(66, 32, 6, 0.55)' : '#fffbeb',
+      colorError: dark ? 'rgba(73, 2, 2, 0.55)' : '#fef2f2',
+      colorInfo: dark ? rgba(c.primary, 0.16) : c.soft,
+      borderSuccess: dark ? '#238636' : '#6ee7b7',
+      borderWarning: dark ? '#d29922' : '#fcd34d',
+      borderError: dark ? '#da3633' : '#fca5a5',
+      borderInfo: c.primary,
+      titleTextColorSuccess: n.success,
+      titleTextColorWarning: n.warning,
+      titleTextColorError: n.error,
+      titleTextColorInfo: c.deep,
+      contentTextColorSuccess: n.ink2,
+      contentTextColorWarning: n.ink2,
+      contentTextColorError: n.ink2,
+      contentTextColorInfo: n.ink2,
     },
   }
 })
