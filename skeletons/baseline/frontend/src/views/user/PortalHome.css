@@ -575,3 +575,103 @@
   border: 1px dashed var(--portal-line, #e5e7eb);
   border-radius: var(--portal-radius, 10px);
 }
+
+/* —— mallrail / malldeck —— */
+.home[data-home='mallrail'],
+.home[data-home='malldeck'] { max-width: 1100px; }
+
+.mall[data-mall='mallrail'] .mall-hero {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+}
+.mall[data-mall='mallrail'] .mall-cats {
+  position: relative;
+  left: auto;
+  top: auto;
+  bottom: auto;
+  flex: 0 0 clamp(148px, 18vw, 200px);
+  width: clamp(148px, 18vw, 200px);
+  max-height: min(360px, 70vh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.mall[data-mall='mallrail'] .mall-banner {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.mall[data-mall='mallrail'] .mall-banner-copy {
+  padding-left: 28px;
+}
+.mall-cat-group { display: flex; flex-direction: column; }
+.mall-cat-dim {
+  margin: 10px 12px 4px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+}
+
+.mall-deck-head {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: var(--portal-radius, 10px);
+  background: var(--portal-surface, #fff);
+}
+.mall-deck-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mall-deck-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: 999px;
+  font-size: 14px;
+  background: color-mix(in srgb, var(--portal-bg, #f4f6f5) 70%, #fff);
+}
+.mall-deck-go {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--portal-brand, #08545a);
+  cursor: pointer;
+}
+.mall-deck-cat {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--portal-line, #e5e7eb);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+  color: var(--portal-ink, #15202b);
+  cursor: pointer;
+}
+.mall-deck-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.mall-deck-cat:hover {
+  border-color: color-mix(in srgb, var(--portal-brand, #08545a) 45%, var(--portal-line, #e5e7eb));
+  color: var(--portal-brand, #08545a);
+}
+.mall-deck-more { font-weight: 600; }
+.mall[data-mall='malldeck'] .mall-cats { display: none; }
+.mall[data-mall='malldeck'] .mall-banner-copy {
+  
+  padding-left: 28px;
+}
+.mall[data-mall='malldeck'] .mall-hero {
+  /* 搜下主类：轮播单独成条，不必为绝对左栏预留 */
+  min-height: 240px;
+}

@@ -5,13 +5,20 @@
 
 import { APP_DELIVERED } from '../appDelivered.js'
 
+
+export const MALL_PORTAL_HOME_STYLES = new Set(['mall', 'mallrail', 'malldeck'])
+
+export function isMallPortalHomeStyle(style) {
+  return MALL_PORTAL_HOME_STYLES.has(String(style || '').trim())
+}
+
 /**
  * 门户「首页」路径：与顶栏品牌点击、登录「返回首页」、初启动根 redirect 一致。
  * 资讯/商城壳落 /home；有 userHomePath（如 /seats/shows）跟标签；否则 /.
  */
 export function portalBrandHomePath() {
   const style = String(APP_DELIVERED?.portalHomeStyle || '').trim()
-  if (style === 'editorial' || style === 'mall') return '/home'
+  if (style === 'editorial' || isMallPortalHomeStyle(style)) return '/home'
   const home = String(APP_DELIVERED?.schema?.labels?.userHomePath || '').trim()
   if (home.startsWith('/')) return home
   return '/'
@@ -84,6 +91,8 @@ export const USER_MENU_PATHS = {
 
 export const ADMIN_MENU_PATHS = {
   dashboard: '/admin/dashboard',
+  
+  profile: '/admin/profile',
   messages: '/admin/messages',
   ticket_pending: '/admin/tickets',
   ticket_records: '/admin/ticket-records',
@@ -112,7 +121,7 @@ export const ADMIN_MENU_PATHS = {
   parcel_ship: '/admin/parcel-ship',
   equipment_dict: '/admin/equipment-dict',
   ai_knowledge: '/admin/ai-knowledge',
-  // 矩阵给管理端也挂对话入口；与门户同页
+  
   ai_assistant: '/ai-assistant',
   exam_questions: '/admin/exam/questions',
   exam_papers: '/admin/exam/papers',

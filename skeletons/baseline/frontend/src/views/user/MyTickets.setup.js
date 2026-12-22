@@ -1973,7 +1973,7 @@ async function onSiteChange() {
   units.value = res.data || res || []
 }
 
-/** 报修壳：资料已有楼栋/房间时预填 lookup（可改选；比对复用 profileRoomMatch）。 */
+
 async function prefillLookupFromProfile() {
   if (!lookup.enabled || !sites.value.length) return
   let extras = {}

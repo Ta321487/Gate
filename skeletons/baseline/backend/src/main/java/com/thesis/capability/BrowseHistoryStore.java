@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 能力 browse_history：最近浏览足迹（user_browse_history）。 */
+/** 用户最近浏览记录。 */
 public final class BrowseHistoryStore {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

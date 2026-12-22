@@ -457,7 +457,7 @@ async function load() {
     params: { itemId: itemId.value, day: day.value || undefined },
   })
   let rows = res.data || []
-  // 所选日无时段时，落到该资源最近有档的一天，避免种子日与「今天」错位
+  
   if (!rows.length) {
     const all = await http.get('/api/slots', { params: { itemId: itemId.value } })
     const pool = all.data || []

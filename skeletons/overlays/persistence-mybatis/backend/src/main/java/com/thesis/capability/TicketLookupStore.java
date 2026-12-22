@@ -5,10 +5,7 @@ import com.thesis.mapper.TicketLookupMapper;
 
 import java.util.*;
 
-/**
- * standalone 报修壳：楼栋/区域 + 房间/终端 + 类型 下拉数据源。
- * 表名由 DomainRuntimeBinder 按领域注入，空表名表示未启用。
- */
+/** 报修等场景的楼栋、房间与类型下拉数据；表名由启动配置注入，空表名表示未启用。 */
 public final class TicketLookupStore {
 
     private static String SITE = "";

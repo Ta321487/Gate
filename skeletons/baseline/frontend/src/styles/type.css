@@ -1,7 +1,4 @@
-/* 字体配对：与配色 / 质感 / 布局正交；由 VITE_TYPEFACE → data-typeface 选定
- * clean=净白无衬线：display/ui 同属无衬线，避免标题落到 Songti
- * Element Plus 跟 --portal-font-ui，避免表格/空态回落到浏览器默认字体
- */
+/* 字体与配色、布局分开配置。 */
 
 :root,
 html[data-typeface="clean"] {

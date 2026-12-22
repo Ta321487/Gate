@@ -1,7 +1,4 @@
-/**
- * 读取课题注入的 Domain Schema（文案 / 菜单 / 能力）。
- * 业务页应优先用这里的标签，避免写死领域词。
- */
+
 import { APP_DELIVERED } from '../appDelivered.js'
 import { FIELD_WIDGET_RULES } from './fieldWidgetRules.js'
 
@@ -83,10 +80,7 @@ export const SUPER_ONLY_FALLBACK_KEYS = new Set([
   'doc_logs',
 ])
 
-/**
- * 按端取菜单：在 schema 基础上按能力补入口（消息 / 收藏 / 客服 / 评价）。
- * 用户端不强制落「首页」；管理端同样按能力补客服 / 评价入口。
- */
+/** 按课题启用的功能补路由入口。 */
 export function schemaMenus(side = 'admin') {
   const menus = getSchema().menus || {}
   const raw = menus[side] || []

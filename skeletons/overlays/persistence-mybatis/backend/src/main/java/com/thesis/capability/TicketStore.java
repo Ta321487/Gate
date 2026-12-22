@@ -20,13 +20,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
-/**
- * 能力 ticket_flow（±quota ±deadline）：单据申请/审核/完结。
- * <ul>
- *   <li>archive 模式：关联档案表占用库存（默认 borrow + book）</li>
- *   <li>standalone 模式：自由填写标题/地点（报修等，无库存）</li>
- * </ul>
- */
+/** 单据的申请、审核与完结；可关联资料占库存，或自由填写报修类标题地点。 */
 public final class TicketStore {
 
     public static final int LOAN_DAYS = 14;
@@ -151,7 +145,7 @@ public final class TicketStore {
         bind(ticketTable, true, true);
     }
 
-    /** archive 模式；媒资收藏等可关 quota/deadline */
+    
     public static void bind(String ticketTable, boolean quota, boolean deadline) {
         bind(ticketTable, quota, deadline, false, false);
     }
@@ -1941,7 +1935,7 @@ public final class TicketStore {
         return MODE == Mode.ARCHIVE;
     }
 
-    /** archive 模式：按档案 id 申请 */
+    
     public static Map<String, Object> apply(String username, long itemId) {
         return apply(username, itemId, "", null, null, null, null, null);
     }
@@ -1993,7 +1987,7 @@ public final class TicketStore {
         return TicketDeriveOps.rowQty(m);
     }
 
-    /** standalone 模式：报修等；优先用楼栋/房间/类型 FK，地点由房间拼出 */
+    
     public static Map<String, Object> applyStandalone(
             String username,
             String title,

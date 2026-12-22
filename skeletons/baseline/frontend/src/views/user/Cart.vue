@@ -98,9 +98,9 @@
         <div class="payable">应付 ¥{{ Number(preview.payableYuan || totalYuan).toFixed(2) }}</div>
       </template>
       <div v-else-if="preview && walletOn" class="payable">应付 ¥{{ Number(preview.payableYuan || totalYuan).toFixed(2) }}</div>
+      <!-- 充值入口只留余额行一处；不足提示不再叠第二入口 -->
       <div v-if="walletOn && preview && preview.balanceEnough === false" class="warn">
         账户余额不足，请先充值
-        <el-button link type="primary" @click="openRecharge">去充值</el-button>
       </div>
     </div>
 

@@ -1,4 +1,4 @@
-/** 登录入口模式：优先应用交付配置，其次 .env */
+
 
 import { APP_DELIVERED } from '../appDelivered.js'
 import { getSchema } from './domainSchema.js'

@@ -3,7 +3,7 @@
     <div class="toolbar">
       <el-radio-group v-model="scope" size="default" @change="onScopeChange">
         <el-radio-button value="users">用户管理</el-radio-button>
-        <el-radio-button v-if="marketplace" value="merchants">商家管理</el-radio-button>
+        <el-radio-button v-if="marketplace" value="merchants">{{ merchantScopeLabel }}</el-radio-button>
         <el-radio-button v-else value="subadmins">{{ subLabel }}</el-radio-button>
         <el-radio-button v-if="!marketplace" value="all">全部</el-radio-button>
         <el-radio-button value="cancels">注销申请</el-radio-button>
@@ -226,6 +226,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '../../api/http'
 import {
@@ -267,10 +268,18 @@ const batchHint = computed(() =>
 )
 const userLabel = computed(() => roleLabel('user', '用户'))
 const subLabel = computed(() => roleLabel('subadmin', '子管'))
+/** 多商家/多主办方：页签跟岗位皮（商家 / 主办方），禁写死「商家管理」 */
+const merchantScopeLabel = computed(() => {
+  const fromLab = (labels.usersMerchantTabLabel || '').toString().trim()
+  if (fromLab) return fromLab
+  const sub = (subLabel.value || '').toString().trim()
+  return sub ? `${sub}管理` : '商家管理'
+})
+const route = useRoute()
 const postOptions = computed(() => staffPosts())
 /** 有岗位表；撤销仍可用 */
 const canAppoint = computed(() => postOptions.value.length > 0)
-/** 是否允许把门户业务用户升岗；缺省 false（须 schema/yml 显式 true） */
+/** 是否允许把业务用户升为岗位。 */
 const allowAppointFromUsers = computed(() => roles.value.allowAppointFromUsers === true)
 const canAppointUser = computed(() => canAppoint.value && allowAppointFromUsers.value)
 const walletOn = computed(() => isWalletEnabled())
@@ -639,6 +648,12 @@ async function loadMaskFlag() {
 }
 
 onMounted(() => {
+  const q = String(route.query.scope || '').trim()
+  if (q === 'merchants') {
+    scope.value = marketplace.value ? 'merchants' : 'subadmins'
+  } else if (q === 'cancels' || q === 'users' || q === 'subadmins' || q === 'all') {
+    scope.value = q
+  }
   loadMaskFlag()
   if (orgFeatureOn.value) {
     http.get('/api/org/options').then((res) => {

@@ -12,7 +12,7 @@ final class ArchivePriceOps {
 
     private ArchivePriceOps() {}
 
-    /** null=非空但无法解析；0=空/缺省。 */
+    /** 解析不到返回 null；空值当 0。 */
     static Double tryParseMoney(Object raw) {
         if (raw == null) return 0.0;
         String s = String.valueOf(raw).replace("¥", "").replace("￥", "").trim();

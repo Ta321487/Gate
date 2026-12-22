@@ -73,6 +73,14 @@ const timeoutHint = computed(
 )
 const orderRemarkLabel = computed(() => getSchema()?.labels?.orderRemarkLabel || '备注')
 const tasteNoteLabel = computed(() => getSchema()?.labels?.tasteNoteLabel || '口味')
+/** 评价占位：影院 / 餐饮 / 普通商城分流；禁非 food 冒出「口味」 */
+const reviewBodyPlaceholder = computed(() => {
+  const custom = getSchema()?.labels?.orderReviewBodyPlaceholder
+  if (custom) return String(custom)
+  if (isCinema.value) return '座位、场次、观演体验…'
+  if (isFood.value) return '口味、包装、配送体验…'
+  return '商品质量、包装、物流体验…'
+})
 const pickupCodeLabel = computed(() => getSchema()?.labels?.pickupCodeLabel || (isFood.value ? '取餐码' : '取票码'))
 const pickupNoLabel = computed(() => getSchema()?.labels?.pickupNoLabel || pickupCodeLabel.value)
 const pickupCodeHint = computed(() => getSchema()?.labels?.pickupCodeHint || getSchema()?.labels?.pickupNoHint || '')
@@ -139,7 +147,7 @@ const refundReasonOptions = computed(() => {
   const opts = getSchema()?.entities?.order?.refundReasonOptions
   const fromSchema = Array.isArray(opts) ? opts.map((x) => String(x)).filter(Boolean) : []
   if (fromSchema.length) return fromSchema
-  // 影票退票可纯手填；商城/餐饮售后弹窗不得半残
+  // 影票退票可手填原因；商城售后要用完整原因选项。
   if (isCinema.value) return []
   return DEFAULT_REFUND_REASONS
 })
@@ -697,7 +705,7 @@ async function submitReview(row) {
   }).catch(() => ({ value: null }))
   if (rating == null) return
   const { value: body } = await ElMessageBox.prompt('评价内容（选填）', '订单评价', {
-    inputPlaceholder: isCinema.value ? '座位、场次、观演体验…' : '口味、包装、配送体验…',
+    inputPlaceholder: reviewBodyPlaceholder.value,
     inputValue: '',
   }).catch(() => ({ value: null }))
   if (body == null) return

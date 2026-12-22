@@ -1,9 +1,8 @@
 package com.thesis.config;
 
 /**
- * 单据（申请 / 审核 / 跟进）业务规则与功能开关。
- * <p>按本课题需求生成，集中保存单据流程用到的天数、上限、文案与开关；
- * 需要调整业务口径时改这里的常量即可。</p>
+ * 申请、审核、跟进用到的天数、上限与开关。
+ * <p>改流程规则时改本类常量。</p>
  */
 public final class TicketPolicy {
 
@@ -41,7 +40,7 @@ public final class TicketPolicy {
     /** 允许取消占用的次数上限；0 表示不限 */
     public static final int MAX_CANCEL_HOLDS = 0;
 
-    // ---------- 跟进与时限（SLA） ----------
+    // ---------- 跟进与时限 ----------
     /** 跟进提醒间隔天数 */
     public static final int FOLLOW_REMIND_DAYS = 0;
     /** 超过 N 天无跟进视为停滞 */
@@ -101,7 +100,7 @@ public final class TicketPolicy {
     /** 信用分低于该值限制再借 */
     public static final int CREDIT_BLOCK_BELOW = 60;
 
-    // ---------- 匹配与床位口径文案 ----------
+    // ---------- 匹配与床位提示文案 ----------
     /** 匹配用的楼栋字段键 */
     public static final String MATCH_PROFILE_BUILDING_KEY = "";
     /** 匹配用的房间字段键 */
@@ -129,7 +128,7 @@ public final class TicketPolicy {
     /** 评教开放窗口外拒绝文案 */
     public static final String EVAL_OPEN_WINDOW_DENY_MESSAGE = "";
 
-    // ---------- 扩展功能开关（按本课题启用） ----------
+    // ---------- 扩展功能开关 ----------
     public static final boolean TWO_LEVEL = false;
     public static final boolean THREE_LEVEL = false;
     public static final boolean REQUIRE_ATTACH = false;

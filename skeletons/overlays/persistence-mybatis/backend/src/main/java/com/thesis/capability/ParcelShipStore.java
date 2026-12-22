@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 能力 parcel_ship：用户寄件登记 → 店员受理 → 已寄出。 */
+/** 用户寄件登记、店员受理与寄出。 */
 public final class ParcelShipStore {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

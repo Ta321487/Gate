@@ -76,9 +76,19 @@ class PortalHomeStyleTests(unittest.TestCase):
     def test_mall_shop_ok_other_clamped(self) -> None:
         self.assertIn("DOM-SHOP", MALL_PORTAL_HOME_DOMAINS)
         self.assertEqual(normalize_portal_home_style("mall"), "mall")
+        self.assertEqual(normalize_portal_home_style("mallrail"), "mallrail")
+        self.assertEqual(normalize_portal_home_style("malldeck"), "malldeck")
         self.assertEqual(
             resolve_portal_home_style("DOM-SHOP", "mall", "seed"),
             "mall",
+        )
+        self.assertEqual(
+            resolve_portal_home_style("DOM-SHOP", "mallrail", "seed"),
+            "mallrail",
+        )
+        self.assertEqual(
+            resolve_portal_home_style("DOM-SHOP", "malldeck", "seed"),
+            "malldeck",
         )
         self.assertEqual(
             resolve_portal_home_style("DOM-FOOD", "mall", "seed"),
@@ -86,6 +96,10 @@ class PortalHomeStyleTests(unittest.TestCase):
         )
         self.assertEqual(
             resolve_portal_home_style("DOM-LIBRARY", "mall", "seed"),
+            "cards",
+        )
+        self.assertEqual(
+            resolve_portal_home_style("DOM-LIBRARY", "malldeck", "seed"),
             "cards",
         )
         # 学生包不写 DOM-* 时 domain 可能空；手选 mall 不得被空串降成 cards
@@ -113,6 +127,46 @@ class PortalHomeStyleTests(unittest.TestCase):
         self.assertEqual(spec["portal_home_style"], "mall")
         # mall 不强制登录版式
         self.assertNotEqual(spec.get("auth_template"), "mall")
+
+    def test_mall_variants_wired_in_skeleton(self) -> None:
+        """mallrail/malldeck：下拉可选手选；骨架含搜下主类/分组左栏与分类过多分流。"""
+        from pathlib import Path
+
+        from app.bake.themes import MALL_PORTAL_HOME_STYLE_IDS, PORTAL_HOME_STYLES
+
+        ids = {x["id"] for x in PORTAL_HOME_STYLES}
+        self.assertTrue({"mall", "mallrail", "malldeck"} <= ids)
+        self.assertEqual(MALL_PORTAL_HOME_STYLE_IDS, frozenset({"mall", "mallrail", "malldeck"}))
+
+        root = Path(__file__).resolve().parents[2] / "skeletons/baseline/frontend/src"
+        vue = (root / "views/user/PortalHome.vue").read_text(encoding="utf-8")
+        setup = (root / "views/user/PortalHome.setup.js").read_text(encoding="utf-8")
+        css = (root / "views/user/PortalHome.css").read_text(encoding="utf-8")
+        self.assertIn("isMallHome", vue)
+        self.assertIn("malldeck", vue)
+        self.assertIn("mallrail", vue)
+        self.assertIn("deckPrimaryCats", vue)
+        self.assertIn("deckMoreCats", vue)
+        self.assertIn("mallRailGroups", vue)
+        self.assertIn("DECK_PRIMARY_MAX", setup)
+        self.assertIn("buildDeckCats", setup)
+        self.assertIn("buildRailCats", setup)
+        self.assertIn("preferredDeckDimension", setup)
+        self.assertIn("goDeckSearch", setup)
+        self.assertIn(".mall-deck-head", css)
+        self.assertIn("data-mall='mallrail'", css)
+
+        routes = (root / "utils/menuRoutes.js").read_text(encoding="utf-8")
+        layout = (root / "layouts/PortalLayout.vue").read_text(encoding="utf-8")
+        self.assertIn("isMallPortalHomeStyle", routes)
+        self.assertIn("malldeck", routes)
+        # 布局 stage 不得再叠一层轮播（否则搜下主类被挤到横幅下面）
+        self.assertIn("isMallPortalHomeStyle", layout)
+        self.assertIn("malldeck", layout)
+        self.assertNotRegex(
+            layout,
+            r"style !== 'editorial' && style !== 'mall'\s*\n",
+        )
 
     def test_mall_cats_tint_follows_brand_not_ink(self):
         """分类条禁止用 portal-ink 半透磨出工业灰（空横幅时尤其像工厂默认条）。"""

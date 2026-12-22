@@ -205,7 +205,7 @@ public class GuestbookStore {
         return get(key == null ? 0L : key.longValue());
     }
 
-    /** 商品详情问答（挂 item_id）；多店时只出买家通道，避免与商家↔平台留言串台。 */
+    /** 商品详情问答；多店时只显示买家提问。 */
     public static Map<String, Object> pageByItem(long itemId, int page, int size) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("list", List.of());

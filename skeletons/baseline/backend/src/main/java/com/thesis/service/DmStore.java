@@ -125,12 +125,12 @@ public class DmStore {
             if (self == null) return out;
             String sql;
             if (self.superAdmin) {
-                // 总管：买家 + 入驻商家（禁止无过滤全站，否则用户端「联系商家」会列出买家）
+                // 总管平台客服：只联系买家（商家↔买家走店铺客服；总管↔商家/买家走留言）
                 sql = "SELECT username, nickname, role, avatar_url, staff_post, super_admin FROM sys_user "
                         + "WHERE username<>? AND (enabled IS NULL OR enabled=1) "
                         + "AND IFNULL(super_admin,0)=0 "
-                        + "AND (role<>'admin' OR (role='admin' AND IFNULL(staff_post,'')='shop_merchant')) "
-                        + "ORDER BY role DESC, id ASC LIMIT ?";
+                        + "AND role<>'admin' "
+                        + "ORDER BY id ASC LIMIT ?";
                 return db().query(sql, (rs, i) -> mapPeer(rs), u, lim);
             }
             if (isMerchant(self)) {

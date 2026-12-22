@@ -116,7 +116,7 @@ import PortalSideRail from '../components/PortalSideRail.vue'
 import { portalFooterCopy } from '../utils/domainFlavor.js'
 import { printCurrentPage } from '../utils/printPage.js'
 import { getSchema, menuLabel, schemaLabels, schemaMenus } from '../utils/domainSchema.js'
-import { portalBrandHomePath, userMenuPath } from '../utils/menuRoutes.js'
+import { isMallPortalHomeStyle, portalBrandHomePath, userMenuPath } from '../utils/menuRoutes.js'
 import { navItemActive } from '../utils/navOverflow.js'
 import {
   ACCOUNT_KEYS,
@@ -195,8 +195,8 @@ const nameInitial = computed(() => {
 })
 const hasStage = computed(() => {
   const style = String(APP_DELIVERED?.portalHomeStyle || '').trim()
-  // editorial/mall 首页自带轮播；其余（含场次选座主页）走布局 PortalCarousel = 管理端广告位（库空才垫预置）
-  return style !== 'editorial' && style !== 'mall'
+  // editorial / 商城货架（mall|mallrail|malldeck）首页自带轮播；其余走布局 PortalCarousel
+  return style !== 'editorial' && !isMallPortalHomeStyle(style)
 })
 
 const GUEST_MENU_KEYS = new Set(['home', 'archive', 'content', 'guestbook', 'slots'])
@@ -288,6 +288,9 @@ const showCartBadge = computed(() =>
 const homePath = computed(() => portalBrandHomePath())
 const globalSearchOn = computed(() => {
   if (!getSchema()?.listCrosscut?.globalSearch) return false
+  // malldeck 首页已有「搜下主类」，顶栏再放一格会叠两套搜索
+  const style = String(APP_DELIVERED?.portalHomeStyle || '').trim()
+  if (style === 'malldeck' && (route.path === '/home' || route.path === '/')) return false
   const menus = [...schemaMenus('user'), ...schemaMenus('admin')]
   return menus.some((m) => m.key === 'archive')
 })

@@ -1,4 +1,4 @@
-﻿package com.thesis.capability;
+package com.thesis.capability;
 
 import com.thesis.common.BizCodeIssuer;
 
@@ -20,9 +20,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/**
- * 能力 order_lines：购物车 + 多明细订单。
- */
+/** 购物车与多明细订单。 */
 public final class OrderStore {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -55,7 +53,7 @@ public final class OrderStore {
         enabled = !CART.isBlank() && !ORDER.isBlank() && !LINE.isBlank();
         useQuota = quota;
         AddressStore.resetCache();
-        // 履约列随本系统 schema 建表，禁止运行时补餐饮/物流超集
+        // 履约相关列建表时带上，运行中不再补列。
     }
 
     public static void unbind() {
@@ -100,16 +98,12 @@ public final class OrderStore {
         return unitPriceOf(item);
     }
 
-    /** 档案单价：挂 flash_price 时窗内用活动价，否则 author/price_yuan。 */
+    /** 有限时价时用活动价，否则用原价。 */
     public static double unitPriceOf(Map<String, Object> item) {
         return ArchiveStore.effectiveUnitPrice(item);
     }
 
-    /**
-     * 行计价快照（unit / qty / weight / lineYuan）。
-     * 称重岛开启时委托 WeighSaleStore；未开或出包 prune 掉称重后走件数×单价，
-     * 禁止把 priceLine 抹成档案行本身（档案无 lineYuan，下单会 NPE）。
-     */
+    /** 启用称重时按称重计价；否则按件数×单价，行金额不能丢。 */
     public static Map<String, Object> priceLineOf(Map<String, Object> item, int qty, Map<String, Object> extra) {
         if (WeighSaleStore.enabled()) {
             return WeighSaleStore.priceLine(item, qty, extra);
@@ -470,7 +464,7 @@ public final class OrderStore {
         if (LoyaltyStore.anyEnabled()) {
             priceSnap = LoyaltyStore.previewPrice(subtotal, username, coupon);
             payable = ((Number) priceSnap.get("payableYuan")).doubleValue();
-            // 在线支付仍扣账户余额；演示收银台未接微信/支付宝商户接口
+            
             if (LoyaltyStore.isWalletEnabled() && !Boolean.TRUE.equals(priceSnap.get("balanceEnough"))) {
                 throw new IllegalStateException(String.valueOf(priceSnap.getOrDefault(
                         "message",
@@ -946,7 +940,7 @@ public final class OrderStore {
 
     /**
      * 影院卖品加购：附加 order_line（line_kind=snack）并扣卖品库存、累加订单金额。
-     * snacks 项：{id|snackId, qty}；空列表为 no-op。
+     * 加购小食列表；空列表不处理。
      */
     public static void attachCinemaSnacks(long orderId, List<Map<String, Object>> snacks) {
         if (!enabled || orderId <= 0 || snacks == null || snacks.isEmpty()) return;
@@ -2120,7 +2114,7 @@ public final class OrderStore {
     }
 
     private static void ensureDeliveryColumns() {
-        // no-op：履约列随本系统 schema 建表，禁止运行时补跨域超集
+        // 履约相关列建表时带上，运行中不再补列。
     }
 
     private static void ensureLoyaltyColumns() {

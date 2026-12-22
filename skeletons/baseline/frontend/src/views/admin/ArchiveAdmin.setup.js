@@ -65,7 +65,7 @@ const contentThicken = computed(() => getSchema()?.contentThicken || {})
 const interactThicken = computed(() => getSchema()?.interactThicken || {})
 const datingRejectReasonOn = computed(() => !!interactThicken.value.datingRejectReason)
 const datingAlbumAuditOn = computed(() => !!interactThicken.value.datingAlbumAudit)
-// 拼车扩展：校区字典 / 途经点 / 拼车说明 / 同行偏好 / 行李 / 出发提醒 ——
+// 拼车相关扩展字段。
 const carpoolCampusDictOn = computed(() => !!interactThicken.value.carpoolCampusDict)
 const carpoolViaPointsOn = computed(() => !!interactThicken.value.carpoolViaPoints)
 const carpoolShareNoteOn = computed(() => !!interactThicken.value.carpoolShareNote)

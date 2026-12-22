@@ -1,7 +1,4 @@
-/**
- * 个人中心 /「我的」脸：构图差，不是只换色。
- * 挂在 [data-account-face]；功能块仍由页面按交付菜单渲染。
- */
+
 
 [data-account-face] {
   --af-radius: var(--portal-radius, 12px);

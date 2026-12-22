@@ -32,15 +32,15 @@
         ORDER BY id ASC
         LIMIT #{limit}
     </select>
-    <!-- 店铺客服·总管选人：买家 + 入驻商家，禁止无过滤全站 -->
+    <!-- 店铺客服·总管选人：只买家（商家通道另走；禁混入驻商家） -->
     <select id="selectShopCsAdminPeers" resultType="map">
         SELECT username, nickname, role, IFNULL(avatar_url,'') AS avatarUrl,
                IFNULL(staff_post,'') AS staffPost, IFNULL(super_admin,0) AS superAdmin
         FROM sys_user
         WHERE username&lt;&gt;#{me} AND (enabled IS NULL OR enabled=1)
           AND IFNULL(super_admin,0)=0
-          AND (role&lt;&gt;'admin' OR (role='admin' AND IFNULL(staff_post,'')='shop_merchant'))
-        ORDER BY role DESC, id ASC
+          AND role&lt;&gt;'admin'
+        ORDER BY id ASC
         LIMIT #{limit}
     </select>
     <select id="selectConversationPeers" resultType="map">

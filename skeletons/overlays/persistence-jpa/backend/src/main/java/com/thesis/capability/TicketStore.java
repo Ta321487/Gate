@@ -19,13 +19,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
-/**
- * 能力 ticket_flow（±quota ±deadline）：单据申请/审核/完结。
- * <ul>
- *   <li>archive 模式：关联档案表占用库存（默认 borrow + book）</li>
- *   <li>standalone 模式：自由填写标题/地点（报修等，无库存）</li>
- * </ul>
- */
+/** 单据的申请、审核与完结；可关联资料占库存，或自由填写报修类标题地点。 */
 public final class TicketStore {
 
     public static final int LOAN_DAYS = 14;
@@ -136,7 +130,7 @@ public final class TicketStore {
         bind(ticketTable, true, true);
     }
 
-    /** archive 模式；媒资收藏等可关 quota/deadline */
+    
     public static void bind(String ticketTable, boolean quota, boolean deadline) {
         bind(ticketTable, quota, deadline, false, false);
     }
@@ -1930,7 +1924,7 @@ public final class TicketStore {
         return MODE == Mode.ARCHIVE;
     }
 
-    /** archive 模式：按档案 id 申请 */
+    
     public static Map<String, Object> apply(String username, long itemId) {
         return apply(username, itemId, "", null, null, null, null, null);
     }
@@ -1982,7 +1976,7 @@ public final class TicketStore {
         return TicketDeriveOps.rowQty(m);
     }
 
-    /** standalone 模式：报修等；优先用楼栋/房间/类型 FK，地点由房间拼出 */
+    
     public static Map<String, Object> applyStandalone(
             String username,
             String title,
@@ -2291,17 +2285,17 @@ public final class TicketStore {
         TicketDeriveOps.appendProgress(ticketId, status, operator, remark);
     }
 
-    /** 默认借期（天）：thesis 配置，缺省 LOAN_DAYS */
+    /** 默认借期（天）；未配置时用 LOAN_DAYS */
     public static int loanDays() {
         return bizLoanDays;
     }
 
-    /** 每人在途单据上限：thesis 配置，缺省 MAX_ACTIVE */
+    /** 每人在途单据上限；未配置时用 MAX_ACTIVE */
     public static int maxActive() {
         return bizMaxActive;
     }
 
-    /** 逾期预估单价：thesis 配置，缺省 FINE_PER_DAY */
+    /** 逾期预估单价；未配置时用 FINE_PER_DAY */
     public static double finePerDay() {
         return bizFinePerDay;
     }
@@ -3376,7 +3370,7 @@ public final class TicketStore {
     }
 
     static void ensureL1Columns() {
-        // no-op：单据扩展列随本系统 schema 建表，禁止运行时补审级超集
+        // 单据扩展列建表时带上，运行中不再补列。
     }
 
     /** CRM 等：申请后补写可选列 */

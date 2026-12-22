@@ -1,4 +1,4 @@
-/** 登录/注册版式：优先应用交付配置，其次 .env */
+
 
 import { APP_DELIVERED } from '../appDelivered.js'
 
@@ -42,7 +42,7 @@ export const AUTH_TEMPLATES = [
 
 const IDS = new Set(AUTH_TEMPLATES.map((t) => t.id))
 
-/** 选定登录版式（交付配置优先） */
+
 export function pickAuthTemplate() {
   const fromDelivered = (APP_DELIVERED?.authTemplate || '').trim()
   if (fromDelivered && IDS.has(fromDelivered)) return fromDelivered

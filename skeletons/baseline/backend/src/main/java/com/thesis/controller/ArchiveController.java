@@ -47,7 +47,7 @@ public class ArchiveController {
             @RequestParam(required = false, defaultValue = "false") boolean deletedOnly,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month,
-            /** 为 true 时只返回窗内活动价商品（需挂 flash_price）；门户限时特价区用 */
+            /** 有限时价时用活动价，否则用原价。 */
             @RequestParam(required = false, defaultValue = "false") boolean promoActive,
             @RequestParam(required = false, defaultValue = "false") boolean includeDeleted,
             HttpSession session) {

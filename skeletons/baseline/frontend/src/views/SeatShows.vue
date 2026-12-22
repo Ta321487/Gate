@@ -7,7 +7,7 @@
   >
     <!-- 演艺皮：大麦式首页货架 -->
     <template v-if="isPerformance && mode === 'list'">
-      <!-- 头图：布局 PortalCarousel（管理端广告位）；本页只分类 + 分栏货架 -->
+      <!-- 按分类分块展示海报列表。 -->
       <nav
         v-if="categories.length"
         class="perf-cats"
@@ -267,7 +267,7 @@ const filteredList = computed(() => {
   return rankShows(rows.filter((s) => Number(s.categoryId) === Number(activeCatId.value)))
 })
 
-/** 按管理端分类分栏；统一竖海报格，避免 feat+rail 空列 */
+/** 按分类分块展示海报列表。 */
 const SHELF_POSTER_LIMIT = 8
 const shelves = computed(() => {
   const shows = list.value || []
@@ -491,7 +491,7 @@ onMounted(load)
   --poster-c: linear-gradient(160deg, #4c1d95 0%, #1a1820 75%);
 }
 
-/* —— 演艺货架：广告轮播在布局；本页分类 + 分栏 —— */
+/* 按分类分块展示海报列表。 */
 /* 分类少：均分；多：单行横滑（不对折成墙） */
 .perf-cats {
   display: flex;

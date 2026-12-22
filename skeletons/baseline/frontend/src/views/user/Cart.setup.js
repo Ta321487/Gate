@@ -472,7 +472,7 @@ async function openCheckout() {
       form.deliveryType = extras.pickupType
     }
     if (extras.allergyNote && isFood.value) form.tasteNote = extras.allergyNote
-    // 资料「下单备注偏好」→ 结算备注预填（可改）；忌与忌口串台
+    // 资料里的默认备注填到结算备注，可改。
     const prefRemark = String(extras.defaultRemark || '').trim()
     if (prefRemark) form.remark = prefRemark
     // 资料默认收货信息只预填「新增地址」草稿，结算页不再摊开手填

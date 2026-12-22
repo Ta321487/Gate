@@ -13,20 +13,62 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/** 上传目录：读写共用同一绝对路径，避免 file:uploads/ 相对 cwd 找不到文件。 */
+/** 上传文件目录。 */
 public final class UploadStorage {
     private UploadStorage() {}
 
     public static Path root() {
-        Path dir = Paths.get(System.getProperty("user.dir", "."), "uploads")
-                .toAbsolutePath()
-                .normalize();
+        Path cwd = Paths.get(System.getProperty("user.dir", ".")).toAbsolutePath().normalize();
+        Path chosen = resolveUploadsRoot(cwd);
         try {
-            Files.createDirectories(dir);
+            Files.createDirectories(chosen);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return dir;
+        return chosen;
+    }
+
+    /** 确定 uploads 实际路径。 */
+    static Path resolveUploadsRoot(Path cwd) {
+        Path base = cwd == null
+                ? Paths.get(".").toAbsolutePath().normalize()
+                : cwd.toAbsolutePath().normalize();
+        Path atCwd = base.resolve("uploads");
+        Path underBackend = base.resolve("backend").resolve("uploads");
+        boolean nestedPopulated = isPopulatedUploads(underBackend);
+        boolean directPopulated = isPopulatedUploads(atCwd);
+        if (nestedPopulated && !directPopulated) {
+            return underBackend;
+        }
+        if (directPopulated) {
+            return atCwd;
+        }
+        boolean projectRoot = Files.isRegularFile(base.resolve("backend").resolve("pom.xml"))
+                || (Files.isDirectory(base.resolve("backend")) && Files.isDirectory(base.resolve("frontend")));
+        if (projectRoot) {
+            return underBackend;
+        }
+        return atCwd;
+    }
+
+    private static boolean isPopulatedUploads(Path dir) {
+        if (dir == null || !Files.isDirectory(dir)) {
+            return false;
+        }
+        Path demo = dir.resolve("demo");
+        if (Files.isDirectory(demo)) {
+            try (var stream = Files.list(demo)) {
+                if (stream.findAny().isPresent()) {
+                    return true;
+                }
+            } catch (IOException ignored) {
+            }
+        }
+        try (var stream = Files.list(dir)) {
+            return stream.anyMatch(p -> Files.isRegularFile(p) || Files.isDirectory(p));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     public static Path avatars() {
@@ -39,16 +81,13 @@ public final class UploadStorage {
         return dir;
     }
 
-    /** Spring ResourceHandler 用的 file:///.../uploads/ */
+    /** 静态资源路径前缀。 */
     public static String resourceLocation() {
         String loc = root().toUri().toString();
         return loc.endsWith("/") ? loc : loc + "/";
     }
 
-    /**
-     * 生成 URL 安全文件名：时间戳 + 短 UUID + 扩展名。
-     * 避免中文/空格/井号等原名直接进 /uploads/xxx 导致前端 &lt;img&gt; 404。
-     */
+    /** 生成上传后的文件名。 */
     public static String safeStoredName(String originalFilename) {
         String ext = "";
         String raw = originalFilename == null ? "" : originalFilename.trim();

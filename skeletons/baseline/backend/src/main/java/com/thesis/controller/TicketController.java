@@ -102,7 +102,7 @@ public class TicketController {
                 return R.ok(created);
             }
             long itemId = Long.parseLong(String.valueOf(body.get("itemId") != null ? body.get("itemId") : body.get("bookId")));
-            // 成绩模块：成绩异议/更正申请入口按时限关（未开时为 no-op）
+            // 成绩异议入口按时限关闭；未开则跳过。
             GradeScoreStore.assertObjectionOpen(uid, itemId);
             String remark = str(body.get("remark"));
             if (remark.isBlank()) remark = str(body.get("content"));

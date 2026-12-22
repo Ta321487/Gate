@@ -5,10 +5,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.*;
 
-/**
- * standalone 报修壳：楼栋/区域 + 房间/终端 + 类型 下拉数据源。
- * 表名由 DomainRuntimeBinder 按领域注入，空表名表示未启用。
- */
+/** 报修等场景的楼栋、房间与类型下拉数据；表名由启动配置注入，空表名表示未启用。 */
 public final class TicketLookupStore {
 
     private static String SITE = "";
@@ -17,7 +14,7 @@ public final class TicketLookupStore {
     private static String SITE_LABEL = "楼栋";
     private static String UNIT_LABEL = "房间";
     private static String TYPE_LABEL = "类型";
-    /** 空串表示管理端隐藏容量列；宿舍等可写「床位数」。 */
+    /** 容量列名；空则管理端不显示该列。 */
     private static String UNIT_CAPACITY_LABEL = "容量";
 
     private TicketLookupStore() {}

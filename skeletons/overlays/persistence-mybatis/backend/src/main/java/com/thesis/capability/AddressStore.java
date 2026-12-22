@@ -8,9 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 收货地址簿：商城 / 点餐 / 交易壳共用。
- */
+/** 收货地址，下单时选用。 */
 public final class AddressStore {
 
     private static Boolean tableReady;

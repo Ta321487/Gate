@@ -1,20 +1,79 @@
 <template>
   <div class="home" :data-home="homeStyle">
-    <!-- 商城货架：分类栏 + Banner + 新品 -->
-    <template v-if="homeStyle === 'mall'">
-      <div class="mall">
-        <section class="mall-hero" aria-label="分类与推荐">
-          <aside class="mall-cats" aria-label="商品分类">
-            <button
-              v-for="c in mallCategories"
-              :key="c.id"
-              type="button"
-              class="mall-cat"
-              @click="goCategory(c)"
-            >
-              {{ c.name }}
-            </button>
-            <p v-if="!mallCategories.length" class="mall-cat-empty">暂无分类</p>
+    <!-- 商城货架：分类栏 + Banner + 新品（mall / mallrail / malldeck） -->
+    <template v-if="isMallHome">
+      <div class="mall" :data-mall="homeStyle">
+        <template v-if="homeStyle === 'malldeck'">
+          <section class="mall-deck-head" aria-label="搜索与分类">
+            <form class="mall-deck-search" @submit.prevent="goDeckSearch">
+              <input
+                v-model="deckQuery"
+                type="search"
+                class="mall-deck-input"
+                placeholder="搜索名称"
+              />
+              <button type="submit" class="mall-deck-go">搜索</button>
+            </form>
+            <div class="mall-deck-cats" aria-label="主类入口">
+              <button
+                v-for="c in deckPrimaryCats"
+                :key="'dp' + c.id"
+                type="button"
+                class="mall-deck-cat"
+                @click="goCategory(c)"
+              >{{ c.name }}</button>
+              <el-dropdown v-if="deckMoreCats.length" trigger="click">
+                <button type="button" class="mall-deck-cat mall-deck-more">更多</button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item
+                      v-for="c in deckMoreCats"
+                      :key="'dm' + c.id"
+                      @click="goCategory(c)"
+                    >{{ c.name }}</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+              <p v-if="!deckPrimaryCats.length" class="mall-cat-empty">暂无分类</p>
+            </div>
+          </section>
+        </template>
+
+        <section
+          class="mall-hero"
+          :class="{ 'mall-hero--deck': homeStyle === 'malldeck', 'mall-hero--rail': homeStyle === 'mallrail' }"
+          aria-label="分类与推荐"
+        >
+          <aside
+            v-if="homeStyle !== 'malldeck'"
+            class="mall-cats"
+            aria-label="商品分类"
+          >
+            <template v-if="homeStyle === 'mallrail' && mallRailGroups.length">
+              <div v-for="g in mallRailGroups" :key="g.dim" class="mall-cat-group">
+                <p class="mall-cat-dim">{{ g.dim }}</p>
+                <button
+                  v-for="c in g.items"
+                  :key="c.id"
+                  type="button"
+                  class="mall-cat"
+                  @click="goCategory(c)"
+                >{{ c.name }}</button>
+              </div>
+            </template>
+            <template v-else>
+              <button
+                v-for="c in mallCategories"
+                :key="c.id"
+                type="button"
+                class="mall-cat"
+                @click="goCategory(c)"
+              >{{ c.name }}</button>
+            </template>
+            <p
+              v-if="homeStyle === 'mallrail' ? !mallRailGroups.length && !mallCategories.length : !mallCategories.length"
+              class="mall-cat-empty"
+            >暂无分类</p>
           </aside>
           <div class="mall-banner" aria-roledescription="carousel" aria-label="首页推荐">
             <button
@@ -24,7 +83,6 @@
               :style="mallBannerStyle"
               @click="onMallBanner"
             >
-              <!-- 有图也叠标题/导语；禁只在无图 fallback 才露字（管理端导语否则用户侧空白） -->
               <div class="mall-banner-copy" :class="{ 'mall-banner-copy--plain': !mallBannerSrc }">
                 <p class="mall-banner-kicker">{{ mallBannerTitle }}</p>
                 <p v-if="mallBannerLead" class="mall-banner-lead">{{ mallBannerLead }}</p>
@@ -114,7 +172,7 @@
           </div>
         </section>
 
-        <!-- 挂 flash_price 且有窗内活动价才出；点进详情按下单活动价走 -->
+        <!-- 有限时价时用活动价，否则用原价。 -->
         <section v-if="flashOn && mallFlashProducts.length" class="mall-flash" aria-label="限时特价">
           <div class="mall-new-hd">
             <h2 class="mall-new-title">{{ mallFlashTitle }}</h2>
@@ -153,7 +211,7 @@
       </div>
     </template>
 
-    <!-- 默认首页：品牌首屏 + 主行动 + 短链轨（禁止功能方卡墙） -->
+<!-- 默认首页：品牌首屏 + 主行动 + 短链轨（禁止功能方卡墙） -->
     <template v-else-if="homeStyle !== 'editorial'">
       <section class="cards-hero" aria-label="门户首屏">
         <div class="cards-hero-panel">

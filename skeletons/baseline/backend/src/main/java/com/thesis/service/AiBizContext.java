@@ -17,10 +17,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * AI 助手只读业务摘录：意图词 + {@code Store.enabled} 才调用现有 API。
- * 禁止另写 SQL / 下单改状态；未开能力自动跳过（其它域不是「没写死就废」）。
- */
+/** 根据提问摘录只读业务数据供助手回答；不另写 SQL、不改订单状态。 */
 public final class AiBizContext {
 
     private static final int LIMIT = 5;

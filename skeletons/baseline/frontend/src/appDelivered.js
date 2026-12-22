@@ -1,6 +1,4 @@
-/**
- * 课题交付配置（文案 / 菜单 / 能力）。由生成写入，一般无需手改。
- */
+
 export const APP_DELIVERED = {
   title: '',
   theme: 'lib-ink',

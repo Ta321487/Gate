@@ -8,10 +8,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
 
-/**
- * 忠诚度：账户余额 / 积分 / 满减 / 会员成长（能力开关；未接微信/支付宝商户接口）。
- * 优惠券开关仅作标志；算价与生命周期一律走 {@link CouponStore}。
- */
+/** 账户余额、积分、满减与会员成长；优惠券算价与生命周期见 CouponStore。 */
 public final class LoyaltyStore {
 
     private static boolean walletEnabled;

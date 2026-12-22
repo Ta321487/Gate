@@ -17,15 +17,12 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/**
- * 能力 archive：分类 + 业务对象 CRUD / 检索 / 库存字段。
- * 默认表名兼容 LIBRARY（category / book）；其它领域可 bind 换表。
- */
+/** 分类、业务资料与库存的查询和维护。 */
 public final class ArchiveStore {
 
     private static String CAT = "category";
     private static String ITEM = "book";
-    /** 逻辑键 author/isbn 对应的物理列（见 domain-archive-columns.json） */
+    /** 作者、书号等字段对应的数据库列名。 */
     private static String COL_AUTHOR = "author";
     private static String COL_ISBN = "isbn";
     private static Boolean hasStartAt;
@@ -146,7 +143,7 @@ public final class ArchiveStore {
         return ArchivePriceOps.listUnitPrice(item, false);
     }
 
-    /** 窗内活动价，否则原价。未挂 flash_price 时等同 listUnitPrice。下单路径严格校验。 */
+    /** 有限时价时用活动价，否则用原价。 */
     public static double effectiveUnitPrice(Map<String, Object> item) {
         return ArchivePriceOps.effectiveUnitPrice(item);
     }
@@ -190,15 +187,12 @@ public final class ArchiveStore {
         return ArchivePriceOps.stockShortageTitled(title, remain);
     }
 
-    /**
-     * 库存口径默认「库存」；有单据时由 TicketCopy 覆盖。
-     * 此处不读单据资源文件，避免无单据包留下已删资源名。
-     */
+    /** 库存展示默认叫「库存」，有借还单据时用单据文案覆盖。 */
     private static void loadStockLabelFromResource() {
-        // no-op：保留调用点，标签缺省见 STOCK_LABEL / configureStockLabel
+        // 库存标签走配置。
     }
 
-    /** 换表（新领域薄落地时调用一次） */
+    /** 切换分类表与资料表（换业务时调用一次）。 */
     public static void bind(String categoryTable, String itemTable) {
         if (categoryTable != null && !categoryTable.isBlank()) CAT = categoryTable.trim();
         if (itemTable != null && !itemTable.isBlank()) ITEM = itemTable.trim();
@@ -227,7 +221,7 @@ public final class ArchiveStore {
         COL_ISBN = DomainResourceJson.str(root, "isbnColumn", "isbn");
     }
 
-    /** 物理列名（SQL）；API JSON 仍用逻辑键 author / isbn */
+    /** 数据库列名；接口 JSON 仍用 author / isbn。 */
     public static String authorColumn() {
         return COL_AUTHOR == null || COL_AUTHOR.isBlank() ? "author" : COL_AUTHOR;
     }
@@ -350,10 +344,7 @@ public final class ArchiveStore {
         return multiCategoryEnabled && ITEM_CAT != null && !ITEM_CAT.isBlank();
     }
 
-    /**
-     * 市面多维筛：同维 OR、跨维 AND；无维列或单 id 时按勾选 OR/单点。
-     * 禁止对每个 id 一律 AND EXISTS（勾「减脂+哑铃」会空列表）。
-     */
+    /** 多维筛选：同一维度内任选其一即可，不同维度要同时满足。 */
     private static void appendMultiCategoryFilter(
             StringBuilder where, List<Object> args, List<Long> rawIds) {
         List<Long> cids = new ArrayList<>();
@@ -673,13 +664,7 @@ public final class ArchiveStore {
         return null;
     }
 
-    /**
-     * 门户用户发布档案：默认即时上架；开启「先审后发」时 status=pending_review。
-     * owner_username 固定登录名（「我的」归属）。
-     * author 可填业务字段（如联系人）；未传则仍用登录名。
-     * stock 可填余座等；未传或非法则 1。
-     * 正文走 isbn 逻辑键（论坛 richtext 可为 HTML）；站长下架走 soft-delete。
-     */
+    /** 正文存在内容字段中；站长下架为软删除。 */
     public static Map<String, Object> addUserPost(String username, String title, String body, long categoryId) {
         return addUserPost(username, title, body, categoryId, null, null, false);
     }
@@ -1455,7 +1440,7 @@ public final class ArchiveStore {
         return m == null ? null : enrichItem(m);
     }
 
-    /** 启事浏览计数 +1（无 view_count 列时 no-op）。 */
+    /** 启事浏览次数加一；没有该列就跳过。 */
     public static void bumpViewCount(long id) {
         if (id <= 0 || !hasItemColumn("view_count")) return;
         try {
@@ -1512,7 +1497,7 @@ public final class ArchiveStore {
         return out;
     }
 
-    /** 媒资播放次数 +1（无 play_count 列时 no-op）。 */
+    /** 播放次数加一；没有该列就跳过。 */
     public static void bumpPlayCount(long id) {
         if (id <= 0 || !hasItemColumn("play_count")) return;
         try {
@@ -2667,7 +2652,7 @@ public final class ArchiveStore {
 
     /**
      * 合同/许可/年检：日期列临近到期前 N 天站内信提醒管理端（每档一次）。
-     * N 来自 TicketStore.notifyArchiveExpireDays；缺列或未开则 no-op。
+     * 到期前提醒天数；缺列或未开则跳过。
      */
     public static void addTrainHours(long id, double hours) {
         if (id <= 0 || !(hours > 0)) return;

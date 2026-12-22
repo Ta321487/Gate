@@ -34,9 +34,7 @@
 </template>
 
 <script setup>
-/**
- * 登录/注册壳：版式由 VITE_AUTH_TEMPLATE / 交付配置决定；氛围图来自 appDelivered.authHero。
- */
+/** 登录与注册页外壳：版式与背景图由课题配置决定。 */
 import { computed, onMounted, ref, watch } from 'vue'
 import { APP_DELIVERED } from '../appDelivered.js'
 
@@ -50,9 +48,9 @@ const props = defineProps({
   sub: { type: String, default: '' },
   note: { type: String, default: '' },
   watermark: { type: String, default: '' },
-  /** 注册等字段多时加宽面板，便于分栏 */
+  /** 注册字段较多时加宽面板，方便左右排开。 */
   wide: { type: Boolean, default: false },
-  /** 系统外观可配登录背景；优先于交付氛围图 */
+  /** 可单独指定登录背景图。 */
   bgUrl: { type: String, default: '' },
 })
 
@@ -98,6 +96,56 @@ watch(heroSrc, (src) => probeHero(src))
   color: var(--portal-ink, #15202b);
   /* 与门户同底：干净浅底，不用双光晕模板脸 */
   background: var(--portal-bg, #f4f6f5);
+}
+/* 登录（非注册 wide）：常见笔记本高度内收紧，避免 center 单栏表单顶出内滚动条 */
+.auth:not([data-wide="1"]) {
+  padding: 16px 20px;
+}
+.auth:not([data-wide="1"]) .panel {
+  padding: 28px 30px 20px;
+}
+.auth:not([data-wide="1"]) .panel-hd p {
+  margin-bottom: 16px;
+}
+.auth:not([data-wide="1"]) .panel-ft {
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.auth:not([data-wide="1"]) .note {
+  margin-top: 8px;
+}
+.auth:not([data-wide="1"])[data-auth="center"] .brand {
+  padding: 2px 10px 6px;
+}
+.auth:not([data-wide="1"])[data-auth="center"] .eyebrow {
+  margin-bottom: 6px;
+}
+.auth:not([data-wide="1"])[data-auth="center"] .title {
+  margin-bottom: 6px;
+  font-size: clamp(24px, 3vw, 32px);
+}
+/* 简介须全文可见，禁止 line-clamp 吞字；偏长时靠字号/行高收高度 */
+.auth:not([data-wide="1"])[data-auth="center"] .lead {
+  margin: 0 auto;
+  font-size: 12.5px;
+  line-height: 1.45;
+  max-width: 34em;
+}
+.auth:not([data-wide="1"])[data-auth="center"] .panel {
+  padding: 18px 24px 14px;
+}
+.auth:not([data-wide="1"])[data-auth="center"] .panel-hd h2 {
+  font-size: 22px;
+  margin-bottom: 4px;
+}
+.auth:not([data-wide="1"])[data-auth="center"] .panel-hd p {
+  margin-bottom: 12px;
+}
+.auth:not([data-wide="1"])[data-auth="ribbon"] .brand {
+  padding: 20px 24px 16px;
+}
+.auth:not([data-wide="1"])[data-auth="ledge"] {
+  padding: 12px 20px 20px;
 }
 .auth[data-hero='0'] {
   background:

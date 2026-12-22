@@ -422,7 +422,7 @@ async function onPrimary() {
     captchaFailHintOn.value = false
     clearRegisterDraft()
     const asMerchant = shopMarketplace.value && form.accountType === 'merchant'
-    // 开了激活闸：商家也必须先回显激活码并进激活页，禁止「待审核」吞掉激活导致注册卡死
+    // 需要激活时先走激活页。
     if (res.data?.mustActivateEmail || res.data?.activationCode) {
       const code = res.data?.activationCode
       const activateMsg = code

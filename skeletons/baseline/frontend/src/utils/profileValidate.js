@@ -15,7 +15,7 @@ export function checkEmail(val) {
   return EMAIL.test(v) ? '' : '邮箱格式不正确'
 }
 
-/** @returns {string} 错误文案，空串表示通过 */
+/** @returns {string} 校验错误文案；空表示通过 */
 export function validateProfileFormats(phone, extras = {}) {
   const p = checkPhone(phone)
   if (p) return p

@@ -1,4 +1,4 @@
-/** 地址簿标签：仅带 addressBook 特征的交易壳使用 */
+
 import { hasTrait } from './domainSchema.js'
 
 const FOOD_TAGS = ['家', '学校', '公司', '宿舍', '其它']

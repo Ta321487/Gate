@@ -11,10 +11,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/**
- * 进销存：管理端入库/出库登记，即时调整档案 stock 并写流水。
- * 可选报废 scrap、盘点 count（按课题需要启用）。
- */
+/** 管理端入库、出库登记，调整库存并写流水；可含报废与盘点。 */
 public class StockIoStore {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

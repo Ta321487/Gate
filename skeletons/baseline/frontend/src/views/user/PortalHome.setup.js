@@ -17,7 +17,7 @@ import {
   secondsUntil,
   useNowTick,
 } from '../../utils/useCountdown.js'
-import { userMenuPath } from '../../utils/menuRoutes.js'
+import { isMallPortalHomeStyle, userMenuPath } from '../../utils/menuRoutes.js'
 import { isGuestBrowseEnabled, isLoggedIn, requireLogin } from '../../utils/session.js'
 
 const router = useRouter()
@@ -32,13 +32,16 @@ const lead = computed(
 )
 const loggedIn = computed(() => isLoggedIn())
 const guestBrowse = computed(() => isGuestBrowseEnabled())
+const DECK_PRIMARY_MAX = 6
+
 const homeStyle = computed(() => {
   const s = (APP_DELIVERED?.portalHomeStyle || import.meta.env.VITE_PORTAL_HOME_STYLE || 'cards')
     .toString()
     .trim()
-  if (s === 'editorial' || s === 'mall') return s
+  if (s === 'editorial' || isMallPortalHomeStyle(s)) return s
   return 'cards'
 })
+const isMallHome = computed(() => isMallPortalHomeStyle(homeStyle.value))
 
 const FLAVOR_NEWS = {
   blog: { kicker: 'NEWS & UPDATES', title: '资讯动态', claim: '记录与分享本站原创内容' },
@@ -128,6 +131,10 @@ async function loadNews() {
 }
 
 const mallCategories = ref([])
+const mallRailGroups = ref([])
+const deckPrimaryCats = ref([])
+const deckMoreCats = ref([])
+const deckQuery = ref('')
 const mallProducts = ref([])
 const mallHot = ref([])
 const mallIndex = ref(0)
@@ -280,17 +287,97 @@ function mapMallCard(row) {
  * 门户侧栏：有「品类」维时只挂品类（用途/目标留给目录多选，避免扁列表像子菜单）。
  * 无「品类」维（如训练目标+器材类型）时挂全部分类，侧栏可点、点完进列表带筛。
  */
-function mallRailCategories(raw) {
+function catItemCount(c) {
+  const n = Number(c?.itemCount ?? c?.bookCount ?? 0)
+  return Number.isFinite(n) ? n : 0
+}
+
+function sortCatsByTraffic(rows) {
+  return [...rows].sort(
+    (a, b) =>
+      catItemCount(b) - catItemCount(a) ||
+      String(a.name || '').localeCompare(String(b.name || ''), 'zh'),
+  )
+}
+
+function mapCatRow(c) {
+  return {
+    id: c.id,
+    name: c.name || '分类',
+    dimension: String(c.dimension || '').trim(),
+  }
+}
+
+/** 有双维时：搜下主类优先「器材/品类/类型」维；否则取条目最多的维。无维=扁平。 */
+function preferredDeckDimension(rows) {
+  const dims = []
+  const seen = new Set()
+  for (const c of rows) {
+    const d = String(c.dimension || '').trim()
+    if (!d || seen.has(d)) continue
+    seen.add(d)
+    dims.push(d)
+  }
+  if (!dims.length) return ''
+  const prefer = dims.find((d) => /器材|品类|类型|类目|分类/.test(d))
+  if (prefer) return prefer
+  let best = dims[0]
+  let bestN = -1
+  for (const d of dims) {
+    const n = rows.filter((c) => String(c.dimension || '').trim() === d).length
+    if (n > bestN) {
+      bestN = n
+      best = d
+    }
+  }
+  return best
+}
+
+function buildDeckCats(raw) {
   const rows = (Array.isArray(raw) ? raw : []).filter((c) => c && c.id != null)
   const hasDim = rows.some((c) => String(c.dimension || '').trim())
-  const rail = hasDim
-    ? rows.filter((c) => {
-        const d = String(c.dimension || '').trim()
-        return !d || d === '品类'
-      })
-    : rows
-  const list = (rail.length ? rail : rows).slice(0, 12)
-  return list.map((c) => ({ id: c.id, name: c.name || '分类' }))
+  let pool = rows
+  if (hasDim) {
+    const dim = preferredDeckDimension(rows)
+    const inDim = rows.filter((c) => String(c.dimension || '').trim() === dim)
+    pool = inDim.length ? inDim : rows
+  }
+  const sorted = sortCatsByTraffic(pool).map(mapCatRow)
+  return {
+    primary: sorted.slice(0, DECK_PRIMARY_MAX),
+    more: sorted.slice(DECK_PRIMARY_MAX),
+  }
+}
+
+/** 分组左栏：有维按维分组；无维扁平可滚。不过硬截成 12 导致「显示不全」。 */
+function buildRailCats(raw) {
+  const rows = (Array.isArray(raw) ? raw : []).filter((c) => c && c.id != null)
+  const hasDim = rows.some((c) => String(c.dimension || '').trim())
+  if (!hasDim) {
+    return { groups: [], flat: sortCatsByTraffic(rows).map(mapCatRow) }
+  }
+  const order = []
+  const bag = new Map()
+  for (const c of rows) {
+    const d = String(c.dimension || '').trim() || '分类'
+    if (!bag.has(d)) {
+      bag.set(d, [])
+      order.push(d)
+    }
+    bag.get(d).push(c)
+  }
+  const groups = order.map((dim) => ({
+    dim,
+    items: sortCatsByTraffic(bag.get(dim) || []).map(mapCatRow),
+  }))
+  return { groups, flat: [] }
+}
+
+/** 经典 mall 左栏扁平列表（兼容）。 */
+function mallRailCategories(raw) {
+  const { flat, groups } = buildRailCats(raw)
+  if (flat.length) return flat
+  return groups.flatMap((g) => g.items)
 }
 
 async function loadMall() {
@@ -298,7 +385,12 @@ async function loadMall() {
   try {
     const catRes = await http.get('/api/categories')
     const cats = catRes.data || catRes || []
-    mallCategories.value = mallRailCategories(cats)
+    const deck = buildDeckCats(cats)
+    deckPrimaryCats.value = deck.primary
+    deckMoreCats.value = deck.more
+    const rail = buildRailCats(cats)
+    mallRailGroups.value = rail.groups
+    mallCategories.value = rail.flat.length ? rail.flat : mallRailCategories(cats)
   } catch {
     mallCategories.value = []
   }
@@ -342,6 +434,16 @@ function goArchive() {
   router.push('/archive')
 }
 
+function goDeckSearch() {
+  const q = String(deckQuery.value || '').trim()
+  if (!loggedIn.value && guestBrowse.value) {
+    requireLogin(router)
+    return
+  }
+  const query = q ? { q } : {}
+  router.push({ path: '/archive', query })
+}
+
 function goCategory(cat) {
   if (!cat?.id) {
     goArchive()
@@ -382,7 +484,7 @@ function goProduct(item) {
 
 onMounted(() => {
   if (homeStyle.value === 'editorial') loadNews()
-  if (homeStyle.value === 'mall') {
+  if (isMallHome.value) {
     loadMall().then(() => startMallRotate())
   }
 })

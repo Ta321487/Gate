@@ -53,6 +53,7 @@ import {
   requireLogin,
 } from '../../utils/session.js'
 import { APP_DELIVERED } from '../../appDelivered.js'
+import { isMallPortalHomeStyle } from '../../utils/menuRoutes.js'
 import { shouldShowDetailAttr } from '../../utils/detailAttrWhen.js'
 
 const router = useRouter()
@@ -355,7 +356,7 @@ const cardDetailFields = computed(() => {
     'title', 'author', 'category', 'stock', 'coverUrl',
     'mutexCode', 'checkinCode', 'startAt', 'endAt', 'applyDeadlineAt',
   ])
-  // 挂 product_spec 时规格进短签，避免与 schema 字段重复堆行
+  // 有规格时用短标签展示，避免和字段列表重复。
   if (productSpecOn.value) {
     const src = getSchema()?.entities?.archive?.productSpecSource || 'specNote'
     skip.add(src === 'isbn' ? 'isbn' : 'specNote')
@@ -2147,7 +2148,7 @@ function preferArchiveItemPage() {
   if (isSeatSelectMode.value) return isPerformanceFace()
   if (hasCap('order_lines')) return true
   const home = String(APP_DELIVERED?.portalHomeStyle || '').trim()
-  if (home === 'mall') return true
+  if (isMallPortalHomeStyle(home)) return true
   const trade = String(APP_DELIVERED?.tradeSurfaceStyle || '').trim()
   if (trade) return true
   const borrow = String(APP_DELIVERED?.borrowSurfaceStyle || '').trim()

@@ -10,8 +10,9 @@ import NoticeDetail from '../views/NoticeDetail.vue'
 import NoticesAdmin from '../views/admin/NoticesAdmin.vue'
 import { APP_DELIVERED } from '../appDelivered.js'
 import { hasTrait, getSchema } from '../utils/domainSchema.js'
+import { isMallPortalHomeStyle } from '../utils/menuRoutes.js'
 
-/** 收货地址簿：仅带 addressBook 特征的交易壳，勿挂到酒店预约等 */
+/** 收货地址，下单时选用。 */
 function domainNeedsAddressBook() {
   return hasTrait('addressBook')
 }
@@ -163,7 +164,7 @@ function withPortalHub(baseRoutes) {
     const style = String(APP_DELIVERED?.portalHomeStyle || '').trim()
     const red = kids.find((c) => c.path === '' && c.redirect != null)
     if (red) {
-      if (style === 'editorial' || style === 'mall') {
+      if (style === 'editorial' || isMallPortalHomeStyle(style)) {
         red.redirect = '/home'
       } else {
         const home = String(APP_DELIVERED?.schema?.labels?.userHomePath || '').trim()
@@ -184,7 +185,7 @@ function withPortalHub(baseRoutes) {
   return routes
 }
 
-/** 留言板路由：有 guestbook 能力时挂门户与管理端入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withGuestbookRoutes(baseRoutes) {
   if (!hasCap('guestbook')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -469,7 +470,7 @@ function withAiAssistantRoutes(baseRoutes) {
   return routes
 }
 
-/** 问卷：有 survey 能力时挂门户与管理端入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withSurveyRoutes(baseRoutes) {
   if (!hasCap('survey')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -503,7 +504,7 @@ function withSurveyRoutes(baseRoutes) {
   return routes
 }
 
-/** 投票评选：有 vote 能力时挂门户与管理端入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withVoteRoutes(baseRoutes) {
   if (!hasCap('vote')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -537,7 +538,7 @@ function withVoteRoutes(baseRoutes) {
   return routes
 }
 
-/** 文库：有 doclib 能力时挂门户与管理端入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withDoclibRoutes(baseRoutes) {
   if (!hasCap('doclib')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -569,7 +570,7 @@ function withDoclibRoutes(baseRoutes) {
   return routes
 }
 
-/** 时间银行：有 timebank 能力时挂门户与管理端入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withTimebankRoutes(baseRoutes) {
   if (!hasCap('timebank')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -616,7 +617,7 @@ function withTimebankRoutes(baseRoutes) {
   return routes
 }
 
-/** 本地签章：有 e_sign 能力时挂门户与管理端 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withESignRoutes(baseRoutes) {
   if (!hasCap('e_sign')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -638,7 +639,7 @@ function withESignRoutes(baseRoutes) {
   return routes
 }
 
-/** 进销存：有 stock_io 能力时挂管理端入出库 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withStockIoRoutes(baseRoutes) {
   if (!hasCap('stock_io')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -661,7 +662,7 @@ function withStockIoRoutes(baseRoutes) {
   return routes
 }
 
-/** 借用族加厚：额度 / 占用 / 材料清单。有对应能力才挂路由。 */
+/** 按课题启用的功能补路由入口。 */
 function withBorrowThickenRoutes(baseRoutes) {
   const needLedger = hasCap('balance_ledger')
   const needOccupy = hasCap('occupy_span')
@@ -727,7 +728,7 @@ function withSeatSelectRoutes(baseRoutes) {
   return routes
 }
 
-/** 在线考试：有 exam 能力时挂门户与管理端入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withExamRoutes(baseRoutes) {
   if (!hasCap('exam')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -841,7 +842,7 @@ function withListingDealRoutes(baseRoutes) {
   return routes
 }
 
-/** 收藏夹：有 favorites 能力时挂门户入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withFavoritesRoutes(baseRoutes) {
   if (!hasCap('favorites')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -858,7 +859,7 @@ function withFavoritesRoutes(baseRoutes) {
   return routes
 }
 
-/** 一对一私信：有 dm 能力时挂门户 + 管理端（办理岗回复） */
+/** 本功能启用时挂门户与管理端入口。 */
 function withDmRoutes(baseRoutes) {
   if (!hasCap('dm')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -904,7 +905,7 @@ function withMyArchiveRoutes(baseRoutes) {
   return routes
 }
 
-/** 浏览历史：有 browse_history 能力时挂门户入口 */
+/** 本功能启用时挂门户与管理端入口。 */
 function withBrowseHistoryRoutes(baseRoutes) {
   if (!hasCap('browse_history')) return baseRoutes
   const routes = cloneRoutes(baseRoutes)
@@ -1334,7 +1335,7 @@ function pickRoutes() {
   else if (useSlotShell()) routes = withPortalHub(slotRoutes)
   else if (useArchiveOnlyShell()) routes = withPortalHub(archiveOnlyRoutes)
   else routes = baselineRoutes
-  // 能力补路由：用 reduce 串联，避免再嵌套括号漏加/多加导致 vite/esbuild 直接炸
+  // 按课题启用的功能补路由入口。
   const enrichers = [
     withGuestbookRoutes,
     withItemCommentRoutes,

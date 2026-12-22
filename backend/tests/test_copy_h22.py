@@ -29,6 +29,9 @@ class CopyH22Tests(unittest.TestCase):
         self.assertIn("请输入支付密码（至少 4 位）", cart)
         self.assertNotIn("任意", cart)
         self.assertIn("仍扣", cart)
+        # 余额行已有「充值」；不足提示勿再叠「去充值」
+        self.assertIn("账户余额不足，请先充值", cart)
+        self.assertNotIn("去充值", cart)
 
     def test_grade_notice_no_demo_lib(self) -> None:
         sql = (

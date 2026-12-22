@@ -110,7 +110,7 @@
 </template>
 
 <script setup>
-/** 登录页：入口模式与身份控件读应用交付配置 */
+/** 登录页：入口模式与身份控件读课题配置。 */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -201,7 +201,7 @@ const sub = computed(() => {
       : `使用总管或${subLabel.value}账号进入后台`
   }
   if (entrySide.value === 'staff') return '使用岗位账号进入作业台'
-  // 多店：跟域角色名（商城买家/商家，影院观影者/主办方），禁止写死买家商家
+  // 多店登录副标题跟角色名走。
   if (marketplace.value) {
     return (
       String(labels.marketplaceLoginSub || '').trim() ||
@@ -476,7 +476,7 @@ onMounted(async () => {
       }
     }
   } catch { /* ignore */ }
-  // 已有 schema.appName / 交付标题时勿被 /api/meta 的「毕设系统」盖掉
+  // 登录页：入口模式与身份控件读课题配置。
   const hasName = !!(labels.appName || APP_DELIVERED.title)
   if (!hasName) {
     try {
@@ -492,7 +492,7 @@ onMounted(async () => {
     } catch { /* ignore */ }
   }
   // 分端时已登录用户打开对方登录页 → 按角色回跳（须服务端会话仍有效）
-  // 未激活时停在登录页：否则回跳首页会被激活闸弹回，返回登录点了也回不去
+  // 需要激活时先走激活页。
   const token = localStorage.getItem('token')
   if (token && !mustActivateEmail()) {
     try {
@@ -519,7 +519,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.form { display: flex; flex-direction: column; gap: 14px; }
+.form { display: flex; flex-direction: column; gap: 10px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .extras-row {
   display: flex;
@@ -604,7 +604,7 @@ onMounted(async () => {
   opacity: 0.55;
 }
 .submit {
-  margin-top: 8px;
+  margin-top: 4px;
   width: 100%;
   height: var(--portal-control-h, 40px) !important;
   border-radius: var(--portal-btn-radius, 10px) !important;

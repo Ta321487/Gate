@@ -87,7 +87,7 @@ public class TicketDashboardController {
                 m.put("todoScopedByRole", false);
             }
         }
-        // 无单据包 prune 掉 TicketStore 后不要再调 dashboard（会变成 putAll(null) 把 KPI 写成 0）
+        
 
         if (OrderStore.enabled()) {
             String ownerFilter = merchantScoped ? uid : null;

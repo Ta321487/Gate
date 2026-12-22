@@ -73,7 +73,7 @@ const router = useRouter()
 const labels = computed(() => schemaLabels())
 const pageLead = computed(() => {
   let lead = String(labels.value.messagesPageLead || '').trim()
-  // 多店商城不得残留「预约」串台；管理端也走本页
+  // 新订单、售后与系统通知。
   if (getSchema()?.shopMarketplace && (!lead || /预约|待受理申请/.test(lead))) {
     return '新订单、售后与系统通知。'
   }

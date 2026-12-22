@@ -1,131 +1,131 @@
 package com.thesis.config;
 
 /**
- * 本课题业务规则与功能开关（档案表位、下拉、订单等）。
- * <p>按本课题需求生成；需要调整业务口径时改这里的常量即可。</p>
+ * 表名、数量上限和功能开关。
+ * <p>要改规则就改这里的常量。</p>
  */
 public final class AppPolicy {
 
     private AppPolicy() {}
 
-    // ---------- 档案 / 订单 / 预约表位 ----------
-    /** 档案分类表名 */
+    // ---------- 相关表名 ----------
+    /** 分类表 */
     public static final String ARCHIVE_CATEGORY_TABLE = "category";
-    /** 档案条目表名 */
+    /** 业务主表 */
     public static final String ARCHIVE_ITEM_TABLE = "book";
-    /** 档案标签表名；空串表示未启用标签 */
+    /** 标签表；空=未开 */
     public static final String ARCHIVE_TAG_TABLE = "";
-    /** 档案条目-标签关联表；空串表示未启用 */
+    /** 条目与标签关联表；空=未开 */
     public static final String ARCHIVE_ITEM_TAG_TABLE = "";
-    /** 购物车表名；空串表示未启用订单 */
+    /** 购物车表；空=未开订单 */
     public static final String ORDER_CART_TABLE = "";
-    /** 订单主表名 */
+    /** 订单表 */
     public static final String ORDER_TABLE = "";
-    /** 订单明细表名 */
+    /** 订单明细表 */
     public static final String ORDER_LINE_TABLE = "";
-    /** 可预约时段表名 */
+    /** 可预约时段表 */
     public static final String SLOT_TABLE = "";
-    /** 预约记录表名 */
+    /** 预约记录表 */
     public static final String RESERVATION_TABLE = "";
-    /** 下拉主数据：楼栋 / 站点表 */
+    /** 楼栋/站点表 */
     public static final String LOOKUP_SITE_TABLE = "";
-    /** 下拉主数据：房间 / 单元表 */
+    /** 房间/单元表 */
     public static final String LOOKUP_UNIT_TABLE = "";
-    /** 下拉主数据：类型表 */
+    /** 类型表 */
     public static final String LOOKUP_TYPE_TABLE = "";
 
-    // ---------- 下拉展示标签 ----------
-    /** 楼栋 / 站点列展示名 */
+    // ---------- 下拉列名 ----------
+    /** 楼栋/站点列名 */
     public static final String LOOKUP_SITE_LABEL = "楼栋";
-    /** 房间 / 单元列展示名 */
+    /** 房间/单元列名 */
     public static final String LOOKUP_UNIT_LABEL = "房间";
-    /** 单元容量列展示名；空串表示隐藏该列 */
+    /** 容量列名；空=不显示 */
     public static final String LOOKUP_UNIT_CAPACITY_LABEL = "容量";
-    /** 类型列展示名 */
+    /** 类型列名 */
     public static final String LOOKUP_TYPE_LABEL = "类型";
 
-    // ---------- 数值阈值 ----------
-    /** 库存预警阈值（件） */
+    // ---------- 数量与天数 ----------
+    /** 库存预警件数 */
     public static final int STOCK_WARN_BELOW = 10;
-    /** 每消费一元赠送的积分 */
+    /** 消费一元送多少积分 */
     public static final int POINTS_EARN_PER_YUAN = 1;
-    /** 预约开始前可免费取消的时限（小时）；0 表示不限制 */
+    /** 开始前几小时内可免费取消；0=不限 */
     public static final int CANCEL_FREE_HOURS = 0;
-    /** 预约改约次数上限；0 表示不限制 */
+    /** 最多改约几次；0=不限 */
     public static final int RESCHEDULE_MAX_TIMES = 0;
-    /** 预约开始前站内信提醒（分钟）；0 表示关闭 */
+    /** 开始前多少分钟站内信提醒；0=关 */
     public static final int REMIND_AHEAD_MINUTES = 0;
-    /** 爽约次数上限；0 表示不限制 */
+    /** 爽约次数上限；0=不限 */
     public static final int NO_SHOW_LIMIT = 0;
     /** 签到迟到宽限（分钟） */
     public static final int LATE_GRACE_MINUTES = 15;
-    /** 挂号退号截止（开诊前分钟）；0 表示不额外限制 */
+    /** 开诊前几分钟截止退号；0=不额外限制 */
     public static final int HOSPITAL_CANCEL_CUTOFF_MINUTES = 0;
-    /** 同就诊人每日限号；0 表示不限制 */
+    /** 同一就诊人每天限号；0=不限 */
     public static final int HOSPITAL_ID_LIMIT_PER_DAY = 0;
-    /** 论坛每日发帖上限；0 表示不限制 */
+    /** 每天最多发帖数；0=不限 */
     public static final int FORUM_DAILY_POST_LIMIT = 0;
-    /** 文库每日下载上限；0 表示不限制 */
+    /** 文库每天下载上限；0=不限 */
     public static final int DOCLIB_DAILY_DOWNLOAD_LIMIT = 0;
-    /** 标精华时奖励作者的积分；0 表示不奖 */
+    /** 标精华时奖励作者多少积分；0=不奖 */
     public static final int ESSENCE_POINTS_REWARD = 0;
-    /** 每日登录奖励积分数 */
+    /** 每天登录送多少积分 */
     public static final int POINTS_CHECK_IN_AMOUNT = 10;
-    /** 内容举报处理时限（天）；0 表示不设时限 */
+    /** 举报处理时限（天）；0=不设 */
     public static final int REPORT_HANDLE_DAYS = 0;
-    /** 车位小时费率（元）；0 表示未启用时长计费 */
+    /** 车位每小时多少元；0=不计时费 */
     public static final int PARKING_HOURLY_YUAN = 0;
-    /** 车位超时加收默认金额（元）；0 表示未启用 */
+    /** 超时加收默认金额；0=未开 */
     public static final int PARKING_OVERTIME_YUAN = 0;
-    /** 会议室最低预约时长（分钟）；0 表示不限制 */
+    /** 会议室最少约多久（分钟）；0=不限 */
     public static final int MEETING_MIN_DURATION_MINUTES = 0;
-    /** 美业改约手续费默认金额（元）；0 表示未启用 */
+    /** 改约手续费默认金额；0=未开 */
     public static final int SALON_RESCHEDULE_FEE_YUAN = 0;
-    /** 客房延迟退房加收默认金额（元）；0 表示未启用 */
+    /** 延迟退房加收默认金额；0=未开 */
     public static final int HOTEL_LATE_CHECKOUT_FEE_YUAN = 0;
-    /** 租车里程超支加收默认金额（元）；0 表示未启用 */
+    /** 里程超支加收默认金额；0=未开 */
     public static final int CARRENT_MILEAGE_OVER_FEE_YUAN = 0;
-    /** 仪器机时超时加收默认金额（元）；0 表示未启用 */
+    /** 机时超时加收默认金额；0=未开 */
     public static final int INSTRUMENT_OVERTIME_YUAN = 0;
-    /** 连续登录失败达此次数后进入冷却 */
+    /** 连续登错几次后暂时锁住 */
     public static final int AUTH_LOCK_MAX_ATTEMPTS = 5;
-    /** 登录失败冷却时长（分钟） */
+    /** 锁住多少分钟 */
     public static final int AUTH_LOCK_MINUTES = 15;
-    /** 密码最长有效天数；0 表示不强制定期更换 */
+    /** 密码最多用多少天；0=不强制换 */
     public static final int AUTH_PASSWORD_MAX_DAYS = 0;
-    /** 勾选记住登录时会话延长天数 */
+    /** 勾选记住登录后延长几天 */
     public static final int AUTH_REMEMBER_DAYS = 7;
-    /** 注册与改密的最短密码长度 */
+    /** 密码最短位数 */
     public static final int AUTH_PASSWORD_MIN_LENGTH = 6;
-    /** 前端闲置超时提示参考（分钟） */
+    /** 多久没操作提示重新登录（分钟） */
     public static final int AUTH_SESSION_IDLE_MINUTES = 30;
-    /** 同账号同时有效会话上限；超出踢最旧 */
+    /** 同一账号最多同时在线几个 */
     public static final int AUTH_MAX_SESSIONS = 5;
-    /** 注册是否必须邀请码；1=必须 */
+    /** 注册要不要邀请码；1=要 */
     public static final int AUTH_REQUIRE_INVITE = 0;
-    /** 注册后是否须站内激活码；1=必须 */
+    /** 注册后要不要激活；1=要 */
     public static final int AUTH_REQUIRE_EMAIL_ACTIVATE = 1;
 
-    // ---------- 功能开关（按本课题启用） ----------
-    /** 档案软删除（标记删除，不物理抹掉） */
+    // ---------- 功能开关 ----------
+    /** 删除只做标记，不直接清库 */
     public static final boolean ARCHIVE_SOFT_DELETE = false;
-    /** 允许用户自行发布档案内容 */
+    /** 用户可以自己发布内容 */
     public static final boolean ARCHIVE_USER_PUBLISH = false;
-    /** 用户发布需审核后上架 */
+    /** 用户发布先审再上架 */
     public static final boolean ARCHIVE_PUBLISH_REVIEW = false;
-    /** 档案变更日志 */
+    /** 资料变更记录 */
     public static final boolean ARCHIVE_LOG_ENABLED = false;
-    /** 店铺入驻 / 多商家市集 */
+    /** 多商家入驻 */
     public static final boolean SHOP_MARKETPLACE = false;
-    /** 库存低于阈值时提醒 */
+    /** 库存偏低时提醒 */
     public static final boolean STOCK_WARN_NOTIFY = false;
-    /** 进销存流水 */
+    /** 进出货流水 */
     public static final boolean STOCK_IO_ENABLED = false;
     /** 钱包余额 */
     public static final boolean WALLET_ENABLED = false;
-    /** 积分账户 */
+    /** 积分 */
     public static final boolean POINTS_ENABLED = false;
-    /** 积分直接抵付 */
+    /** 积分可抵钱 */
     public static final boolean POINTS_PAY_ENABLED = false;
     /** 订单评价 */
     public static final boolean ORDER_REVIEW_ENABLED = false;
@@ -147,46 +147,46 @@ public final class AppPolicy {
     public static final boolean POST_MUTE_ENABLED = false;
     /** 内容举报 */
     public static final boolean CONTENT_REPORT_ENABLED = false;
-    /** 发帖/跟帖本地敏感词拦截 */
+    /** 发帖跟帖拦敏感词 */
     public static final boolean CONTENT_SENSITIVE_FILTER = false;
-    /** 跟帖 @登录名 站内信提醒 */
+    /** 跟帖 @别人 时站内信提醒 */
     public static final boolean CONTENT_MENTION_NOTIFY = false;
-    /** 专栏/分类订阅与更新站内信 */
+    /** 订阅专栏/分类，有更新发站内信 */
     public static final boolean CONTENT_CATEGORY_FOLLOW = false;
     /** 博客新评论通知作者 */
     public static final boolean CONTENT_COMMENT_AUTHOR_NOTIFY = false;
-    /** 博客友情链接栏 */
+    /** 博客友情链接 */
     public static final boolean CONTENT_FRIEND_LINKS = false;
-    /** 影音播放进度与完播标记 */
+    /** 播放进度和是否看完 */
     public static final boolean CONTENT_PLAY_PROGRESS = false;
-    /** 影音选集分集列表 */
+    /** 选集分集 */
     public static final boolean CONTENT_MEDIA_EPISODE = false;
-    /** 片单只读分享码 */
+    /** 片单分享码（只读） */
     public static final boolean CONTENT_SHARE_CODE = false;
     public static final boolean CONTENT_FAVORITE_GROUP = false;
-    /** 文库章节目录与版本记录 */
+    /** 文库章节和版本 */
     public static final boolean CONTENT_DOCLIB_CHAPTER = false;
     /** 文库纠错与侵权投诉 */
     public static final boolean CONTENT_DOCLIB_FEEDBACK = false;
-    /** 文库热门标签云 */
+    /** 文库热门标签 */
     public static final boolean CONTENT_DOCLIB_TAG_CLOUD = false;
-    /** 文库预览/权限/限额/审核/水印 */
+    /** 文库预览、权限、限额、审核、水印 */
     public static final boolean CONTENT_DOCLIB_DOWNLOAD_GATE = false;
-    /** 文库下载扣积分/点券 */
+    /** 下载扣积分/点券 */
     public static final boolean CONTENT_DOCLIB_POINTS_DOWNLOAD = false;
-    /** 精华帖奖励积分 */
+    /** 精华帖送积分 */
     public static final boolean CONTENT_ESSENCE_POINTS_REWARD = false;
-    /** 每日登录奖励积分 */
+    /** 每天登录送积分 */
     public static final boolean POINTS_CHECK_IN_ENABLED = false;
-    /** 内容举报原因字典 */
+    /** 举报原因选项 */
     public static final boolean CONTENT_REPORT_REASON_DICT = false;
     /** 评论举报 */
     public static final boolean CONTENT_COMMENT_REPORT = false;
     /** 评论仅粉丝可见 */
     public static final boolean CONTENT_FOLLOWERS_ONLY_COMMENT = false;
-    /** 投稿审过站内信通知 */
+    /** 投稿通过后站内信通知 */
     public static final boolean CONTENT_PUBLISH_APPROVE_NOTIFY = false;
-    /** 私信走店铺客服（买家只能选商家） */
+    /** 私信只能找商家客服 */
     public static final boolean DM_SHOP_CS = false;
     /** 本地签章 */
     public static final boolean E_SIGN_ENABLED = false;
@@ -200,36 +200,36 @@ public final class AppPolicy {
     public static final boolean VOTE_ENABLED = false;
     /** 时间银行 */
     public static final boolean TIMEBANK_ENABLED = false;
-    /** 审核通过时兑入时间币 */
+    /** 审核通过时兑时间币 */
     public static final boolean TIMEBANK_REDEEM_ON_APPROVE = false;
     /** 成绩分数 */
     public static final boolean GRADE_SCORES_ENABLED = false;
-    /** 余额流水账 */
+    /** 余额流水 */
     public static final boolean BALANCE_LEDGER_ENABLED = false;
-    /** 审核通过时扣减余额 */
+    /** 审核通过时扣余额 */
     public static final boolean BALANCE_LEDGER_DEBIT_ON_APPROVE = false;
-    /** 预约须填写备注 */
+    /** 预约必须写备注 */
     public static final boolean SLOT_REQUIRE_REMARK = false;
-    /** 预约须管理端确认 */
+    /** 预约要管理员确认 */
     public static final boolean SLOT_REQUIRE_CONFIRM = false;
-    /** 办结后允许用户评价 */
+    /** 办完后可以评价 */
     public static final boolean SLOT_ALLOW_RATING = false;
-    /** 预约黑名单与申诉 */
+    /** 预约黑名单和申诉 */
     public static final boolean RESERVE_BLACKLIST_ENABLED = false;
-    /** 号源满时可候补 */
+    /** 号满了可以候补 */
     public static final boolean HOSPITAL_WAITLIST_ENABLED = false;
-    /** 就诊人多档案 */
+    /** 可维护多个就诊人 */
     public static final boolean PATIENT_PROFILE_ENABLED = false;
     /** 停车次卡 */
     public static final boolean PARKING_PASS_ENABLED = false;
-    /** 会议结束后须上传纪要附件 */
+    /** 散会后要上传纪要 */
     public static final boolean MEETING_MINUTES_REQUIRED = false;
-    /** 客房预约须勾选入住须知 */
+    /** 订房须勾选入住须知 */
     public static final boolean HOTEL_NOTICE_REQUIRED = false;
-    /** 仪器机时预约须勾选培训合格 */
+    /** 约机时须勾选已培训 */
     public static final boolean INSTRUMENT_TRAINING_REQUIRED = false;
-    /** 删除、驳回须带确认标记 */
+    /** 删除、驳回要再确认一次 */
     public static final boolean SENSITIVE_CONFIRM = false;
-    /** 一级佣金台账 */
+    /** 一级佣金 */
     public static final boolean COMMISSION_ENABLED = false;
 }

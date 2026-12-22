@@ -17,7 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 能力 archive_log：挂档案的打卡/随访/评估记录。 */
+/** 挂在业务资料上的打卡、随访或评估记录。 */
 public final class ArchiveLogStore {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

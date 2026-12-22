@@ -12,7 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 能力 parcel_shelf：驿站货架/柜格编码维护。 */
+/** 驿站货架与柜格编码维护。 */
 public final class ParcelShelfStore {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");

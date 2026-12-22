@@ -44,11 +44,7 @@ export function railShortLabel(label, key = '') {
 
 const CHROME_ALWAYS = new Set(['messages', 'profile', 'home', 'ai_assistant'])
 
-/**
- * 账户·个人向（交付菜单挂了才出）：进账户短页 / 市集右侧栏。
- * 头像下拉只留「账户短页入口 / 资料 / 退出」，禁止把本集合平铺成长下拉。
- * 借阅单、工单、排片、试卷等业务链不进此集合。
- */
+/** 账户相关入口：菜单里配置了才显示。 */
 export const ACCOUNT_KEYS = new Set([
   'favorites',
   'addresses',
@@ -111,10 +107,7 @@ export const ACCOUNT_HUB_GROUPS = [
   },
 ]
 
-/**
- * 从交付菜单抽出账户向入口（保持相对顺序），供「我的」短页。
- * @param {Array<{ key: string, to?: string, label?: string }>} menuItems
- */
+/** 账户相关入口：菜单里配置了才显示。 */
 export function collectAccountHubItems(menuItems) {
   const list = Array.isArray(menuItems) ? menuItems.filter((m) => m && m.key && m.to) : []
   return list.filter((m) => ACCOUNT_KEYS.has(m.key))
@@ -152,7 +145,7 @@ export function groupAccountHubItems(hubItems) {
 export function domainGroupFromDelivered(delivered = APP_DELIVERED) {
   const g = String(delivered?.domainGroup || '').trim()
   if (g) return g
-  // 旧包兜底：只认构图键，禁止按业务域名硬分支
+  // 按页面构图选导航，不按业务名硬分。
   const trade = String(delivered?.tradeSurfaceStyle || '').trim()
   if (trade === 'shelfgrid' || trade === 'menuboard' || trade === 'showtime') return 'trade'
   return 'fallback'

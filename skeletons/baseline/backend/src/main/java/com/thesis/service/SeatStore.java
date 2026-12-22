@@ -106,7 +106,7 @@ public class SeatStore {
         return Math.max(lo, Math.min(hi, v));
     }
 
-    /** 场次档案 seatRows / seatCols；缺省 6×8，上限 15×16。 */
+    /** 座位行列，默认 6×8，最多 15×16。 */
     public static int rowsOf(Map<String, Object> show) {
         return clamp(toInt(show == null ? null : show.get("seatRows"), DEFAULT_ROWS), 1, MAX_ROWS);
     }

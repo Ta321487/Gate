@@ -118,7 +118,7 @@
 </template>
 
 <script setup>
-/** 门户全局 AI 助手：右下角悬浮 + 小弹窗（能力与整页一致，形态跟市面客服） */
+/** 门户右下角 AI 助手悬浮窗。 */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

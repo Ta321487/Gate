@@ -1,4 +1,4 @@
-﻿package com.thesis.capability;
+package com.thesis.capability;
 
 import com.thesis.common.BizCodeIssuer;
 
@@ -18,9 +18,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/**
- * 能力 slot_reserve：资源时段库存占坑（有别于本人已选时段相交）。
- */
+/** 资源可预约时段与名额占用。 */
 public final class SlotStore {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
