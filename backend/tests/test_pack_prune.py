@@ -815,14 +815,19 @@ public final class AiBizContext {
             tickets_vue = fe_dst / "views/admin/TicketsAdmin.vue"
             tickets_vue.write_text("<template></template>\n", encoding="utf-8")
             prune_student_pack(dest, spec)
+            # 无 ticket_flow：工作台改名为 AdminDashboard（policy_lean），不得再留 Ticket* 文件名
             self.assertTrue(
+                (java_dst / "controller/AdminDashboardController.java").is_file()
+            )
+            self.assertTrue((fe_dst / "views/admin/AdminDashboard.vue").is_file())
+            self.assertFalse(
                 (java_dst / "controller/TicketDashboardController.java").is_file()
             )
-            self.assertTrue((fe_dst / "views/admin/TicketDashboard.vue").is_file())
+            self.assertFalse((fe_dst / "views/admin/TicketDashboard.vue").is_file())
             self.assertTrue((fe_dst / "components/DashboardCharts.vue").is_file())
             self.assertFalse((java_dst / "capability/TicketStore.java").is_file())
             rt = router.read_text(encoding="utf-8")
-            self.assertIn("TicketDashboard.vue", rt)
+            self.assertIn("AdminDashboard.vue", rt)
             self.assertIn("path: 'dashboard'", rt)
             self.assertNotIn("TicketsAdmin.vue", rt)
             self.assertEqual(scan_forbidden_island_files(dest, spec), [])
@@ -923,6 +928,30 @@ public final class AiBizContext {
         self.assertIn("http://example.com/path", out)
         self.assertIn("const y = 2;", out)
         self.assertIn("const z = 3;", out)
+
+    def test_scrub_rewrites_architecture_javadoc_to_student_voice(self) -> None:
+        """类头说明书腔改成学生可写注释，不是只删留白。"""
+        src = (
+            "/**\n"
+            " * 能力 archive：分类 + 业务对象 CRUD / 检索 / 库存字段。\n"
+            " * 默认表名兼容 LIBRARY（category / book）；其它领域可 bind 换表。\n"
+            " */\n"
+            "public final class ArchiveStore {}\n"
+            "/** 收货地址簿：商城 / 点餐 / 交易壳共用。 */\n"
+            "public final class AddressStore {}\n"
+            "/** 注册等字段多时加宽面板，便于分栏 */\n"
+            "const wide = true\n"
+        )
+        out = scrub_factory_notes_from_source(src)
+        self.assertNotIn("能力 archive", out)
+        self.assertNotIn("LIBRARY", out)
+        self.assertNotIn("bind 换表", out)
+        self.assertNotIn("交易壳", out)
+        self.assertNotIn("分栏", out)
+        self.assertIn("分类、业务资料与库存", out)
+        self.assertIn("收货地址，下单时选用", out)
+        self.assertIn("方便左右排开", out)
+        self.assertIn("public final class ArchiveStore", out)
 
     def test_scrub_factory_notes_covers_frontend_root_plugin(self) -> None:
         """frontend/vue-script-setup-src.js 在 src 外，也须抹并被门禁扫到。"""

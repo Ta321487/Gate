@@ -134,6 +134,19 @@ def test_marketplace_dm_forces_dm_shop_cs_even_without_flag():
     assert policy.get("SHOP_MARKETPLACE") is True
 
 
+def test_app_policy_render_no_factory_tone_javadoc():
+    """AppPolicy 类头不得再写「按本课题需求生成 / 业务口径」工厂腔。"""
+    java = render(lean=False)
+    assert "按本课题需求生成" not in java
+    assert "业务口径" not in java
+    assert "本课题业务规则" not in java
+    assert "表名、数量上限和功能开关" in java
+    assert "功能开关（按本课题启用）" not in java
+    assert "表位" not in java
+    assert "物理抹掉" not in java
+    assert "空串表示" not in java
+
+
 def test_lean_render_omits_foreign_flags_for_shop():
     """交付 lean：农产/商城不得再写出医院/文库等异域 false 开关。"""
     from app.bake.policy_lean import lean_app_policy_values

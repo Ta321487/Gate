@@ -1,0 +1,689 @@
+"""出包源码改写：Java 类型剥离、路由 enricher/壳引用抹除。
+
+schema_gate / lean / prune 共用；禁止回指 pack_prune。
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from app.bake.pack_islands import _is_workbench_keep
+
+def _skip_balanced(text: str, open_idx: int, open_ch: str = "(", close_ch: str = ")") -> int:
+    """open_idx 指向开括号，返回匹配闭括号之后的下标；失败返回 -1。"""
+    if open_idx < 0 or open_idx >= len(text) or text[open_idx] != open_ch:
+        return -1
+    depth = 0
+    j = open_idx
+    while j < len(text):
+        ch = text[j]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return j + 1
+        j += 1
+    return -1
+
+
+def _replace_type_calls(text: str, type_name: str, method: str, replacement: str) -> str:
+    """替换 Type.method(...)（支持嵌套括号）为 replacement。"""
+    t = re.escape(type_name)
+    fqn = rf"(?:[\w.]+\.)?{t}"
+    pat = re.compile(rf"{fqn}\.{re.escape(method)}\s*\(")
+    while True:
+        m = pat.search(text)
+        if not m:
+            break
+        end = _skip_balanced(text, m.end() - 1)
+        if end < 0:
+            break
+        text = text[: m.start()] + replacement + text[end:]
+    return text
+
+
+def _collapse_and_false_guards(text: str) -> str:
+    """``if (wantX(q) && false)`` / ``if (false && …)`` → ``if (false)``，交给删块。"""
+    for _ in range(12):
+        nxt = re.sub(
+            r"\bif\s*\(\s*((?:[^()]|\([^()]*\))+?)\s*&&\s*false\s*\)",
+            "if (false)",
+            text,
+        )
+        nxt = re.sub(
+            r"\bif\s*\(\s*false\s*&&\s*((?:[^()]|\([^()]*\))+?)\s*\)",
+            "if (false)",
+            nxt,
+        )
+        if nxt == text:
+            break
+        text = nxt
+    return text
+
+
+def _remove_unreferenced_private_static_methods(text: str) -> str:
+    """删掉正文里已无引用的 private static 方法（AiBizContext 死岛 want*/append*）。"""
+    # method sig … name( … ) {
+    sig = re.compile(
+        r"(?m)^([ \t]*)private static [^\n]*?\b([A-Za-z_]\w*)\s*\([^;]*?\)\s*\{"
+    )
+    changed = True
+    while changed:
+        changed = False
+        for m in list(sig.finditer(text)):
+            name = m.group(2)
+            # 定义处 + 可能的调用；仅定义则删
+            if len(re.findall(rf"\b{re.escape(name)}\b", text)) > 1:
+                continue
+            end = _skip_balanced(text, m.end() - 1, "{", "}")
+            if end < 0:
+                continue
+            # 吃掉方法前空行
+            start = m.start()
+            while start > 0 and text[start - 1] in " \t":
+                start -= 1
+            if start > 0 and text[start - 1] == "\n":
+                start -= 1
+            text = text[:start] + text[end:]
+            changed = True
+            break
+    return text
+
+
+def _remove_balanced_if_false(text: str) -> str:
+    """删掉 if (false …) 整块；else { body } 保留 body；else if 降级为 if。
+
+    未挂岛时 Store.enabled() → false，常见形态是
+    ``if (false) { 岛路径 } else { 主路径 }``——必须留下 else 体，
+    否则会留下未赋值局部变量（如 ``Map slot;``）和后续「不是语句」。
+    """
+    # if (false) / if (false && …) / if(false||…)
+    pattern = re.compile(r"\bif\s*\(\s*false\b")
+    while True:
+        m = pattern.search(text)
+        if not m:
+            break
+        paren = text.find("(", m.start())
+        after_cond = _skip_balanced(text, paren, "(", ")")
+        if after_cond < 0:
+            break
+        rest = text[after_cond:]
+        brace = re.match(r"\s*\{", rest)
+        if not brace:
+            # if (false) stmt;
+            semi = rest.find(";")
+            if semi < 0:
+                break
+            text = text[: m.start()] + text[after_cond + semi + 1 :]
+            continue
+        end_if = _skip_balanced(text, after_cond + brace.end() - 1, "{", "}")
+        if end_if < 0:
+            break
+        j = end_if
+        rest2 = text[j:]
+        else_if = re.match(r"\s*else\s+(if\b)", rest2)
+        if else_if:
+            j += else_if.start(1)
+            text = text[: m.start()] + text[j:]
+            continue
+        else_m = re.match(r"\s*else\s*\{", rest2)
+        if else_m:
+            end_else = _skip_balanced(rest2, else_m.end() - 1, "{", "}")
+            if end_else < 0:
+                break
+            body = rest2[else_m.end() : end_else - 1]
+            text = text[: m.start()] + body + text[j + end_else :]
+            continue
+        text = text[: m.start()] + text[j:]
+    return text
+
+
+def _skip_stmt_end(text: str, start: int) -> int:
+    """从语句起点扫到分号后（支持嵌套 () / {}），失败返回 -1。"""
+    i = start
+    n = len(text)
+    while i < n and text[i] in " \t\n\r":
+        i += 1
+    if i >= n:
+        return -1
+    depth_paren = depth_brace = 0
+    while i < n:
+        ch = text[i]
+        if ch == "(":
+            depth_paren += 1
+        elif ch == ")":
+            depth_paren -= 1
+        elif ch == "{":
+            depth_brace += 1
+        elif ch == "}":
+            depth_brace -= 1
+        elif ch == ";" and depth_paren == 0 and depth_brace == 0:
+            return i + 1
+        i += 1
+    return -1
+
+
+def _remove_if_null_stmts(text: str) -> str:
+    """处理 ``if (cond) null;``（void 调用抹成 null）。
+
+    - 无 else：整句删（避免 javac「不是语句」）
+    - ``else if``：升格为 if
+    - ``else { body }`` / ``else stmt;``：变成 ``if (!(cond)) …``（寄养裁掉后
+      ``if (rangeHeld) release; else 回滚名额`` 必须留下回滚，不能剩悬空 else）
+    """
+    pattern = re.compile(r"\bif\s*\(")
+    pos = 0
+    while True:
+        m = pattern.search(text, pos)
+        if not m:
+            break
+        open_paren = m.end() - 1
+        after_cond = _skip_balanced(text, open_paren, "(", ")")
+        if after_cond < 0:
+            pos = m.end()
+            continue
+        null_m = re.match(r"\s*null\s*;", text[after_cond:])
+        if not null_m:
+            pos = after_cond
+            continue
+        cond = text[open_paren + 1 : after_cond - 1].strip()
+        after_null = after_cond + null_m.end()
+        rest = text[after_null:]
+
+        else_if = re.match(r"\s*else\s+(if\b)", rest)
+        if else_if:
+            j = after_null + else_if.start(1)
+            text = text[: m.start()] + text[j:]
+            pos = m.start()
+            continue
+
+        else_brace = re.match(r"\s*else\s*\{", rest)
+        if else_brace:
+            end_else = _skip_balanced(rest, else_brace.end() - 1, "{", "}")
+            if end_else < 0:
+                pos = after_null
+                continue
+            body = rest[else_brace.end() : end_else - 1]
+            repl = f"if (!({cond})) {{{body}}}"
+            text = text[: m.start()] + repl + text[after_null + end_else :]
+            pos = m.start() + len(repl)
+            continue
+
+        else_kw = re.match(r"\s*else\b", rest)
+        if else_kw:
+            stmt_start = after_null + else_kw.end()
+            stmt_end = _skip_stmt_end(text, stmt_start)
+            if stmt_end < 0:
+                pos = after_null
+                continue
+            while stmt_start < len(text) and text[stmt_start] in " \t\n\r":
+                stmt_start += 1
+            stmt = text[stmt_start:stmt_end].strip()
+            repl = f"if (!({cond})) {stmt}"
+            text = text[: m.start()] + repl + text[stmt_end:]
+            pos = m.start() + len(repl)
+            continue
+
+        text = text[: m.start()] + text[after_null:]
+        pos = m.start()
+    return text
+
+
+def _strip_ticket_policy(text: str) -> str:
+    """按左侧声明类型替换 TicketPolicy.CONST，避免 int/boolean/String 互串。"""
+    fqn = r"(?:[\w.]+\.)?TicketPolicy"
+    text = re.sub(rf"(?m)^\s*import\s+[\w.]+\.TicketPolicy\s*;\s*\n", "", text)
+
+    def _lit(java_type: str) -> str:
+        t = java_type.strip()
+        if t in {"boolean", "Boolean"}:
+            return "false"
+        if t in {"String"}:
+            return '""'
+        if t in {"double", "Double", "float", "Float"}:
+            return "0"
+        return "0"
+
+    text = re.sub(
+        rf"(?m)^(\s*(?:private|protected|public)\s+(?:final\s+)?)(boolean|Boolean|int|Integer|long|Long|double|Double|float|Float|String)\s+(\w+)\s*=\s*{fqn}\.\w+\s*;",
+        lambda m: f"{m.group(1)}{m.group(2)} {m.group(3)} = {_lit(m.group(2))};",
+        text,
+    )
+    # 表达式里残留：布尔语境占多数；字符串拼接极少
+    text = re.sub(rf"{fqn}\.\w+\b", "false", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text
+
+
+def _strip_type_usages(text: str, type_name: str) -> str:
+    """从残留 Java 中抹掉对已删类型的引用，换成可编译的空操作。"""
+    text = re.sub(
+        rf"(?m)^\s*import\s+[\w.]+\.{re.escape(type_name)}\s*;\s*\n",
+        "",
+        text,
+    )
+    text = re.sub(rf"\{{@link\s+{re.escape(type_name)}\}}", type_name, text)
+    fqn = rf"(?:[\w.]+\.)?{re.escape(type_name)}"
+
+    if type_name == "TicketPolicy":
+        return _strip_ticket_policy(text)
+
+    # 岗位菜单未扫词：登录仍要菜单包，不能 putAll(null)
+    if type_name == "RoleMenuStore":
+        text = _replace_type_calls(
+            text,
+            type_name,
+            "loginMenuPayload",
+            'java.util.Map.of("menuUsePacks", Boolean.TRUE, "menuKeys", java.util.List.of())',
+        )
+    if type_name == "OrgStore":
+        text = _replace_type_calls(text, type_name, "subtreeIds", "java.util.Set.of()")
+    # 佣金未开：订单支付回调整句删掉，禁止留 null; 诱使 Fix Agent 回拷 CommissionStore
+    if type_name == "CommissionStore":
+        text = _replace_type_calls(text, type_name, "onOrderPaid", "")
+        text = re.sub(r"(?m)^\s*;\s*\n", "", text)
+        text = re.sub(r"(?<=\{)\s*;", "", text)
+
+    if type_name == "TicketStore":
+        # 工作台：无单据包仍会 putAll(dashboard)；抹成空 Map，禁止 putAll(null) 把 KPI 锁死成 0
+        text = _replace_type_calls(text, type_name, "dashboard", "java.util.Map.of()")
+        text = _replace_type_calls(text, type_name, "chartStats", "java.util.Map.of()")
+        text = re.sub(rf"{fqn}\.scheduleChangeNotify\b", "false", text)
+        text = re.sub(rf"{fqn}\.allowContractExpireRemind\b", "false", text)
+        text = _replace_type_calls(text, type_name, "notifyArchiveExpireDays", "0")
+        text = _replace_type_calls(text, type_name, "approveAutoPassHours", "0")
+        text = _replace_type_calls(text, type_name, "peerTimeoutRejectHours", "0")
+        text = re.sub(rf"{fqn}\.notifyArchiveExpireDays\b(?!\s*\()", "0", text)
+        # 占位表名仅出现在 if(false) 死分支；用普通标识避免交源码穿帮
+        text = re.sub(rf"{fqn}\.TICKET\b", '"ticket"', text)
+        text = re.sub(rf"{fqn}\.PROGRESS\b", '""', text)
+        text = re.sub(
+            rf"{fqn}\.mode\s*\(\s*\)\s*\.\s*name\s*\(\s*\)\s*\.\s*toLowerCase\s*\(\s*\)",
+            '"off"',
+            text,
+        )
+        text = re.sub(rf"{fqn}\.mode\s*\(\s*\)\s*==\s*{fqn}\.Mode\.\w+", "false", text)
+        text = re.sub(rf"{fqn}\.mode\s*\(\s*\)\s*!=\s*{fqn}\.Mode\.\w+", "true", text)
+        text = re.sub(rf"{fqn}\.Mode\.\w+", "null", text)
+        text = re.sub(rf"{fqn}\.get\s*\([^)]*\)\s*==\s*null", "true", text)
+        text = re.sub(rf"{fqn}\.get\s*\([^)]*\)\s*!=\s*null", "false", text)
+        text = _replace_type_calls(text, type_name, "itemFkColumn", '"item_id"')
+        text = _replace_type_calls(
+            text, type_name, "listApprovedUsernamesForItem", "java.util.List.of()"
+        )
+        text = _replace_type_calls(text, type_name, "autoPassStalePending", "0")
+        text = _replace_type_calls(text, type_name, "autoRejectStalePeerPending", "0")
+        text = _replace_type_calls(text, type_name, "runMainPathSelfCheck", "true")
+        text = _replace_type_calls(text, type_name, "isArchiveMode", "false")
+        text = re.sub(rf"{fqn}\.is[A-Z]\w*\s*\(\s*\)", "false", text)
+        text = re.sub(rf"{fqn}\.ratingDimsRequiredOnApply\s*\(\s*\)", "false", text)
+        text = re.sub(rf"{fqn}\.hasColumn\s*\([^)]*\)", "false", text)
+
+    if type_name == "TicketLookupStore":
+        text = _replace_type_calls(text, type_name, "meta", "java.util.Map.of()")
+        for meth in (
+            "listSites",
+            "listSitesAdmin",
+            "listUnits",
+            "listUnitsAdmin",
+            "listTypes",
+            "listTypesAdmin",
+        ):
+            text = _replace_type_calls(text, type_name, meth, "java.util.List.of()")
+
+    # 无参 / 简单布尔（含 TicketStore.enabled 字段与 enabled() 方法）
+    text = re.sub(rf"{fqn}\.(?:enabled|snackReady|ready)\s*\(\s*\)", "false", text)
+    text = re.sub(rf"{fqn}\.(?:enabled|snackReady|ready|useDeadline|noShowAfterEnd|approveEndsFlow|allowRating|repairThicken)\b(?!\s*\()", "false", text)
+    text = re.sub(rf"{fqn}\.(?:userRole|MODE)\b(?!\s*\()", "null", text)
+    text = _replace_type_calls(text, type_name, "isBox", "false")
+    text = _replace_type_calls(text, type_name, "pityText", '""')
+    # 字符串辅助：抹成空串，避免 String x = null; x.isBlank() 运行期 NPE
+    for meth in ("careIds", "careLabels", "stayLabel"):
+        text = _replace_type_calls(text, type_name, meth, '""')
+    for meth in (
+        "drawAll",
+        "listOpenShows",
+        "listPublishedPapers",
+        "listOnSale",
+        "listActiveTemplates",
+    ):
+        text = _replace_type_calls(text, type_name, meth, "java.util.List.of()")
+    text = _replace_type_calls(text, type_name, "onDutyUsernames", "java.util.Set.of()")
+    for meth in (
+        "remindAheadMinutes",
+        "expireSweep",
+        "expirePastShows",
+        "releaseExpiredHolds",
+        "remindDueSweep",
+        "scheduleOpenCloseSweep",
+        "remindCloseSweep",
+        "expireSoonNotify",
+    ):
+        text = _replace_type_calls(text, type_name, meth, "0")
+    for meth in (
+        "getSnack",
+        "progressForOrder",
+        "pageMyAttempts",
+        "getAccount",
+        "matchForCheckout",
+        "matchCoupon",
+    ):
+        text = _replace_type_calls(text, type_name, meth, "null")
+    # 布尔谓词：抹成 false，避免 if (!null) → javac「一元运算符 ! 的操作数类型错误」
+    for meth in (
+        "releaseStay",
+        "isStayReservation",
+        "holdActive",
+        "hasHold",
+    ):
+        text = _replace_type_calls(text, type_name, meth, "false")
+
+    # WeighSaleStore.priceLine：禁止抹成「priced = item」（档案无 lineYuan，下单 NPE）。
+    # OrderStore 已用 priceLineOf：enabled()→false 后死分支 return priceLine 再被换成 null。
+    text = _replace_type_calls(text, type_name, "priceLine", "null")
+
+    # 三元：false ? … : fallback → fallback
+    text = re.sub(r"\bfalse\s*\?\s*[^;]*?:\s*", "", text)
+
+    # return Type.foo(...);
+    ret_pat = re.compile(rf"return\s+{fqn}\.\w+\s*\(")
+    while True:
+        m = ret_pat.search(text)
+        if not m:
+            break
+        end = _skip_balanced(text, m.end() - 1)
+        if end < 0:
+            break
+        k = end
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k < len(text) and text[k] == ";":
+            k += 1
+        text = text[: m.start()] + "return null;" + text[k:]
+
+    # 整行 void 调用 Type.foo(...);
+    call_pat = re.compile(rf"(?m)^\s*{fqn}\.\w+\s*\(")
+    while True:
+        m = call_pat.search(text)
+        if not m:
+            break
+        end = _skip_balanced(text, m.end() - 1)
+        if end < 0:
+            break
+        k = end
+        while k < len(text) and text[k] in " \t":
+            k += 1
+        if k < len(text) and text[k] == ";":
+            k += 1
+        if k < len(text) and text[k] == "\n":
+            k += 1
+        text = text[: m.start()] + text[k:]
+
+    # 残留 Type.foo(...) → null（断言类变空串再清分号行）
+    for meth in (
+        "assertCanBuy",
+        "assertPurchasable",
+        "assertOnSale",
+        "assertListed",
+        "assertJoin",
+        "assertOrderRefundOpen",
+        "configure",
+        "bind",
+        "unbind",
+        "deliverOnPay",
+        "quote",
+    ):
+        text = _replace_type_calls(text, type_name, meth, "null")
+
+    gen_pat = re.compile(rf"{fqn}\.\w+\s*\(")
+    for _ in range(40):
+        m = gen_pat.search(text)
+        if not m:
+            break
+        end = _skip_balanced(text, m.end() - 1)
+        if end < 0:
+            break
+        text = text[: m.start()] + "null" + text[end:]
+
+    # 清掉变成「null;」的空语句（含同行块内 `{ null; }`，否则 javac「不是语句」→ Fix 回拷已删岛）
+    text = re.sub(r"(?m)^\s*null\s*;\s*\n", "", text)
+    text = re.sub(r"\{\s*null\s*;\s*\}", "{}", text)
+    text = re.sub(r"(?<=[{;])\s*null\s*;", "", text)
+    # int n = Type.foo() → int n = null 会炸编译；数值原语改 0，布尔改 false
+    text = re.sub(
+        r"\b(int|long|short|byte|float|double)\s+(\w+)\s*=\s*null\b",
+        r"\1 \2 = 0",
+        text,
+    )
+    text = re.sub(r"\bboolean\s+(\w+)\s*=\s*null\b", r"boolean \1 = false", text)
+    # if (cond) Type.foo(); → if (cond) null; → 整句删（含 rangeHeld / false）
+    text = _remove_if_null_stmts(text)
+    # 条件里残留裸 null（谓词漏网）：!null ≈ 恒真，null ≈ 恒假
+    text = re.sub(r"\bif\s*\(\s*!\s*\(\s*null\s*\)\s*\)", "if (!false)", text)
+    text = re.sub(r"\bif\s*\(\s*!\s*null\s*\)", "if (!false)", text)
+    text = re.sub(r"\bif\s*\(\s*null\s*\)", "if (false)", text)
+    text = re.sub(r"\bif\s*\(\s*false\s*\)\s*[^;{\n]+;", "", text)
+
+    # AiBizContext：Store.enabled()→false 后常见 if (wantX(q) && false) —— 须收成 if (false) 再删块
+    text = _collapse_and_false_guards(text)
+    text = _remove_balanced_if_false(text)
+    # if(false) 体删完后，残留的 if (x) null; 再清一轮
+    text = _remove_if_null_stmts(text)
+    text = re.sub(
+        r"\bif\s*\(\s*!\s*false\s*\)\s*\{([^{}]*)\}",
+        r"\1",
+        text,
+    )
+    text = re.sub(r"\bif\s*\(\s*!\s*false\s*\)\s*", "", text)
+    # if (!enabled) / if (!snackReady) 展开后：return X; return null; 或 throw 后死代码
+    text = re.sub(
+        r"return\s+([a-zA-Z_][\w]*)\s*;\s*return\s+null\s*;",
+        r"return \1;",
+        text,
+    )
+    # snackReady：if (!false) { throw ... } 后整段卖品逻辑不可达 — 保留 throw，砍掉后面到方法级需人工；
+    # 这里把「throw ...;」紧随的「return;」清掉
+    text = re.sub(r"(throw\s+[^;]+;)\s*return\s*;", r"\1", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text
+
+
+
+def _passthrough_enricher(name: str) -> str:
+    return (
+        f"function {name}(baseRoutes) {{\n"
+        f"  return baseRoutes\n"
+        f"}}\n"
+    )
+
+
+
+def _strip_router_enrichers(router_text: str, enrichers: set[str]) -> str:
+    if not enrichers:
+        return router_text
+    text = router_text
+    # remove from enrichers array entries
+    for name in enrichers:
+        text = re.sub(rf"(?m)^\s*{re.escape(name)}\s*,\s*\n", "", text)
+        text = re.sub(rf",\s*{re.escape(name)}\b", "", text)
+        # replace function body with passthrough (keep name for any residual refs)
+        text = re.sub(
+            rf"function\s+{re.escape(name)}\s*\(\s*baseRoutes\s*\)\s*\{{.*?\n\}}",
+            _passthrough_enricher(name).rstrip(),
+            text,
+            flags=re.S,
+        )
+    return text
+
+
+
+def _scrub_killed_imports_in_text(text: str, killed: set[str]) -> str:
+    """删掉指向已裁文件的 import / 组件注册行。"""
+    if not killed:
+        return text
+    names = {Path(k).name for k in killed}
+    stems = {Path(k).stem for k in killed}
+    for name in names:
+        text = re.sub(
+            rf"(?m)^\s*import\s+.+\s+from\s+['\"][^'\"]*{re.escape(name)}['\"]\s*;?\s*\n",
+            "",
+            text,
+        )
+        text = re.sub(
+            rf"(?m)^\s*const\s+\w+\s*=\s*\(\)\s*=>\s*import\(['\"][^'\"]*{re.escape(name)}['\"]\)\s*;?\s*\n",
+            "",
+            text,
+        )
+    for stem in stems:
+        # <AiAssistantFloat .../>（可嵌在 <template> 同行，不要求行首）
+        text = re.sub(
+            rf"<{re.escape(stem)}\b[^>]*/>\s*",
+            "",
+            text,
+        )
+        # <AiAssistantFloat>...</AiAssistantFloat>
+        text = re.sub(
+            rf"(?s)<{re.escape(stem)}\b[^>]*>.*?</{re.escape(stem)}\s*>",
+            "",
+            text,
+        )
+        # components: { AiAssistantFloat }
+        text = re.sub(rf"\b{re.escape(stem)}\s*,\s*", "", text)
+        text = re.sub(rf",\s*\b{re.escape(stem)}\b", "", text)
+    return text
+
+
+
+def _scrub_frontend_killed_refs(fe: Path, killed: set[str]) -> None:
+    """布局/残留页里抹掉已删组件的 import 与标签。"""
+    if not killed:
+        return
+    for path in list(fe.rglob("*.vue")) + list(fe.rglob("*.js")):
+        if not path.is_file():
+            continue
+        raw = path.read_text(encoding="utf-8")
+        new = _scrub_killed_imports_in_text(raw, killed)
+        if new != raw:
+            path.write_text(new, encoding="utf-8")
+
+
+
+def _skip_js_braces(text: str, open_idx: int) -> int:
+    """open_idx 指向 ``{``，返回匹配 ``}`` 之后下标；失败 -1。"""
+    if open_idx < 0 or open_idx >= len(text) or text[open_idx] != "{":
+        return -1
+    depth = 0
+    i = open_idx
+    while i < len(text):
+        ch = text[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        elif ch in ("'", '"', "`"):
+            quote = ch
+            i += 1
+            while i < len(text):
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if text[i] == quote:
+                    break
+                i += 1
+        i += 1
+    return -1
+
+
+def _remove_getschema_if_blocks(text: str, attr: str) -> str:
+    """按花括号配对删除 ``if (getSchema().attr …) { … }`` 整块。"""
+    needle = re.compile(rf"if\s*\(\s*getSchema\(\)\.{re.escape(attr)}\b")
+    while True:
+        m = needle.search(text)
+        if not m:
+            break
+        # 吃到条件闭括号后的 {
+        j = m.end()
+        while j < len(text) and text[j] != "{":
+            j += 1
+        if j >= len(text):
+            break
+        end = _skip_js_braces(text, j)
+        if end < 0:
+            break
+        # 吃掉块后换行
+        while end < len(text) and text[end] in " \t":
+            end += 1
+        if end < len(text) and text[end] == "\n":
+            end += 1
+        start = m.start()
+        # 若 if 前有缩进，从行首删
+        line_start = text.rfind("\n", 0, start) + 1
+        text = text[:line_start] + text[end:]
+    return text
+
+
+def _cleanup_router_holes(text: str) -> str:
+    """掏空路由对象后清掉空 if / 空 push·splice，避免 Vite 语法红。"""
+    prev = None
+    while prev != text:
+        prev = text
+        text = re.sub(r"(?ms)^\s*if\s*\([^;{]*\)\s*\{\s*\}\s*\n", "", text)
+        text = re.sub(
+            r"(?m)^\s*[^\n]*\.(?:push|splice)\(\s*\)\s*;?\s*\n",
+            "",
+            text,
+        )
+        text = re.sub(
+            r"(?m)^\s*[^\n]*\.splice\s*\(\s*[^,]+,\s*0\s*,\s*\)\s*;?\s*\n",
+            "",
+            text,
+        )
+        text = re.sub(r",\s*\)", ")", text)
+        text = re.sub(r",\s*,", ",", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text
+
+
+def _scrub_router_vue_imports(router_text: str, vue_rels: set[str]) -> str:
+    """删掉指向已裁 Vue 的路由对象字面量，避免 Vite 解析缺失文件。"""
+    if not vue_rels:
+        return _cleanup_router_holes(router_text)
+    text = router_text
+    for rel in sorted(vue_rels, key=len, reverse=True):
+        rel_n = rel.replace("\\", "/")
+        if _is_workbench_keep(rel_n, kind="vue"):
+            continue
+        # { path: '...', component: () => import('../views/...') }
+        text = re.sub(
+            rf"\{{[^{{}}]*import\(\s*['\"]\.\./{re.escape(rel_n)}['\"]\s*\)[^{{}}]*\}}\s*,?",
+            "",
+            text,
+        )
+        # 残留的单行 import 引用（防御）
+        text = re.sub(
+            rf"[^\n]*import\(\s*['\"]\.\./{re.escape(rel_n)}['\"]\s*\)[^\n]*\n?",
+            "",
+            text,
+        )
+    text = re.sub(r",\s*,", ",", text)
+    text = re.sub(r"\[\s*,", "[", text)
+    text = re.sub(r",\s*\]", "]", text)
+    return _cleanup_router_holes(text)
+
+
+_ARCHIVE_ITEM_ROUTE_INJECT = """
+    if (has('archive') && !has('archive/item/:id')) {
+      const archIdx = kids.findIndex((c) => c.path === 'archive')
+      kids.splice(archIdx >= 0 ? archIdx + 1 : kids.length, 0, {
+        path: 'archive/item/:id',
+        component: () => import('../views/user/ArchiveItemDetail.vue'),
+      })
+    }
+"""
+
+
+

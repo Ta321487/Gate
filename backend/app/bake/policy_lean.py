@@ -537,7 +537,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * 按本课题开关绑定运行时（档案/订单/钱包/收藏/店铺私信；无单据）。
+ * 启动时挂上表名和开关。
  */
 @Component
 @Order(0)
@@ -579,6 +579,14 @@ public class DomainRuntimeBinder implements ApplicationRunner {{
     /** 售后退款申请时限（天）；0 表示不限制 */
     @Value("${{thesis.after-sale-days:0}}")
     private int afterSaleDays;
+
+    /** 多维分类：开 multi_category 时 yml 为 true，须绑关联表否则 categoryIds 筛会被静默忽略 */
+    @Value("${{thesis.multi-category-enabled:false}}")
+    private boolean multiCategoryEnabled;
+
+    /** 商品-分类关联表（如 product_category）；空串表示未启用多维 */
+    @Value("${{thesis.archive-item-category-table:}}")
+    private String archiveItemCategoryTable;
 {browse_field}
     @Override
     public void run(ApplicationArguments args) {{
@@ -590,6 +598,10 @@ public class DomainRuntimeBinder implements ApplicationRunner {{
         DmStore.configureShopCustomerService(dmShopCs);
         if (archiveTagTable != null && !archiveTagTable.isBlank()) {{
             ArchiveStore.bindTags(archiveTagTable, archiveItemTagTable);
+        }}
+        ArchiveStore.configureMultiCategory(multiCategoryEnabled);
+        if (archiveItemCategoryTable != null && !archiveItemCategoryTable.isBlank()) {{
+            ArchiveStore.bindItemCategories(archiveItemCategoryTable);
         }}
 
         LoyaltyStore.configure(
@@ -876,11 +888,11 @@ _LOAD_STOCK_FROM_TICKET_RE = re.compile(
 )
 _LOAD_STOCK_NOOP = (
     "/**\n"
-    "     * 库存口径默认「库存」；有单据时由 TicketCopy 覆盖。\n"
-    "     * 此处不读单据资源文件，避免无单据包留下已删资源名。\n"
+    "     * 库存列默认叫「库存」；有单据时再改文案。\n"
+    "     * 无单据包不读单据资源文件。\n"
     "     */\n"
     "    private static void loadStockLabelFromResource() {\n"
-    "        // no-op：保留调用点，标签缺省见 STOCK_LABEL / configureStockLabel\n"
+    "        // 库存标签走配置。\n"
     "    }"
 )
 
@@ -900,12 +912,12 @@ def scrub_archive_ticket_json_ref(
         if "domain-ticket-" not in raw:
             continue
         new = _LOAD_STOCK_FROM_TICKET_RE.sub(_LOAD_STOCK_NOOP, raw)
-        # 兜底：仍残留文件名则整段方法改 no-op + 去注释里的资源名
+        # 兜底：仍残留文件名则整段方法改空实现 + 去注释里的资源名
         if "domain-ticket-" in new:
             new = re.sub(
                 r"(?ms)private\s+static\s+void\s+loadStockLabelFromResource\s*\(\s*\)\s*\{.*?\}",
                 "private static void loadStockLabelFromResource() {\n"
-                "        // no-op：库存标签缺省见 STOCK_LABEL / configureStockLabel\n"
+                "        // 库存标签走配置。\n"
                 "    }",
                 new,
             )
