@@ -162,8 +162,13 @@ AUTH_TEMPLATES = [
 PORTAL_HOME_STYLES = [
     {"id": "cards", "label": "功能卡片首页"},
     {"id": "editorial", "label": "资讯侧栏首页"},
-    {"id": "mall", "label": "商城货架首页"},
+    {"id": "mall", "label": "商城货架·经典左栏"},
+    {"id": "mallrail", "label": "商城货架·分组左栏"},
+    {"id": "malldeck", "label": "商城货架·搜下主类"},
 ]
+
+# 凡商城货架构图 id（经典左栏 / 分组左栏 / 搜下主类）
+MALL_PORTAL_HOME_STYLE_IDS = frozenset({"mall", "mallrail", "malldeck"})
 
 # 内容域种子抽签只用这两档（勿把 mall 抽进博客等）
 CONTENT_PORTAL_HOME_PICK = [
@@ -576,7 +581,7 @@ def resolve_portal_home_style(
     if override:
         style = normalize_portal_home_style(override)
         dom = str(domain or "").strip()
-        if style == "mall" and dom and dom not in MALL_PORTAL_HOME_DOMAINS:
+        if style in MALL_PORTAL_HOME_STYLE_IDS and dom and dom not in MALL_PORTAL_HOME_DOMAINS:
             return "cards"
         return style
     if domain in MALL_PORTAL_HOME_DOMAINS:

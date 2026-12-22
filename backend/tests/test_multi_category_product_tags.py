@@ -11,6 +11,7 @@ from app.bake.capabilities import CAPABILITIES
 from app.bake.domain_schema import attach_accept
 from app.bake.domains import DOMAIN_CAPABILITIES
 from app.bake.engine_bake import _patch_thesis_yml
+from app.bake.policy_lean import render_trade_domain_binder
 from app.bake.runtime_policy import policy_preview as app_policy_preview
 from app.bake.engine_sql import domain_sql
 from app.bake.features.detail_attrs import DETAIL_ATTRS_CAP, parse_detail_labels
@@ -296,6 +297,14 @@ class MultiCategoryProductTagsTests(unittest.TestCase):
                 break
         self.assertIn("form.dimension", dim_select)
         self.assertNotIn("allow-create", dim_select)
+
+    def test_lean_trade_binder_wires_multi_category(self) -> None:
+        """交易包瘦身 binder 也必须读 yml 并 configureMultiCategory，否则 categoryIds 筛静默失效。"""
+        text = render_trade_domain_binder("com.thesis.config")
+        self.assertIn("multi-category-enabled", text)
+        self.assertIn("archive-item-category-table", text)
+        self.assertIn("configureMultiCategory", text)
+        self.assertIn("bindItemCategories", text)
 
     def test_axis_seed_links_title_keyword(self) -> None:
         """开题轴取值按标题挂关联，点「哑铃」侧栏不致空列表。"""

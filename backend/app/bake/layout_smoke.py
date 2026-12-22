@@ -812,6 +812,9 @@ def run_playwright_pilot(
     env["LAYOUT_SMOKE_CRUSH"] = "1" if crush else "0"
     env["LAYOUT_SMOKE_FE_ROOT"] = str(fe)
     env["NODE_PATH"] = str(fe / "node_modules")
+    from app.services.runtime import apply_local_tmpdir
+
+    apply_local_tmpdir(env, repo_root(root) / ".runtime-tmp" / "playwright")
     proc = subprocess.run(
         [node, str(script)],
         cwd=str(harness),
@@ -922,6 +925,9 @@ def run_playwright_full(
     progress = os.environ.get("LAYOUT_SMOKE_PROGRESS")
     if progress:
         env["LAYOUT_SMOKE_PROGRESS"] = progress
+    from app.services.runtime import apply_local_tmpdir
+
+    apply_local_tmpdir(env, log_dir / "playwright")
     # 全表可能数分钟
     timeout_s = int(os.environ.get("LAYOUT_SMOKE_FULL_TIMEOUT", "1200"))
     proc = subprocess.run(

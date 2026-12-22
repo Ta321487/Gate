@@ -76,6 +76,8 @@ USER_MENU_PATHS: dict[str, str] = {
 # 管理端：menu key → path（与 AdminLayout / menuRoutes.js 一致）
 ADMIN_MENU_PATHS: dict[str, str] = {
     "dashboard": "/admin/dashboard",
+    # 顶栏个人资料（非侧栏叶子）；系统实现采图 / staffPosts 同源
+    "profile": "/admin/profile",
     "messages": "/admin/messages",
     "ticket_pending": "/admin/tickets",
     "ticket_records": "/admin/ticket-records",

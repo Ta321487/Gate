@@ -390,20 +390,27 @@ class DmCapabilityTests(unittest.TestCase):
         self.assertIn("/api/dm/conversations", vue)
 
     def test_shop_cs_peers_exclude_buyers_on_user_desk(self) -> None:
-        """店铺客服：用户端「联系商家」不得列出买家；总管 peers 也不得全站无滤。"""
+        """店铺客服：用户端只联商家；总管平台台只联买家（禁混入驻商家）。"""
         from pathlib import Path
 
         root = Path(__file__).resolve().parents[2]
-        narrow = (
-            "role<>'admin' OR (role='admin' AND IFNULL(staff_post,'')='shop_merchant')"
-        )
+        # 用户端选商家
+        buyer_pick_merchant = "IFNULL(staff_post,'')='shop_merchant'"
+        # 总管选人：只要非 admin（买家）
+        admin_buyers_only = "AND role<>'admin'"
         for rel in (
             "skeletons/baseline/backend/src/main/java/com/thesis/service/DmStore.java",
             "skeletons/overlays/persistence-jpa/backend/src/main/java/com/thesis/service/DmStore.java",
         ):
             text = (root / rel).read_text(encoding="utf-8")
             self.assertIn("shop_merchant", text, rel)
-            self.assertIn(narrow, text, rel)
+            self.assertIn(buyer_pick_merchant, text, rel)
+            self.assertIn(admin_buyers_only, text, rel)
+            self.assertNotIn(
+                "role<>'admin' OR (role='admin' AND IFNULL(staff_post,'')='shop_merchant')",
+                text,
+                rel,
+            )
         mybatis_store = (
             root
             / "skeletons/overlays/persistence-mybatis/backend/src/main/java/com/thesis/service/DmStore.java"
@@ -414,16 +421,23 @@ class DmCapabilityTests(unittest.TestCase):
             / "skeletons/overlays/persistence-mybatis/backend/src/main/resources/mapper/DmMapper.xml"
         ).read_text(encoding="utf-8")
         self.assertIn("selectShopCsAdminPeers", mybatis_xml)
-        self.assertIn(narrow, mybatis_xml.replace("&lt;", "<").replace("&gt;", ">"))
+        xml = mybatis_xml.replace("&lt;", "<").replace("&gt;", ">")
+        self.assertIn("AND role<>'admin'", xml)
+        self.assertNotIn(
+            "role<>'admin' OR (role='admin' AND IFNULL(staff_post,'')='shop_merchant')",
+            xml,
+        )
         vue = (
             root / "skeletons/baseline/frontend/src/views/user/Dm.vue"
         ).read_text(encoding="utf-8")
         self.assertIn("isShopMerchantPeer", vue)
         self.assertIn("shopCs.value", vue)
-        # 店铺客服：总管无客服；选人不得再伪造「管理员联系双方」
+        self.assertIn("post === 'shop_merchant'", vue)
+        # 平台台与商家台都 filter 买家；用户台 filter 商家；禁「双方并集」伪造
         self.assertNotIn("isBuyerPeer(p) || isShopMerchantPeer(p)", vue)
         self.assertIn("list = list.filter(isBuyerPeer)", vue)
         self.assertIn("list.filter(isShopMerchantPeer)", vue)
+        self.assertIn("platformDesk.value) list = list.filter(isBuyerPeer)", vue)
         layout = (
             root / "skeletons/baseline/frontend/src/layouts/AdminLayout.vue"
         ).read_text(encoding="utf-8")

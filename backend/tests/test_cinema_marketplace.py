@@ -339,6 +339,10 @@ class CinemaMarketplaceUiTests(unittest.TestCase):
         self.assertIn("isCinema.value || !changeAddressOn.value", setup)
         self.assertIn("影院退票无退货物流", setup)
         self.assertIn("座位、场次、观演体验", setup)
+        self.assertIn("reviewBodyPlaceholder", setup)
+        self.assertIn("isFood.value", setup)
+        # 非 food 不得默认落到「口味」占位
+        self.assertIn("商品质量、包装、物流体验", setup)
         self.assertIn("canPrintReceipt", setup)
         self.assertNotIn("canSetRefundFee", setup)
 

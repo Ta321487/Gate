@@ -746,10 +746,10 @@ COMMENTS: dict[str, str] = {
 GROUP_TITLES: dict[str, str] = {
     "flow": "单据主流程",
     "biz": "借阅 / 罚金 / 爽约",
-    "sla": "跟进与时限（SLA）",
+    "sla": "跟进与时限",
     "rule": "续借 / 修改 / 信用",
-    "message": "匹配与床位口径文案",
-    "flag": "扩展能力开关（按开题启用）",
+    "message": "匹配与床位提示文案",
+    "flag": "扩展功能开关",
 }
 
 _ESCAPE = str.maketrans({"\\": "\\\\", '"': '\\"'})
@@ -787,9 +787,8 @@ def render(values: dict[str, Any] | None = None) -> str:
         f"package {POLICY_PACKAGE};",
         "",
         "/**",
-        " * 单据（申请 / 审核 / 跟进）业务规则与功能开关。",
-        " * <p>按本课题需求生成，集中保存单据流程用到的天数、上限、文案与开关；",
-        " * 需要调整业务口径时改这里的常量即可。</p>",
+        " * 申请、审核、跟进用到的天数、上限与开关。",
+        " * <p>改流程规则时改本类常量。</p>",
         " */",
         f"public final class {POLICY_CLASS} {{",
         "",

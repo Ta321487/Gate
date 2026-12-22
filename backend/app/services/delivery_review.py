@@ -122,9 +122,9 @@ def is_zip_stale(project: Project, workspace: Path | None = None) -> bool:
 
 
 # 「合卷后工程是否变更」要遍历工作区（单个项目约 1.4 万文件 / 近 70ms），
-# 列表与 /stats 每次 GET 都现场重算会把事件循环堵住近 1 秒（首页白等的主因）。
-# 因此：后台对账线程负责重算并写缓存，请求投影只读缓存（TTL 与列表 checklist
-# 投影同量级）；下载/详情等写路径仍走 is_zip_stale 现场核验。
+# 列表与 /stats / 详情 GET 每次现场重算会把进页卡死（P10）。
+# 因此：后台对账线程负责重算并写缓存，只读投影信缓存（TTL 与列表 checklist
+# 投影同量级）；下载 / 验圈 / delivery-review 写路径仍走 is_zip_stale 现场核验。
 _ZIP_STALE_TTL_SEC = 20.0
 _zip_stale_cache: dict[str, tuple[float, bool]] = {}
 
@@ -732,7 +732,17 @@ def forbid_full_rebake(project: Project, from_step: int) -> int | None:
     return from_step
 
 
-def build_review_payload(project: Project, workspace: Path | None = None) -> dict[str, Any]:
+def build_review_payload(
+    project: Project,
+    workspace: Path | None = None,
+    *,
+    live_hash: bool = True,
+) -> dict[str, Any]:
+    """组装交付复审投影。
+
+    live_hash=True（下载/验圈/复审页）：现场读树算 workspace_delivery_hash。
+    live_hash=False（详情 GET，P10）：只读 zip_stale 缓存，禁止每次扫盘。
+    """
     st = get_review_state(project)
     checklist = project.checklist if isinstance(project.checklist, list) else []
     zones = partition_zones(checklist, st.get("fix_notes") or [], st.get("frozen_checklist") or [])
@@ -740,8 +750,14 @@ def build_review_payload(project: Project, workspace: Path | None = None) -> dic
     stale = False
     cur_hash = ""
     if ws and ws.is_dir():
-        cur_hash = workspace_delivery_hash(ws)
-        stale = is_zip_stale(project, ws)
+        if live_hash:
+            cur_hash = workspace_delivery_hash(ws)
+            packed = str(st.get("workspace_hash_at_pack") or "")
+            stale = bool(packed) and cur_hash != packed
+            prime_zip_stale(project, stale)
+        else:
+            stale = is_zip_stale_cached(project, compute=False)
+            cur_hash = str(st.get("workspace_hash_at_pack") or "")
     return {
         "review": st,
         "zones": zones,
