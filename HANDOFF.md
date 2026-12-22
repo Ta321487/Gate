@@ -10,15 +10,48 @@
 
 ## 当前主线
 
-出图（潮汐 / 超新 / 方木，未提交）：用例图一级与功能结构图同一份；序列图默认避开首页、个人中心、登录，优先购物车/订单；业务序列图登录只留「登录 / 登录成功」。题名含网站写「本网站」，含平台写「本平台」。功能图竖框宽 46。方木开题和任务书用词不同，打开功能图或用例图时走已有 `ensure_function_list_align` 收一次，不要再让老板对框。手勾 `hand_picked` 仍优先。图缓存 `_CACHE_VER=39`（系统实现 menu_key/三角色），要重启后端。功能图已拆成 `module_materials` / `module_figure` / `module_svg`。用例图（`usecase_build` / `usecase_from_list` / `usecase_draw`）、序列图、活动图、用例描述、库表正文、E-R 也按「决定 / 画出」拆开，旧文件名只转发。功能图出框再拆成 `module_figure_match` / `module_figure_tree` / `module_figure_api`，`module_figure.py` 只转发。**系统实现**独立材料卡；静默采图默认只采缺图 + 进度条；无菜单 path→「无页面」不挡齐；须工厂「运行」预览（captcha-plain）。有功能清单时，用例描述默认四席和测试用例按功能图模块，不再按菜单挑。活动图不再把登录成功改写成「进入首页」。序列图同一句成功不写两遍。题名含网站/平台时，序列图和活动图总标题跟题名。类图排版已拆：`class_layout_geom` / `class_layout_place` / `class_layout_route`，`class_layout.py` 只转发（parked **x** 已齐）。功能图/用例图旧入口同为合法转发壳。
+### 本会话（2026-12-22）· pack_prune 产品化分家
+
+- **站队**：修工厂（搬家不改行为；旧 `from pack_prune import …` 仍通）。
+- **DAG**：`workspace` → `islands` / `source_rewrite` / `health` → `notes`·`schema`·`lean` → `pack_prune` 编排；分册**不**回指 prune。
+- **行数**：prune ≈1300；原 ≈4540。
+- **测**：`test_pack_prune` **43 passed**。
+- **余**：AOCI 新文件待 scope 过审后再 Maintain。
+
+### 本会话（2026-12-22）· P10 详情/论文材料进页加速
+
+- **站队**：修工厂（控制台进页墙钟，不擦学生包）。
+- **根因**：`GET /projects/{id}` 每次 `evaluate_domain_gates` + `_detail` 读树哈希；FE 串 await；论文材料面还预取 PPT deck 404。
+- **改**：详情 `checklist=False`、无端口不 `probe_http`；`live_hash=False` + `verify_stale=False`；FE `Promise.all`；仅 PPT 面 `loadDeck`；ComparePane 禁顶层预拉；`canDownload` 不再双打 `defense-ppt`；schema/modules `to_thread` + 对照缓存跳过 LLM。账本 **P10**。
+- **测**：`test_p10_*` 绿。
+- **你这边**：硬刷前端；后端终端可看 `timing route=schema/modules`；勿开两个 uvicorn。
+- **余**：下载/验圈仍现场核验；`defense-ppt` 单条偶发偏慢可再剖。
+
+### 本会话（2026-12-22）· 工厂 Ops 对比度 / 主题色对齐产品标准
+
+- **站队**：修工厂（只改 `frontend/` Ops 控制台，不进学生 ZIP）。
+- **改**：`styles.css` 浅/深中性色按 Primer/Linear 级 AA 重校准；侧栏次要字改 token（禁硬编灰）；`theme.js` 抽 `OPS_NEUTRALS` + `onAccentColor`（亮主色按钮自动深墨字）；Naive overrides 跟同一套；交付审/日志/阶段轨等硬编色收进变量。
+- **侧栏**：220px；一行导航；去圆点/脚注。工作台·运行常显。资产台段标静置（同主航线），下挂 4 条同款分组行，手风琴展开叶子。
+- **测**：本地对比度脚本全组 ≥4.5；`:5300` 开工台日/夜 token 已生效。
+- **你这边**：硬刷新控制台看一眼；要提交再说。
+- **余**：逐页 Playwright 肉眼全扫待一句；论文图「白纸」画布保持印刷底，未改。
+
+出图（潮汐 / 超新 / 方木，未提交）：用例图一级与功能结构图同一份；序列图默认避开首页、个人中心、登录，优先购物车/订单；业务序列图登录只留「登录 / 登录成功」。题名含网站写「本网站」，含平台写「本平台」。功能图竖框宽 46。方木开题和任务书用词不同，打开功能图或用例图时走已有 `ensure_function_list_align` 收一次，不要再让老板对框。手勾 `hand_picked` 仍优先。图缓存 `_CACHE_VER=42`（售后/商家分域宿主），要重启后端。功能图已拆成 `module_materials` / `module_figure` / `module_svg`。用例图（`usecase_build` / `usecase_from_list` / `usecase_draw`）、序列图、活动图、用例描述、库表正文、E-R 也按「决定 / 画出」拆开，旧文件名只转发。功能图出框再拆成 `module_figure_match` / `module_figure_tree` / `module_figure_api`，`module_figure.py` 只转发。**系统实现**独立材料卡；静默采图默认只采缺图 + 进度条；无菜单 path→「无页面」不挡齐；须工厂「运行」预览（captcha-plain）。有功能清单时，用例描述默认四席和测试用例按功能图模块，不再按菜单挑。活动图不再把登录成功改写成「进入首页」。序列图同一句成功不写两遍。题名含网站/平台时，序列图和活动图总标题跟题名。类图排版已拆：`class_layout_geom` / `class_layout_place` / `class_layout_route`，`class_layout.py` 只转发（parked **x** 已齐）。功能图/用例图旧入口同为合法转发壳。
+
+### 本会话（2026-12-21）· 售后/商家管理分域宿主绑定
+
+- **站队**：修工厂。
+- **改**：`module_figure_match`——交易售后/退票→`orders`；单据「售后工单」→`ticket_*`；`shopMarketplace` 商家/主办方管理→`/admin/users?scope=merchants`；第5章宿主口吻。`UsersAdmin` 页签跟岗位皮 + query 深链。缓存 **42**。
+- **测**：`test_thesis_impl_shots` **25 绿**（含 SHOP/CINEMA/单据 canary）。
+- **你这边**：重启后端 → 强制刷新系统实现 → 再采缺图。
+- **余**：三单实机采齐；订单售后态演示若缺再补 bake。
 
 ### 本会话（2026-12-21）· 系统实现采图强化 + 三角色 / 无页面
 
 - **站队**：修工厂。
-- **改**：只采缺图+进度；无 path 不挡齐；等稳；captcha-plain。**纠**：身份汉字真源收进 `module_figure_match` 顶部 `_IDENTITY_*`（打分 / `_role_prefix_candidates` / 用例合并 `_MERGE_MARK_*` 共用；历史子集不变防回归）；`menu_key` 保留；三角色 staff 采图。缓存 **39**。
-- **测**：impl/modules/usecase **85 绿**。
-- **你这边**：重启后端 → 强制刷新系统实现 → 再采。
-- **余**：三单实机采齐；后台任务队列后排。业务合并桶（订单/售后等）仍本地。
+- **改**：只采缺图+进度；无 path 不挡齐；等稳；captcha-plain。**纠**：身份汉字真源收进 `module_figure_match` 顶部 `_IDENTITY_*`；`menu_key` 保留；三角色 staff 采图。缓存曾 **39**→现 **42**。
+- **测**：impl 相关已滚入上节。
+- **余**：三单实机采齐；后台任务队列后排。
 
 ### 本会话（2026-12-20）· 答辩 PPT 内容口径入册（王丹丹样例）
 
