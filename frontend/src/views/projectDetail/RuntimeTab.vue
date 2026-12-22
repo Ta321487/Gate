@@ -42,11 +42,11 @@
           :type="rtPreviewPrimary ? 'primary' : 'default'"
           :secondary="!rtPreviewPrimary"
           :disabled="!rtPreviewPrimary || rtBusyFe"
-          :title="rtPreviewPrimary ? '在新标签打开学生端' : '学生端还没启动，先点全部启动，等前端起来后再打开'"
+          :title="rtPreviewPrimary ? '在新标签打开学生端' : (rt.frontend_status === 'healthy' && rt.backend_status !== 'healthy' ? '前端已起，等后端就绪后再打开（否则接口会 500）' : '学生端还没启动，先点全部启动，等前后端都就绪后再打开')"
           @click="openPreview"
         >打开预览</n-button>
         <CopyIconButton
-          v-if="rt.preview_url && rt.frontend_status === 'healthy'"
+          v-if="rt.preview_url && rtPreviewPrimary"
           :text="rt.preview_url"
           tip="复制预览地址"
         />
@@ -143,6 +143,8 @@ const {
   unlocked, viewActive, viewEpoch, warningText, zipFileName, zipLockHint,
 } = bindPd()
 
-/** 预览已健康时主 CTA=打开预览；否则主 CTA=全部启动 */
-const rtPreviewPrimary = computed(() => unref(rt)?.frontend_status === 'healthy')
+/** 前后端都 healthy 才主推「打开预览」；只前端好时页面能开但接口常 500 */
+const rtPreviewPrimary = computed(
+  () => unref(rt)?.frontend_status === 'healthy' && unref(rt)?.backend_status === 'healthy',
+)
 </script>

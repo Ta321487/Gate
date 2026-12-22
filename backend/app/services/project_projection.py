@@ -76,7 +76,8 @@ def sync_project_runtime(
 
     返回 (backend_status, frontend_status, dirty)。
     listening：调用方已探测过的 LISTENING 端口；传入后两侧皆停时不再逐项 netstat。
-    probe_http：False 时只看进程表/LISTENING（列表页用，避免逐项 HTTP 拖死事件循环）。
+    probe_http：False 时只看进程表/LISTENING（列表页/监视轮询用，避免逐项 HTTP）；
+    活跃侧标 starting，不得标 healthy（healthy 必须 HTTP 探活）。
     statuses：调用方在线程里已探好的 (backend_status, frontend_status)；传入即跳过探测
     （批量启停用，整批阻塞探测都不落在事件循环里）。
     """
@@ -124,8 +125,9 @@ def sync_project_runtime(
         fe = rt.side_active(
             project.id, project.frontend_port, "frontend", listening=listening
         )
-        be_st = "healthy" if be else "stopped"
-        fe_st = "healthy" if fe else "stopped"
+        # 无 HTTP 探活不得标 healthy：端口在听 ≠ 可服务（早开预览 → 学生端 API 500）
+        be_st = "starting" if be else "stopped"
+        fe_st = "starting" if fe else "stopped"
     if project.backend_running != be or project.frontend_running != fe:
         project.backend_running = be
         project.frontend_running = fe

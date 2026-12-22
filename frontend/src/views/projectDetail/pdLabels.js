@@ -22,7 +22,9 @@ export const FILL_UNIT_STATUS_ZH = {
 export const PORTAL_HOME_FALLBACK = [
   { label: '功能卡片首页', value: 'cards' },
   { label: '资讯侧栏首页', value: 'editorial' },
-  { label: '商城货架首页', value: 'mall' },
+  { label: '商城货架·经典左栏', value: 'mall' },
+  { label: '商城货架·分组左栏', value: 'mallrail' },
+  { label: '商城货架·搜下主类', value: 'malldeck' },
 ]
 
 export const MALL_PORTAL_HOME_DOMAINS = new Set(['DOM-SHOP', 'DOM-FOOD'])

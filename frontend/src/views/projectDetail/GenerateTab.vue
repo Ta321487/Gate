@@ -127,14 +127,28 @@
                       </div>
                     </div>
                   </template>
-                  <template v-else-if="(form.portalHomeStyle || 'cards') === 'mall'">
-                    <div class="lsw-mall">
-                      <div class="lsw-mall-rail">
+                  <template v-else-if="['mall', 'mallrail', 'malldeck'].includes(form.portalHomeStyle || 'cards')">
+                    <div
+                      class="lsw-mall"
+                      :class="{
+                        'lsw-mall--rail': (form.portalHomeStyle || '') === 'mallrail',
+                        'lsw-mall--deck': (form.portalHomeStyle || '') === 'malldeck',
+                      }"
+                    >
+                      <div v-if="(form.portalHomeStyle || '') !== 'malldeck'" class="lsw-mall-rail">
                         <span class="lsw-card" />
                         <span class="lsw-card short" />
                         <span class="lsw-card" />
                       </div>
                       <div class="lsw-mall-main">
+                        <div v-if="(form.portalHomeStyle || '') === 'malldeck'" class="lsw-mall-deck">
+                          <span class="lsw-card lsw-mall-search" />
+                          <div class="lsw-mall-chips">
+                            <span class="lsw-card" />
+                            <span class="lsw-card" />
+                            <span class="lsw-card short" />
+                          </div>
+                        </div>
                         <span class="lsw-card lsw-mall-banner" />
                         <div class="lsw-mall-grid">
                           <span class="lsw-card" />

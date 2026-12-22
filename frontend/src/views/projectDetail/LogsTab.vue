@@ -82,7 +82,7 @@ const activeLogFile = computed(() => {
   opacity: 0.55;
   transition: opacity 0.15s ease;
 }
-.log-line-ok { color: #3dd68c; }
-.log-line-err { color: #ff6b6b; }
-.log-line-mark { color: #7eb8ff; }
+.log-line-ok { color: var(--green); }
+.log-line-err { color: var(--red); }
+.log-line-mark { color: var(--teal-deep); }
 </style>

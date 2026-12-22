@@ -153,15 +153,18 @@ export const api = {
       },
     }),
   // silent：页面 catch 自绘，避免与拦截器双弹
+  // force 必须显式传 false：后端曾默认 true，省略参数会被当成强制重算
   getImplShots: (id, { layout = 'identity', expandDetails = true, force = false } = {}) =>
     http.get(`/projects/${id}/schema/impl-shots`, {
       params: {
         layout,
         expand_details: expandDetails,
-        ...(force ? { force: true } : {}),
+        force: force === true,
       },
       silent: true,
     }),
+  getImplShotsProgress: (id) =>
+    http.get(`/projects/${id}/schema/impl-shots/progress`, { silent: true }),
   captureImplShots: (
     id,
     { layout = 'identity', expandDetails = true, creds, onlyMissing = true } = {},
@@ -314,7 +317,7 @@ export const api = {
     })
     return `/api/projects/${id}/schema/modules.svg?${q}`
   },
-  /** probe=false：监视轮询只看端口/进程，不 HTTP 探活、不钉池（P8） */
+  /** probe=false：监视轮询只看端口/进程→starting/stopped，不钉池（P8）；healthy 须 probe=true */
   runtime: (id, { probe = true, silent = false } = {}) =>
     http.get(`/projects/${id}/runtime`, {
       params: probe ? undefined : { probe: false },

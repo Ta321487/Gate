@@ -459,6 +459,26 @@ def _popen(cmd: list[str], *, cwd: Path, log_f, env: Optional[dict] = None) -> s
     )
 
 
+def apply_local_tmpdir(env: dict, base: Path) -> Path | None:
+    """把 TMP/TEMP/TMPDIR 指到可写目录。
+
+    Windows 系统 Temp 偶发 EPERM/AccessDenied（杀软、ACL、残留锁），
+    Playwright mkdtemp / Maven 临时文件都会踩。写不通则返回 None，调用方保留系统 Temp。
+    """
+    try:
+        run_tmp = Path(base).resolve()
+        run_tmp.mkdir(parents=True, exist_ok=True)
+        probe = run_tmp / ".write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+    except OSError:
+        return None
+    env["TMP"] = str(run_tmp)
+    env["TEMP"] = str(run_tmp)
+    env["TMPDIR"] = str(run_tmp)
+    return run_tmp
+
+
 def _tcp_open(port: int, timeout: float = 0.15) -> bool:
     """端口未监听时立刻失败，避免对死端口做 HTTP 探测（每次最多 ~0.8s × 多条 URL）。"""
     if not port:
@@ -703,21 +723,14 @@ def start_backend(project_id: str, workspace: Path, port: int, db_name: str = ""
     # Maven 启动器 JVM 只负责等子进程，默认堆可达 ~378 MB/预览；限堆避免白占
     env.setdefault("MAVEN_OPTS", "-Xmx192m")
     # Windows 系统 Temp 偶发 AccessDenied（杀软/残留 tomcat.*）；改用项目本地临时目录
-    run_tmp = (workspace / ".runtime-tmp").resolve()
-    try:
-        run_tmp.mkdir(parents=True, exist_ok=True)
-        probe = run_tmp / ".write_probe"
-        probe.write_text("ok", encoding="utf-8")
-        probe.unlink(missing_ok=True)
-        env["TMP"] = str(run_tmp)
-        env["TEMP"] = str(run_tmp)
-        env["TMPDIR"] = str(run_tmp)
+    run_tmp = apply_local_tmpdir(env, workspace / ".runtime-tmp")
+    if run_tmp is not None:
         # 覆盖而非追加，避免叠多层 JAVA_TOOL_OPTIONS
         env["JAVA_TOOL_OPTIONS"] = f"-Djava.io.tmpdir={run_tmp}"
         log_f.write(f"tmpdir: {run_tmp}\n")
         log_f.flush()
-    except OSError as e:
-        log_f.write(f"WARN local tmpdir unavailable ({e}); fallback to system TEMP\n")
+    else:
+        log_f.write("WARN local tmpdir unavailable; fallback to system TEMP\n")
         log_f.flush()
     if db_name:
         from app.services.student_db import datasource_env
@@ -760,8 +773,9 @@ def start_backend(project_id: str, workspace: Path, port: int, db_name: str = ""
                 "-Xmx320m",
                 "-XX:MaxMetaspaceSize=192m",
                 "-XX:TieredStopAtLevel=1",
-                f"-Djava.io.tmpdir={run_tmp}",
             ]
+            if run_tmp is not None:
+                jvm_bits.append(f"-Djava.io.tmpdir={run_tmp}")
             cmd = [
                 mvn,
                 "-q",

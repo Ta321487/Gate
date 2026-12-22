@@ -316,28 +316,31 @@
         style="margin:0 0 10px"
       />
       <p v-if="implShots?.error" class="small text-danger" style="margin:0 0 8px">{{ implShots.error }}</p>
-      <div v-if="implFigures.length" class="impl-shot-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:12px;max-height:40vh;overflow:auto">
-        <div
-          v-for="fig in implFigures"
-          :key="fig.figure_id || fig.figure_no"
-          class="impl-shot-card"
-          style="border:1px solid var(--border-color,#ddd);border-radius:6px;padding:8px;background:var(--card-color,#fff)"
-        >
-          <div class="small" style="margin-bottom:6px">
-            <strong>图{{ fig.figure_id }}</strong>
-            · {{ fig.identity }} / {{ fig.name }}
-            <span v-if="fig.status === 'skipped' || fig.status === 'unreachable'" class="muted"> · 无页面</span>
+      <n-image-group v-if="implFigures.length">
+        <div class="impl-shot-grid">
+          <div
+            v-for="fig in implFigures"
+            :key="fig.figure_id || fig.figure_no"
+            class="impl-shot-card"
+          >
+            <div class="impl-shot-card-hd small">
+              <strong>图{{ fig.figure_id }}</strong>
+              · {{ fig.identity }} / {{ fig.name }}
+              <span v-if="fig.status === 'skipped' || fig.status === 'unreachable'" class="muted"> · 无页面</span>
+            </div>
+            <div v-if="fig.available" class="impl-shot-thumb">
+              <n-image
+                :src="implShotImageSrc(fig.figure_no)"
+                :alt="`图${fig.figure_id} · ${fig.identity || ''} / ${fig.name || ''}`"
+                object-fit="contain"
+                width="100%"
+              />
+            </div>
+            <p v-else class="small muted" style="margin:0">{{ fig.hint || fig.status }}</p>
+            <p v-if="fig.path" class="impl-shot-path small muted mono">{{ fig.path }}</p>
           </div>
-          <img
-            v-if="fig.available"
-            :src="implShotImageSrc(fig.figure_no)"
-            :alt="`图${fig.figure_id}`"
-            style="width:100%;height:auto;display:block;border-radius:4px"
-          />
-          <p v-else class="small muted" style="margin:0">{{ fig.hint || fig.status }}</p>
-          <p v-if="fig.path" class="small muted mono" style="margin:6px 0 0">{{ fig.path }}</p>
         </div>
-      </div>
+      </n-image-group>
       <pre class="thesis-db-fallback">{{ implPlain || '（空）' }}</pre>
     </n-modal>
     <n-modal

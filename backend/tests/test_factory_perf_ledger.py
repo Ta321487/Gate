@@ -1,4 +1,4 @@
-"""工厂控制台性能账本 P1–P8 契约（docs/factory-perf-ledger.md）。"""
+"""工厂控制台性能账本 P1–P10 契约（docs/factory-perf-ledger.md）。"""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ class FactoryPerfLedgerContract(unittest.TestCase):
     def test_ledger_doc_marks_all_fixed(self) -> None:
         doc = (ROOT / "docs" / "factory-perf-ledger.md").read_text(encoding="utf-8")
         self.assertIn("工厂控制台性能账本", doc)
-        for pid in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9"):
+        for pid in ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10"):
             self.assertIn(pid, doc)
-        self.assertGreaterEqual(doc.count("**已修**"), 9)
+        self.assertGreaterEqual(doc.count("**已修**"), 10)
 
     def test_p1_poll_endpoint_and_frontend(self) -> None:
         crud = (BE / "api" / "projects" / "crud.py").read_text(encoding="utf-8")
@@ -156,7 +156,13 @@ class FactoryPerfLedgerContract(unittest.TestCase):
         rt = (FE / "views" / "projectDetail" / "usePdRuntime.js").read_text(
             encoding="utf-8"
         )
-        self.assertIn("probe: false", rt)
+        # 监视轮询：默认/多数 tick 免 HTTP（字面 probe: false 或 silent:!probe / 分频）
+        self.assertTrue(
+            ("probe: false" in rt)
+            or ("probe=false" in rt)
+            or ("silent: !probe" in rt),
+            "P8 runtime watch must avoid HTTP probe on poll ticks",
+        )
         detail = (FE / "views" / "projectDetail" / "useProjectDetail.js").read_text(
             encoding="utf-8"
         )
@@ -166,7 +172,7 @@ class FactoryPerfLedgerContract(unittest.TestCase):
         common = (BE / "api" / "projects" / "common.py").read_text(encoding="utf-8")
         detail_fn = common.split("def _detail", 1)[1].split("def _workspace_or_400", 1)[0]
         self.assertIn("ProjectStatus.generating", detail_fn)
-        self.assertIn("verify_stale=not generating", detail_fn)
+        self.assertIn("verify_stale=False", detail_fn)
         self.assertIn("build_review_payload(p, workspace=None)", detail_fn)
 
         crud = (BE / "api" / "projects" / "crud.py").read_text(encoding="utf-8")
@@ -183,6 +189,71 @@ class FactoryPerfLedgerContract(unittest.TestCase):
         )[0]
         self.assertIn("getProjectPoll", reload_fn)
         self.assertIn("generating", reload_fn)
+
+    def test_p10_detail_read_skips_gates_hash(self) -> None:
+        crud = (BE / "api" / "projects" / "crud.py").read_text(encoding="utf-8")
+        get_body = crud.split("async def get_project", 1)[1].split(
+            "async def patch_match", 1
+        )[0]
+        self.assertIn("checklist=False", get_body)
+        self.assertIn("probe_http=has_ports", get_body)
+        # 非生成分支显式 checklist=False（不得再裸调 refresh(db, p) 全量门禁）
+        non_gen = get_body.split("else:", 1)[1]
+        self.assertIn("checklist=False", non_gen)
+        self.assertNotIn(
+            "await project_svc.refresh_project_projection(db, p)",
+            non_gen,
+        )
+
+        common = (BE / "api" / "projects" / "common.py").read_text(encoding="utf-8")
+        detail_fn = common.split("def _detail", 1)[1].split("def _workspace_or_400", 1)[0]
+        self.assertIn("live_hash=False", detail_fn)
+        self.assertIn("verify_stale=False", detail_fn)
+
+        drv = (BE / "services" / "delivery_review.py").read_text(encoding="utf-8")
+        self.assertIn("live_hash: bool = True", drv)
+        self.assertIn("is_zip_stale_cached(project, compute=False)", drv)
+
+        detail = (FE / "views" / "projectDetail" / "useProjectDetail.js").read_text(
+            encoding="utf-8"
+        )
+        load_fn = detail.split("async function load(", 1)[1].split(
+            "pdCtx.load = load", 1
+        )[0]
+        self.assertIn("Promise.all(after)", load_fn)
+        art = detail.split("async function loadArtifactView()", 1)[1].split(
+            "function onArtifactView", 1
+        )[0]
+        self.assertIn("Promise.all([loadSchema(), ensureModulesMeta()])", art)
+
+        ppt = (FE / "ppt" / "useDefensePpt.js").read_text(encoding="utf-8")
+        refresh = ppt.split("async function refreshPptStatus", 1)[1].split(
+            "async function pollPptJob", 1
+        )[0]
+        self.assertIn("if (loadDeck)", refresh)
+        self.assertNotIn("loadDeck || st.has_deck", refresh)
+        # PptTab v-show 常驻：ComparePane 不得在 setup 顶层无条件 loadPptDeck
+        compare = (
+            FE / "components" / "defensePpt" / "DefensePptComparePane.vue"
+        ).read_text(encoding="utf-8")
+        self.assertNotRegex(
+            compare,
+            r"(?m)^loadPptDeck\(\)\s*$",
+            "ComparePane must not prefetch deck while hidden under v-show",
+        )
+        # canDownload 翻转不得再打 defense-ppt（否则论文材料双请求）
+        self.assertNotIn("refreshPptStatus()", ppt.split("watch(canDownload", 1)[1].split("return {", 1)[0])
+        schema_api = (BE / "api" / "projects" / "schema.py").read_text(encoding="utf-8")
+        get_schema = schema_api.split("async def get_schema", 1)[1].split(
+            "async def get_thesis_db_export", 1
+        )[0]
+        self.assertIn("asyncio.to_thread", get_schema)
+        self.assertIn("release_read_transaction", get_schema)
+        get_mod = schema_api.split("async def get_modules", 1)[1].split(
+            "def _impl_figures_from_modules", 1
+        )[0]
+        self.assertIn("asyncio.to_thread", get_mod)
+        self.assertIn("align_cache_fresh", get_mod)
 
 
 class FactoryPerfLedgerRuntimeSmoke(unittest.TestCase):

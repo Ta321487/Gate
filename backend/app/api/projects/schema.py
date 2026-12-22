@@ -71,24 +71,39 @@ def _ensure_diagram_export_ok(model: dict | None) -> None:
 async def get_schema(project_id: str, db: AsyncSession = Depends(get_db)):
     """表结构 + 推断联系（供产物页展示）。"""
     from app.bake.schema.er import collect_english_gaps, count_er_gaps, load_schema_model
+    from app.bake.schema.schema_thesis_export import schema_table_summary
+    from app.services.project_projection import release_read_transaction
 
+    t0 = time.perf_counter()
     p = await db.get(Project, project_id)
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    from app.bake.schema.schema_thesis_export import schema_table_summary
+    db_name = p.db_name
+    # P10：放读事务再扫盘；to_thread 免与 modules/PPT 并行时堵事件循环
+    await release_read_transaction(db)
 
-    model = load_schema_model(ws)
-    if not model:
+    def _load() -> dict:
+        model = load_schema_model(ws)
+        if not model:
+            return {}
+        return {
+            "db_name": db_name,
+            "path": "sql/schema.sql",
+            **model,
+            "table_summary": schema_table_summary(model),
+            "er_gap_count": count_er_gaps(collect_english_gaps(model)),
+        }
+
+    out = await asyncio.to_thread(_load)
+    if not out:
         raise HTTPException(404, "未找到 sql/schema.sql")
-    # er_gap_count / table_summary 必须在 **model 之后，避免被 model 同名键盖掉
-    return {
-        "db_name": p.db_name,
-        "path": "sql/schema.sql",
-        **model,
-        "table_summary": schema_table_summary(model),
-        "er_gap_count": count_er_gaps(collect_english_gaps(model)),
-    }
+    logger.info(
+        "timing route=schema project=%s ms=%.1f",
+        project_id,
+        (time.perf_counter() - t0) * 1000.0,
+    )
+    return out
 
 
 @router.get(
@@ -615,8 +630,11 @@ async def get_modules(
 ):
     """按身份（材料优先）或按业务推导功能模块树；响应含 ``svg``（单请求）。"""
     from app.bake.schema.diagram_pack import pack_modules
+    from app.llm.function_list_align import align_cache_fresh
+    from app.services.project_projection import release_read_transaction
     from app.services.proposal import load_merged_proposal_text
 
+    t0 = time.perf_counter()
     p = await db.get(Project, project_id)
     if not p:
         raise HTTPException(404, "项目不存在")
@@ -627,8 +645,13 @@ async def get_modules(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
-    await _ensure_function_align(db, p, ws, prop)
-    model = pack_modules(
+    # 对照缓存命中则跳过 LLM 入口（省 load_llm_runtime 占连接）；未命中/force 再对齐
+    need_align = force or not align_cache_fresh(ws, prop or "")
+    if need_align:
+        await _ensure_function_align(db, p, ws, prop)
+    await release_read_transaction(db)
+    model = await asyncio.to_thread(
+        pack_modules,
         ws,
         layout=layout,
         expand_details=expand_details,
@@ -637,22 +660,45 @@ async def get_modules(
     )
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
+    logger.info(
+        "timing route=modules project=%s ms=%.1f need_align=%s",
+        project_id,
+        (time.perf_counter() - t0) * 1000.0,
+        need_align,
+    )
     return model
 
 
-def _impl_figures_from_modules(model: dict | None) -> list[dict]:
+def _impl_figures_from_modules(
+    model: dict | None,
+    *,
+    schema: dict | None = None,
+    workspace=None,
+) -> list[dict]:
     if not isinstance(model, dict):
         return []
+    from app.bake.schema.module_figure_tree import (
+        enrich_impl_figures_for_capture,
+        impl_figures_from_figure_modules,
+    )
+    from app.bake.schema.module_materials import _read_json
+
+    sch = schema if isinstance(schema, dict) else None
+    if sch is None and isinstance(model.get("schema"), dict):
+        sch = model.get("schema")
+    if sch is None and workspace is not None:
+        loaded = _read_json(Path(workspace) / "domain.schema.json")
+        sch = loaded if isinstance(loaded, dict) else None
+
     figs = model.get("impl_figures")
     if isinstance(figs, list) and figs:
-        return [f for f in figs if isinstance(f, dict)]
-    # 旧图缓存无 impl_figures：按 figure_modules 回填（图号与正文一致）
-    from app.bake.schema.module_figure_tree import impl_figures_from_figure_modules
-
-    schema = model.get("schema") if isinstance(model.get("schema"), dict) else None
-    return impl_figures_from_figure_modules(
-        model.get("figure_modules"), schema=schema
-    )
+        rows = [f for f in figs if isinstance(f, dict)]
+    else:
+        # 旧图缓存无 impl_figures：按 figure_modules 回填（图号与正文一致）
+        rows = impl_figures_from_figure_modules(
+            model.get("figure_modules"), schema=sch
+        )
+    return enrich_impl_figures_for_capture(rows, schema=sch)
 
 
 def _preview_both_ok(p: Project) -> bool:
@@ -672,8 +718,8 @@ async def get_impl_shots(
     layout: str = Query("identity"),
     expand_details: bool = Query(True),
     force: bool = Query(
-        True,
-        description="默认强制重算：旧 modules 缓存常缺 menu_key/impl_figures",
+        False,
+        description="强制重算模块图；采图进度轮询务必 false，否则易拖死预览",
     ),
     db: AsyncSession = Depends(get_db),
 ):
@@ -692,7 +738,9 @@ async def get_impl_shots(
             prop = load_merged_proposal_text(p.source_path) or ""
     except Exception:
         prop = ""
-    await _ensure_function_align(db, p, ws, prop)
+    # 仅 force 时对齐/重算；轮询齐度不得每次打 LLM/写工作区，否则 Vite 预览会反复热更
+    if force:
+        await _ensure_function_align(db, p, ws, prop)
     model = pack_modules(
         ws,
         layout=layout,
@@ -702,13 +750,40 @@ async def get_impl_shots(
     )
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
-    figures = _impl_figures_from_modules(model)
+    figures = _impl_figures_from_modules(model, workspace=ws)
     status = merge_status(figures, ws, preview_ok=_preview_both_ok(p))
     status["chapter5_plain"] = str(model.get("chapter5_plain") or "")
     from app.services.thesis_impl_shots import suggest_capture_creds
 
     status["creds_suggest"] = suggest_capture_creds(p, ws)
     return status
+
+
+@router.get("/{project_id}/schema/impl-shots/progress", summary="系统实现采图进度（轻量）")
+async def get_impl_shots_progress(
+    project_id: str,
+    db: AsyncSession = Depends(get_db),
+):
+    """只读 progress.json / 预览是否就绪，不重算模块图。供静默采图轮询。"""
+    from app.services.thesis_impl_shots.store import load_progress
+
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(404, "项目不存在")
+    ws = _workspace_or_400(p)
+    from app.services.thesis_impl_shots.store import operator_capture_error
+
+    progress = load_progress(ws)
+    if isinstance(progress, dict) and progress.get("detail"):
+        progress = {
+            **progress,
+            "detail": operator_capture_error(str(progress.get("detail") or ""))
+            or str(progress.get("detail") or ""),
+        }
+    return {
+        "preview_ok": _preview_both_ok(p),
+        "progress": progress,
+    }
 
 
 @router.post("/{project_id}/schema/impl-shots/capture", summary="静默采系统实现截图")
@@ -746,7 +821,7 @@ async def capture_impl_shots_api(
     )
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
-    figures = _impl_figures_from_modules(model)
+    figures = _impl_figures_from_modules(model, workspace=ws)
     override: dict = {}
     if body:
         if body.user and (body.user.username or body.user.password):
@@ -776,7 +851,9 @@ async def capture_impl_shots_api(
         )
     except RuntimeError as e:
         raise HTTPException(400, str(e)) from e
-    status = merge_status(figures, ws, preview_ok=True)
+    status = merge_status(
+        figures, ws, preview_ok=True, include_capture_feedback=True
+    )
     status["chapter5_plain"] = str(model.get("chapter5_plain") or "")
     status["capture"] = summary
     status["creds_suggest"] = suggest_capture_creds(p, ws)

@@ -60,16 +60,17 @@ def _detail(p: Project) -> ProjectDetail:
     d.theme = normalize_theme(p.theme or "", p.domain)
     d.delivery_mark = project_svc.normalize_delivery_mark(getattr(p, "delivery_mark", None))
     generating = p.status == ProjectStatus.generating.value
-    # 生成中禁止扫盘（zip_stale / workspace hash）：与 bake 抢磁盘会把进详情卡死
+    # P10：详情 GET 只读投影 — zip_stale / workspace hash 走缓存，禁止每次读全树。
+    # 下载 / 验圈 / delivery-review GET 仍现场核验（见各写路径）。
     d.download_blocked_reason = project_svc.delivery_block_reason(
-        p, verify_stale=not generating
+        p, verify_stale=False
     )
     d.preview_blocked_reason = project_svc.preview_start_block_reason(p)
     if generating:
         d.delivery_review = build_review_payload(p, workspace=None)
         return d
     ws, _ = project_svc.workspace_or_reason(p)
-    d.delivery_review = build_review_payload(p, ws)
+    d.delivery_review = build_review_payload(p, ws, live_hash=False)
     return d
 
 

@@ -153,12 +153,15 @@ export function usePdRuntime({ p, tab, route, ctx }) {
   /** 运行页在启动中/停止中持续刷状态，避免等超时后一直转圈要人刷新 */
   let rtWatchTimer = null
   let rtWatchInFlight = false
+  /** 多数 tick 只看端口（P8）；隔几次 HTTP 探活，避免「端口在听」假 healthy 早开预览 */
+  let rtWatchTick = 0
   function stopRtWatch() {
     if (rtWatchTimer) {
       clearInterval(rtWatchTimer)
       rtWatchTimer = null
     }
     rtWatchInFlight = false
+    rtWatchTick = 0
   }
   function rtNeedsWatch() {
     return (
@@ -181,8 +184,10 @@ export function usePdRuntime({ p, tab, route, ctx }) {
       }
       if (rtWatchInFlight) return
       rtWatchInFlight = true
+      rtWatchTick += 1
       try {
-        await refreshRuntime(undefined, { probe: false })
+        // 每第 3 次（约 4.5s）探活一次；其余只认进程/端口 → starting/stopped
+        await refreshRuntime(undefined, { probe: rtWatchTick % 3 === 0 })
       } finally {
         rtWatchInFlight = false
       }
@@ -257,8 +262,13 @@ export function usePdRuntime({ p, tab, route, ctx }) {
   }
 
   function openPreview() {
+    // 只开前端不够：Vite 健康时代理到未就绪 Spring → 页面能开、接口 500，刷新才好
     if (rt.frontend_status !== 'healthy') {
       message.warning('前端未就绪')
+      return
+    }
+    if (rt.backend_status !== 'healthy') {
+      message.warning('后端未就绪 · 现在打开预览接口会失败，请稍候')
       return
     }
     const url = rt.preview_url || frontendAddr.value

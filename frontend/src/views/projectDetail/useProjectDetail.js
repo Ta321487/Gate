@@ -1600,19 +1600,27 @@ async function load({ syncTab = false, lite = false, id: idOpt } = {}) {
         artifactView.value = defaultDeliveryArtifactView(p.value)
       }
     }
-    if (!lite && p.value.workspace_path && tab.value === 'runtime') await refreshRuntime(id)
-    await refreshJob({ silent: lite })
+    // P10：详情已回后并行拉 job / 论文材料 / PPT 状态，禁止串 await 叠墙钟
+    const after = []
+    if (!lite && p.value.workspace_path && tab.value === 'runtime') {
+      after.push(refreshRuntime(id))
+    }
+    // 详情进页用按项目 poll，禁止全量 listJobs（P10）
+    after.push(refreshJob({ silent: true }))
     // schema / 论文图 / API 在论文材料轨拉；质检交付不再挂对照
-    if (!lite && tab.value === 'thesis') await loadArtifactView()
-    // 答辩 PPT 状态：非 lite 全量刷新；lite 时若正在生成则跟 poll
+    if (!lite && tab.value === 'thesis') after.push(loadArtifactView())
+    // 答辩 PPT 状态：非 lite 拉 status；仅 PPT 面才 loadDeck（勿在论文材料预取 404 deck）
     if (!lite) {
       initPptSkinSeed()
-      await refreshPptStatus({
-        loadDeck: tab.value === 'ppt' || artifactView.value === 'ppt',
-      })
+      after.push(
+        refreshPptStatus({
+          loadDeck: tab.value === 'ppt' || artifactView.value === 'ppt',
+        }),
+      )
     } else if (pptPhase.value === 'generating') {
-      await refreshPptStatus()
+      after.push(refreshPptStatus())
     }
+    if (after.length) await Promise.all(after)
   } catch (e) {
     if (lite) {
       pollFailStreak.value += 1
@@ -2089,8 +2097,12 @@ const {
 async function loadArtifactView() {
   if (artifactView.value === 'api') await loadApis()
   else if (artifactView.value === 'db' || artifactView.value === 'thesis') {
-    await loadSchema()
-    if (artifactView.value === 'thesis') await ensureModulesMeta()
+    // P10：schema 与模块图元数据并行，少一截串行墙钟
+    if (artifactView.value === 'thesis') {
+      await Promise.all([loadSchema(), ensureModulesMeta()])
+    } else {
+      await loadSchema()
+    }
   } else if (artifactView.value === 'ppt') await loadPptDeck()
   else {
     // 门禁数据已在项目上；顺带预热 schema
@@ -2480,17 +2492,13 @@ function startImplProgressPoll() {
       return
     }
     try {
-      const body = await api.getImplShots(p.value.id, {
-        layout: modulesLayout.value,
-        expandDetails: modulesExpandDetails.value,
-        force: false,
-      })
+      // 轻量进度：禁止走 getImplShots（曾默认 force 全量重算，预览会被拖反复热更）
+      const body = await api.getImplShotsProgress(p.value.id)
       if (body && typeof body === 'object') {
-        // 采图中只合并进度与图位，避免冲掉弹层其它态
         implShots.value = {
           ...(implShots.value || {}),
-          ...body,
           progress: body.progress,
+          preview_ok: body.preview_ok,
         }
       }
     } catch {
@@ -2518,7 +2526,8 @@ async function refreshImplShots({ force = false, quiet = false } = {}) {
       expandDetails: modulesExpandDetails.value,
       force,
     })
-    implShots.value = body
+    // 齐度/打开：进入等操作态，不带上次采图失败红字与进度残骸
+    implShots.value = { ...body, error: '', progress: null }
     applyImplCredsSuggest(body)
     if (body?.chapter5_plain && modulesMeta.value) {
       modulesMeta.value = { ...modulesMeta.value, chapter5_plain: body.chapter5_plain }
@@ -2593,8 +2602,10 @@ async function captureImpl() {
       message.error(body?.error || '采图失败 · 请用工厂「运行」起预览后再试')
     }
   } catch (e) {
-    // silent 请求：只在这里弹一次，文案带后端 detail（含登录失败原因）
-    message.error(apiErrorMessage(e, '采图失败'))
+    // silent 请求：只在这里弹一次；红字仅本次采图失败才出现（打开弹层不回显旧失败）
+    const msg = apiErrorMessage(e, '采图失败')
+    message.error(msg)
+    implShots.value = { ...(implShots.value || {}), error: msg }
   } finally {
     stopImplProgressPoll()
     implCaptureBusy.value = false

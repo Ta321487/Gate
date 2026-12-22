@@ -659,7 +659,16 @@ async def get_project(project_id: str, db: AsyncSession = Depends(get_db)):
             db, p, checklist=True, runtime=False
         )
     else:
-        await project_svc.refresh_project_projection(db, p)
+        # P10：详情只读信库内 gates + 后台对账；禁止每次 evaluate_domain_gates。
+        # 有登记端口才 HTTP 探活（无端口勿扫池孤儿 / PowerShell 命令行）。
+        has_ports = bool(p.backend_port or p.frontend_port)
+        await project_svc.refresh_project_projection(
+            db,
+            p,
+            checklist=False,
+            runtime=True,
+            probe_http=has_ports,
+        )
     return _detail(p)
 
 

@@ -163,3 +163,28 @@ def test_start_frontend_proxy_uses_effective_backend(
     log = (log_dir / "frontend.log").read_text(encoding="utf-8")
     assert "proxy=9100" in log
     assert "registered=9101" in log or "drift" in log.lower()
+
+
+def test_sync_probe_false_marks_active_as_starting_not_healthy(tmp_path: Path, monkeypatch) -> None:
+    """监视轮询 probe=false：端口在听只能 starting，禁止假 healthy 早开预览。"""
+    monkeypatch.setattr(
+        "app.services.project_projection.get_settings",
+        lambda: SimpleNamespace(logs_dir=tmp_path / "logs", workspace_dir=tmp_path / "ws"),
+    )
+    project = SimpleNamespace(
+        id="gf-x",
+        backend_port=9100,
+        frontend_port=9200,
+        backend_running=False,
+        frontend_running=False,
+        status="generated",
+    )
+    with (
+        patch.object(rt, "side_active", side_effect=lambda *_a, **_k: True),
+    ):
+        be_st, fe_st, dirty = sync_project_runtime(project, probe_http=False)
+    assert be_st == "starting"
+    assert fe_st == "starting"
+    assert project.backend_running is True
+    assert project.frontend_running is True
+    assert dirty is True
