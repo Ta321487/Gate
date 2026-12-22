@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import re
 import zlib
@@ -239,31 +240,13 @@ def _cover_photo_ids(domain: str, catalog_kind: str = "") -> list[str]:
     return out
 
 
-# 标题关键词 → 英文检索句（Search API 主路径；不绑死 photo id）
-_COVER_TITLE_QUERIES: tuple[tuple[tuple[str, ...], str], ...] = (
-    (("哑铃", "壶铃", "可调节"), "hex dumbbell kettlebell strength training product"),
-    (("杠铃", "奥杆", "举重"), "barbell Olympic weight plates gym rack"),
-    (("瑜伽", "泡沫轴", "拉伸"), "yoga mat foam roller stretching fitness"),
-    (("弹力", "阻力"), "resistance bands workout fitness"),
-    (("跳绳", "健腹", "有氧"), "jump rope cardio core workout equipment"),
-    (("筋膜", "按摩"), "massage gun fascia recovery fitness"),
-    (("护腕", "护膝", "护踝", "护具", "腰带", "康复"), "sports support brace knee wrist fitness"),
-    (("单杠",), "pull up bar home gym"),
-    (("篮球",), "basketball sports ball product"),
-    (("羽毛", "球拍"), "badminton racket sports"),
-    (("跑鞋", "跑步"), "running shoes sneakers athletic"),
-    (("果", "苹", "橙", "莓", "蕉"), "fresh fruit produce market"),
-    (("菜", "蔬", "生菜"), "fresh vegetables produce"),
-)
-
-
 def cover_search_query(
     domain: str,
     catalog_kind: str = "",
     *,
     title: str = "",
 ) -> str:
-    """封面检索句：种子标题优先，再货皮默认；不靠穷举 Unsplash id。"""
+    """封面检索句：域/货皮底词 + 种子标题。换开题只换 SQL 标题，不堆题材词表。"""
     from app.bake.auth_hero import (
         _SHOP_KIND_AUTH_QUERY,
         _normalize_shop_kind,
@@ -272,15 +255,16 @@ def cover_search_query(
     )
 
     tip = str(title or "").strip()
-    for keys, en in _COVER_TITLE_QUERIES:
-        if tip and any(k in tip for k in keys):
-            return f"{en} product photo studio"
     kind = _normalize_shop_kind(catalog_kind)
     if (domain or "").strip() == "DOM-SHOP" and kind in _SHOP_KIND_AUTH_QUERY:
-        return f"{_SHOP_KIND_AUTH_QUERY[kind]} product catalog photo"
-    return build_query(domain or "DOM-GENERIC", "", catalog_kind=kind) or auth_hero_query_for(
-        domain or "DOM-GENERIC"
-    )
+        base = f"{_SHOP_KIND_AUTH_QUERY[kind]} product catalog photo"
+    else:
+        base = build_query(domain or "DOM-GENERIC", "", catalog_kind=kind) or auth_hero_query_for(
+            domain or "DOM-GENERIC"
+        )
+    if tip:
+        return f"{base} {tip}".strip()
+    return base
 
 
 def _bake_page_and_pick(bake_salt: str, slot: int, title: str = "") -> tuple[int, int]:
@@ -302,21 +286,23 @@ def _slot_from_demo_rel(rel: str) -> int | None:
 
 
 def _product_id_titles_from_sql(sql: str) -> dict[int, str]:
-    """从 product INSERT 抽 id→title，供 item-NN 跟种子标题对图。"""
+    """凡 INSERT 列以 id, title 开头的种子，抽 id→title（不绑表名，换开题跟表走）。"""
     out: dict[int, str] = {}
     for block in re.finditer(
-        r"INSERT\s+IGNORE\s+INTO\s+`?product`?\s*\([^)]*\)\s*VALUES\s*([\s\S]*?);",
+        r"INSERT\s+IGNORE\s+INTO\s+`?\w+`?\s*\(\s*`?id`?\s*,\s*`?title`?\s*,[^)]*\)\s*VALUES\s*([\s\S]*?);",
         sql or "",
         re.IGNORECASE,
     ):
         body = block.group(1)
+        # 只吃行首 (id, 'title' …)，避开 TIMESTAMP(CONCAT(…)) 嵌套括号
         for row in re.finditer(
-            r"\(\s*(\d+)\s*,\s*'((?:[^'\\]|\\')*)'",
+            r"\(\s*(\d+)\s*,\s*'((?:[^'\\]|\\'|'')*)'",
             body,
         ):
             pid = int(row.group(1))
             title = row.group(2).replace("\\'", "'").replace("''", "'")
-            out[pid] = title
+            if title:
+                out[pid] = title
     return out
 
 
@@ -415,7 +401,13 @@ def _vault_photo_candidates(domain: str, catalog_kind: str = "") -> list[Path]:
 
 
 def _write_from_vault(
-    dest: Path, *, domain: str, slot: int, catalog_kind: str = ""
+    dest: Path,
+    *,
+    domain: str,
+    slot: int,
+    catalog_kind: str = "",
+    title: str = "",
+    bake_salt: str = "",
 ) -> bool:
     import hashlib
 
@@ -438,7 +430,11 @@ def _write_from_vault(
         cands.append(p)
     if not cands:
         return False
-    src = cands[int(slot) % len(cands)]
+    # 题名 + salt 选位：换开题换脸，不依赖外网
+    idx = zlib.crc32(
+        f"{bake_salt}|{slot}|{title}".encode("utf-8")
+    ) & 0xFFFFFFFF
+    src = cands[idx % len(cands)]
     try:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(src.read_bytes())
@@ -467,9 +463,9 @@ def _write_photo_cover(
     title: str = "",
     bake_salt: str = "",
 ) -> bool:
-    """封面：Search(标题/货皮)+bake_salt 换页 → 本机图库 → 薄 id 兜底。
+    """封面：本机检索缓存 → 本机图库 → id 缓存 → 外网补洞（可断网交付）。
 
-    禁止靠穷举 Unsplash id 堆「看起来多」；同题多次 bake 靠 salt 换检索页。
+    题名只进检索句/选位；禁止为题材堆词表。外网挂了不得拖死落图。
     """
     from app.bake import unsplash_fetch as uf
     from app.core.config import get_settings
@@ -479,42 +475,28 @@ def _write_photo_cover(
     query = cover_search_query(domain or "DOM-GENERIC", catalog_kind, title=title)
     page, pick = _bake_page_and_pick(bake_salt or "-", slot, title)
 
-    if key:
-        cache_name = (
-            f"search-{uf.cache_key_hash(domain, catalog_kind, query, bake_salt, str(slot), str(page))}.jpg"
-        )
-        cache_path = uf.cache_file(
-            "demo-covers", cache_name, cache_dir=settings.cache_dir
-        )
-        if uf.cache_read(cache_path, dest):
-            return True
-        urls = uf.search_photo_urls(
-            query,
-            key,
-            limit=8,
-            page=page,
-            orientation="portrait",
-            timeout=8.0,
-        )
-        if urls:
-            start = pick % len(urls)
-            ordered = urls[start:] + urls[:start]
-            for img_url in ordered[:6]:
-                ok = uf.download_image(img_url, dest, timeout=6.0, retries=2)
-                if ok and dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES:
-                    uf.cache_write(cache_path, dest)
-                    return True
-                dest.unlink(missing_ok=True)
+    # 1) 同查询已下过的检索缓存（无网）
+    cache_name = (
+        f"search-{uf.cache_key_hash(domain, catalog_kind, query, bake_salt, str(slot), str(page))}.jpg"
+    )
+    search_cache = uf.cache_file(
+        "demo-covers", cache_name, cache_dir=settings.cache_dir
+    )
+    if uf.cache_read(search_cache, dest):
+        return True
 
-    # 图库按 salt 错位，避免三包抄同一张缓存脸
-    vault_slot = slot
-    if bake_salt:
-        vault_slot = slot + (zlib.crc32(bake_salt.encode("utf-8")) & 0xFF)
+    # 2) 本机图库（无网；题名选位）
     if _write_from_vault(
-        dest, domain=domain, slot=vault_slot, catalog_kind=catalog_kind
+        dest,
+        domain=domain,
+        slot=slot,
+        catalog_kind=catalog_kind,
+        title=title,
+        bake_salt=bake_salt,
     ):
         return True
 
+    # 3) 固定 id 缓存（无网）
     pid = _pick_cover_photo_id(
         domain or "DOM-GENERIC",
         slot,
@@ -522,28 +504,50 @@ def _write_photo_cover(
         title=title,
         bake_salt=bake_salt,
     )
-    if not pid:
-        return False
-    cache_leaf = _demo_cover_cache_name(
-        domain or "DOM-GENERIC", pid, catalog_kind
-    )
-    if bake_salt:
-        cache_leaf = cache_leaf.replace(
-            ".jpg", f"-{uf.cache_key_hash(bake_salt)[:6]}.jpg"
+    id_cache = None
+    if pid:
+        cache_leaf = _demo_cover_cache_name(
+            domain or "DOM-GENERIC", pid, catalog_kind
         )
-    cache_path = uf.cache_file(
-        "demo-covers",
-        cache_leaf,
-        cache_dir=settings.cache_dir,
-    )
-    if uf.cache_read(cache_path, dest):
-        return True
-    url = uf.direct_photo_url(pid, width=900, height=1200, quality=82)
-    ok = uf.download_image(url, dest, timeout=6.0, retries=2)
-    if ok and dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES:
-        uf.cache_write(cache_path, dest)
-        return True
-    dest.unlink(missing_ok=True)
+        if bake_salt:
+            cache_leaf = cache_leaf.replace(
+                ".jpg", f"-{uf.cache_key_hash(bake_salt)[:6]}.jpg"
+            )
+        id_cache = uf.cache_file(
+            "demo-covers",
+            cache_leaf,
+            cache_dir=settings.cache_dir,
+        )
+        if uf.cache_read(id_cache, dest):
+            return True
+
+    # 4) 外网补洞：失败快退，不重试拖死（Search 要 Key；直链 id 可不鉴权）
+    if key:
+        urls = uf.search_photo_urls(
+            query,
+            key,
+            limit=8,
+            page=page,
+            orientation="portrait",
+            timeout=5.0,
+            retries=1,
+        )
+        if urls:
+            start = pick % len(urls)
+            ordered = urls[start:] + urls[:start]
+            for img_url in ordered[:4]:
+                ok = uf.download_image(img_url, dest, timeout=5.0, retries=1)
+                if ok and dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES:
+                    uf.cache_write(search_cache, dest)
+                    return True
+                dest.unlink(missing_ok=True)
+    if pid and id_cache is not None:
+        url = uf.direct_photo_url(pid, width=900, height=1200, quality=82)
+        ok = uf.download_image(url, dest, timeout=5.0, retries=1)
+        if ok and dest.is_file() and dest.stat().st_size >= uf.MIN_IMAGE_BYTES:
+            uf.cache_write(id_cache, dest)
+            return True
+        dest.unlink(missing_ok=True)
     return False
 
 
@@ -651,7 +655,7 @@ _COVER_SKIN_STAMP = ".gf-cover-skin"
 
 
 # 封面策略版号：检索主路径 / salt 换页变更时抬升，迫使已落盘槽重刷
-_COVER_STRATEGY_VER = "v3-search"
+_COVER_STRATEGY_VER = "v4-show-title"
 
 
 def _cover_skin_token(domain: str, catalog_kind: str = "") -> str:
@@ -711,6 +715,7 @@ def materialize_demo_uploads(
     refs = collect_upload_refs(sql)
     product_titles = _product_id_titles_from_sql(sql)
     written: list[str] = []
+    used_photo_hashes: set[str] = set()
     for i, rel in enumerate(refs):
         dest = root / rel
         force = bool(force_covers and _is_demo_cover_rel(rel))
@@ -720,7 +725,8 @@ def materialize_demo_uploads(
         nn = _slot_from_demo_rel(rel)
         slot = (nn - 1) if nn else i
         title = ""
-        if nn and "item-" in rel.replace("\\", "/").lower():
+        rel_n = rel.replace("\\", "/").lower()
+        if nn and ("item-" in rel_n or "show-" in rel_n):
             title = product_titles.get(nn, "")
         if _write_placeholder(
             dest,
@@ -733,6 +739,35 @@ def materialize_demo_uploads(
             title=title,
             bake_salt=salt,
         ):
+            # 场次专图禁止同包连撞：撞哈希则换槽再刷一次
+            if (
+                force
+                and nn
+                and "show-" in rel_n
+                and dest.is_file()
+            ):
+                try:
+                    digest = hashlib.md5(dest.read_bytes()).hexdigest()
+                except OSError:
+                    digest = ""
+                if digest and digest in used_photo_hashes:
+                    _write_placeholder(
+                        dest,
+                        domain=domain,
+                        theme=theme,
+                        slot=slot + 17,
+                        rel=rel,
+                        force=True,
+                        catalog_kind=catalog_kind,
+                        title=title or f"show-{nn}",
+                        bake_salt=f"{salt}|dedupe|{nn}",
+                    )
+                    try:
+                        digest = hashlib.md5(dest.read_bytes()).hexdigest()
+                    except OSError:
+                        digest = ""
+                if digest:
+                    used_photo_hashes.add(digest)
             written.append(rel)
     if token and (
         skin_changed

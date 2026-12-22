@@ -223,8 +223,38 @@ def test_cover_slot_follows_filename_not_ref_index():
     assert _slot_from_demo_rel("demo/monitor.jpg") is None
 
 
+def test_vault_before_unsplash_network(tmp_path: Path, monkeypatch):
+    """本机图库能命中时不得打 Unsplash（断网可交付）。"""
+    from app.bake import demo_covers as dc
+    from app.bake import unsplash_fetch as uf
+
+    vault = tmp_path / "vault.jpg"
+    vault.write_bytes(b"\xff\xd8\xff" + b"VAULT" * 800)
+    monkeypatch.setattr(dc, "_vault_photo_candidates", lambda *a, **k: [vault])
+    monkeypatch.setattr(uf, "access_key", lambda: "fake-key")
+    called: list[str] = []
+
+    def _boom_search(*a, **k):
+        called.append("search")
+        raise AssertionError("should not search")
+
+    def _boom_dl(*a, **k):
+        called.append("download")
+        raise AssertionError("should not download")
+
+    monkeypatch.setattr(uf, "search_photo_urls", _boom_search)
+    monkeypatch.setattr(uf, "download_image", _boom_dl)
+
+    dest = tmp_path / "out.jpg"
+    assert dc._write_photo_cover(
+        dest, domain="DOM-CINEMA", slot=3, title="潮汐专场", bake_salt="t1"
+    )
+    assert dest.read_bytes() == vault.read_bytes()
+    assert not called
+
+
 def test_product_titles_drive_search_query_not_id_pool():
-    """种子标题驱动检索句：哑铃/瑜伽查询不同；多次 bake_salt 换页。"""
+    """种子标题直接拼进检索句；换题名即换查询，不靠中文题材词表。"""
     from app.bake.demo_covers import (
         _bake_page_and_pick,
         _product_id_titles_from_sql,
@@ -241,9 +271,12 @@ INSERT IGNORE INTO product (id, title, author, isbn, category_id, stock, status)
     assert "瑜伽垫" in titles[5]
     q_dumb = cover_search_query("DOM-SHOP", "retail_fitness", title=titles[1])
     q_yoga = cover_search_query("DOM-SHOP", "retail_fitness", title=titles[5])
-    assert "dumbbell" in q_dumb.lower()
-    assert "yoga" in q_yoga.lower()
+    assert titles[1] in q_dumb
+    assert titles[5] in q_yoga
     assert q_dumb != q_yoga
+    # 演艺换开题：同一域底词 + 不同剧名，不写话剧/音乐会分支
+    q_show = cover_search_query("DOM-CINEMA", title="潮汐剧场·夏夜专场")
+    assert "潮汐剧场·夏夜专场" in q_show
     pages = {_bake_page_and_pick(f"db_{i}", 0, titles[1])[0] for i in range(12)}
     assert len(pages) >= 3
 
