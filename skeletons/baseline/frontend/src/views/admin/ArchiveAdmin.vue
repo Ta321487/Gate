@@ -120,6 +120,9 @@
           <template v-else>{{ (row.tagNames || []).join('、') || '—' }}</template>
         </template>
       </el-table-column>
+      <el-table-column v-if="hasSeatLayout" label="座位" width="130">
+        <template #default="{ row }">{{ row.seatRows || 6 }} 排 × {{ row.seatCols || 8 }} 座</template>
+      </el-table-column>
       <el-table-column v-if="showStock" :label="fieldLabel('stock', '库存')" width="110">
         <template #default="{ row }">
           <template v-if="stockAsToggle">
@@ -280,6 +283,12 @@
             v-model="form.stock"
             :stock-as-toggle="stockAsToggle"
           />
+        </el-form-item>
+        <el-form-item v-if="hasSeatLayout" :label="fieldLabel('seatRows', '座位排数')" required>
+          <el-input-number v-model="form.seatRows" :min="1" :max="15" :step="1" controls-position="right" />
+        </el-form-item>
+        <el-form-item v-if="hasSeatLayout" :label="fieldLabel('seatCols', '每排座位数')" required>
+          <el-input-number v-model="form.seatCols" :min="1" :max="16" :step="1" controls-position="right" />
         </el-form-item>
         <el-form-item v-if="softDelete && !isPendingReview(form)" :label="shelfFormLabel">
           <el-switch

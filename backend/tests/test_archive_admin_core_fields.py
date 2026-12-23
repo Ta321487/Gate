@@ -41,6 +41,14 @@ class ArchiveAdminCoreFieldsTests(unittest.TestCase):
         self.assertIn("listExtraFields", text)
         self.assertIn("multi-select", text)
         self.assertIn("lab === '分类'", text)
+        vue = (SETUP.parent / "ArchiveAdmin.vue").read_text(encoding="utf-8")
+        self.assertIn('v-if="hasSeatLayout"', vue)
+        self.assertIn('v-model="form.seatRows"', vue)
+        self.assertIn('v-model="form.seatCols"', vue)
+        self.assertIn(":max=\"15\"", vue)
+        self.assertIn(":max=\"16\"", vue)
+        self.assertIn("座位排数请填 1 到 15", text)
+        self.assertIn("if (!hasSeatLayout.value)", text)
 
 
 if __name__ == "__main__":

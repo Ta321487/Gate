@@ -577,6 +577,8 @@ const form = reactive({
   startCampus: '',
   endCampus: '',
   remindBeforeMinutes: null,
+  seatRows: 6,
+  seatCols: 8,
 })
 
 function toggleHotMode() {
@@ -672,6 +674,8 @@ function openEdit(row) {
       startCampus: row.startCampus || '',
       endCampus: row.endCampus || '',
       remindBeforeMinutes: row.remindBeforeMinutes ?? null,
+      seatRows: Number(row.seatRows) || 6,
+      seatCols: Number(row.seatCols) || 8,
       ...extras,
     })
   } else {
@@ -702,6 +706,8 @@ function openEdit(row) {
       startCampus: '',
       endCampus: '',
       remindBeforeMinutes: null,
+      seatRows: 6,
+      seatCols: 8,
       ...extras,
     })
   }
@@ -724,6 +730,18 @@ async function save() {
     ElMessage.warning(`请选择${fieldLabel('category', '分类')}`)
     return
   }
+  if (hasSeatLayout.value) {
+    const rows = Number(form.seatRows)
+    const cols = Number(form.seatCols)
+    if (!Number.isInteger(rows) || rows < 1 || rows > 15) {
+      ElMessage.warning('座位排数请填 1 到 15')
+      return
+    }
+    if (!Number.isInteger(cols) || cols < 1 || cols > 16) {
+      ElMessage.warning('每排座位数请填 1 到 16')
+      return
+    }
+  }
   if (hasStartAt.value && !form.startAt) {
     ElMessage.warning(`请填写${fieldLabel('startAt', '开始时间')}`)
     return
@@ -744,6 +762,10 @@ async function save() {
   }
   delete payload.onShelf
   delete payload._wasDeleted
+  if (!hasSeatLayout.value) {
+    delete payload.seatRows
+    delete payload.seatCols
+  }
   if (isbnRich.value) payload.isbn = sanitizeHtml(form.isbn || '')
   let id = form.id
   if (form.id) await http.put(`/api/archive/${form.id}`, payload)
