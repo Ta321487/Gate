@@ -990,7 +990,21 @@ def _clip_operation_label(text: str, module_lab: str) -> str:
     s = re.sub(r"\s+", "", str(text or ""))
     lab = str(module_lab or "").strip()
     if lab and lab in s and len(s) > _LEAF_GATE_MAX_LEN:
-        s = s.replace(lab, "", 1)
+        stripped = s.replace(lab, "", 1).strip("的了")
+        if stripped and stripped not in (*_OP_VERBS, "管理", "维护", "进行", "保存"):
+            s = stripped
+        else:
+            verb = next(
+                (v for v in (*_OP_VERBS, "管理", "维护", "进行") if s.startswith(v)),
+                "",
+            )
+            tail = lab
+            for suf in ("子模块", "功能模块", "模块", "功能"):
+                if tail.endswith(suf) and len(tail) > len(suf):
+                    tail = tail[: -len(suf)]
+                    break
+            short = tail[-4:] if len(tail) > 4 else tail
+            s = f"{verb}{short}" if verb and short and not short.startswith(verb) else (short or verb)
     s = s.strip("的了")
     if not s:
         return ""
@@ -1022,19 +1036,24 @@ def _operations_for_menu(
     if not ph:
         ph = diagram_phrases("open", label=label or "功能")
     out: list[str] = []
-    for raw in (ph or {}).get("includes") or []:
-        s = _clip_operation_label(str(raw), label)
+    try:
+        from app.bake.schema.usecase_build import settle_operation_leaves
+    except Exception:  # noqa: BLE001
+        settle_operation_leaves = None  # type: ignore[assignment]
+    raws = list((ph or {}).get("includes") or [])
+    parts_all = settle_operation_leaves(raws) if settle_operation_leaves else [str(x) for x in raws]
+    for part in parts_all:
+        s = _clip_operation_label(part, label)
         if s and s not in out and s != label:
             out.append(s)
-        if len(out) >= 2:
+        if len(out) >= 4:
             break
-    fallback = ("查看", "办理") if side == "user" else ("查看", "维护")
-    for extra in fallback:
-        if len(out) >= 2:
-            break
-        if extra not in out:
-            out.append(extra)
-    return out[:2]
+    if not out:
+        fallback = ("查看", "办理") if side == "user" else ("查看", "维护")
+        for extra in fallback:
+            if extra not in out:
+                out.append(extra)
+    return out[:4]
 
 
 def _attach_operation_details(
@@ -1081,12 +1100,14 @@ def _polish_identity_modules(
         lab = honest_shop_promo_material_text(str(mod.get("label") or "").strip())
         if not lab or _is_prose_module_label(lab) or _is_leaked_section_module_label(lab):
             continue
-        details = [
-            honest_shop_promo_material_text(str(d).strip())
-            for d in (mod.get("details") or [])
-            if str(d).strip()
-        ]
-        details = [d for d in details if d]
+        from app.bake.schema.usecase_build import settle_operation_leaves
+
+        raw_bits = []
+        for raw in mod.get("details") or []:
+            bit = honest_shop_promo_material_text(str(raw).strip())
+            if bit:
+                raw_bits.append(bit)
+        details = settle_operation_leaves(raw_bits)
         keys = (
             _menu_keys_for_module_text(lab, menu_items)
             if menu_items

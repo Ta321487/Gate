@@ -194,10 +194,9 @@ class UsecaseContractTests(unittest.TestCase):
             for kid in uc["includes"]:
                 self.assertNotEqual(kid.get("label"), "进行支付")
                 self.assertFalse(re.match(r"^管理.+管理$", str(kid.get("label") or "")))
-                self.assertRegex(
-                    str(kid.get("label") or ""),
-                    r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|办理|预约|取消|支付|审核|浏览|进入|使用|参加|参与|联系|收藏|发表|加入|评价|添加|修改|删除|回复|新增|干预|保存|维护|打开|申请|选座|结算)",
-                )
+                from app.bake.schema.usecases import _VERB_PREFIX_RE
+
+                self.assertRegex(str(kid.get("label") or ""), _VERB_PREFIX_RE)
         # 商家
         actors = list_usecase_actors(schema)
         merchant = next((a for a in actors if a["id"].startswith("staff:")), None)
@@ -210,7 +209,10 @@ class UsecaseContractTests(unittest.TestCase):
 
     def test_ai_assistant_not_archive_list_detail(self) -> None:
         """AI 问答不是档案：用例圈不写浏览列表 / 查看详情。"""
-        from app.bake.features.ai_assistant import attach_ai_assistant_menus
+        from app.bake.features.ai_assistant import (
+            attach_ai_assistant_menus,
+            merge_ai_assistant_capabilities,
+        )
 
         schema = build_domain_schema("农产品电商系统", "DOM-SHOP")
         attach_ai_assistant_menus(schema, "智能导购")
@@ -244,6 +246,31 @@ class UsecaseContractTests(unittest.TestCase):
         self.assertNotIn("查看AI助手详情", mblob)
         self.assertIn("AI助手", mblob)
         self.assertIn("输入问题并发送", mblob)
+        opening_silent = (
+            "用户功能模块划分为：登录注册模块、个人中心模块、商品模块、订单模块。"
+            "商家功能模块划分为：登录注册模块、个人中心模块、农产品管理模块、订单管理模块。"
+            "管理员功能模块划分为：登录、用户管理模块、订单管理模块、商品管理模块。"
+        )
+        schema3 = build_domain_schema(
+            "农产品电商系统", "DOM-SHOP", proposal_text=opening_silent
+        )
+        schema3["capabilities"] = merge_ai_assistant_capabilities(
+            list(schema3.get("capabilities") or []), "智能导购", force=True
+        )
+        attach_ai_assistant_menus(schema3, "智能导购")
+        admin_silent = usecase_model(
+            schema3, actor="admin", proposal_text=opening_silent, title_fallback="电商"
+        )
+        self.assertIn("AI知识库", json.dumps(admin_silent, ensure_ascii=False))
+        user_silent = usecase_model(
+            schema3, actor="user", proposal_text=opening_silent, title_fallback="电商"
+        )
+        self.assertIn("AI助手", json.dumps(user_silent, ensure_ascii=False))
+        shop = next(a for a in list_usecase_actors(schema3) if a["id"].startswith("staff:"))
+        merch_silent = usecase_model(
+            schema3, actor=shop["id"], proposal_text=opening_silent, title_fallback="电商"
+        )
+        self.assertNotIn("AI知识库", json.dumps(merch_silent, ensure_ascii=False))
 
     def test_scrub_hollow_and_decor_nouns(self) -> None:
         """开题虚尾/营销前缀：剥净后才进圈名（跨域通用，禁题名专线）。"""
@@ -639,10 +666,9 @@ class UsecaseContractTests(unittest.TestCase):
             self.assertNotIn("综合业务", uc["label"])
             self.assertTrue(any(k.get("relation") == "include" for k in uc["includes"]))
             for kid in uc["includes"]:
-                self.assertRegex(
-                    kid["label"],
-                    r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|办理|预约|浏览|进入|使用|申请|收藏|发表|加入|联系|审核|支付|添加|修改|删除|回复|新增|干预|填写|选购)",
-                )
+                from app.bake.schema.usecases import _VERB_PREFIX_RE
+
+                self.assertRegex(kid["label"], _VERB_PREFIX_RE)
         self.assertEqual(model.get("style", {}).get("id"), style["id"])
 
     def test_no_shell_composite_l1_labels(self) -> None:

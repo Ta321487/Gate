@@ -120,7 +120,7 @@ def pack_er(
         return None
     if not model:
         return None
-    from app.bake.schema.er_view import load_user_svg
+    from app.bake.schema.er_view import load_user_svg, reroute_er_from_svg
 
     use_ent = ent if mode_n == "part" else None
     if mode_n == "part" and not use_ent:
@@ -128,8 +128,13 @@ def pack_er(
     saved = load_user_svg(workspace, mode_n, use_ent, display=display_n)
     if saved:
         model = dict(model)
-        model["svg"] = saved
-        model["er_view"] = "user"
+        try:
+            model["svg"] = reroute_er_from_svg(
+                model, saved, mode=mode_n, entity=use_ent
+            )
+            model["er_view"] = "user"
+        except ValueError:
+            model["er_view"] = ""
     from app.bake.schema.diagram_geom_health import attach_er_geom_health
 
     model = attach_er_geom_health(model) or model

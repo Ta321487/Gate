@@ -72,7 +72,7 @@ _VERB_PREFIX_RE = re.compile(
     r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|充值|反馈|审核|"
     r"办理|预约|取消|支付|导出|催办|评价|驳回|通过|填写|检索|打开|结束|"
     r"切换|连接|打卡|签到|开门|补缴|申请|下单|收藏|浏览|进入|使用|参加|参与|收发|查阅|联系|发表|加入|"
-    r"添加|修改|删除|回复|新增|干预|选购|选座|结算|输入|维护|保存)"
+    r"添加|修改|删除|回复|新增|新建|发布|干预|选购|选座|结算|输入|维护|保存)"
 )
 
 # 开题细节里常见的「动作尾巴」，作名词干时要剥掉
@@ -798,8 +798,10 @@ def _polish_usecase_label(lab: str) -> str:
             s = f"{verb}{rest2}" if rest2 else verb
     else:
         s = _scrub_usecase_noun(s) or s
-    if not s or s in ("管理", "查看", "进行"):
+    if not s:
         return "管理业务"
+    if s in ("管理", "查看", "进行"):
+        return s
     # 「管理商品信息」已够，勿再叠「信息信息」
     s = s.replace("信息信息", "信息")
     return s
@@ -1100,13 +1102,96 @@ def _mint_distinct_l2(l1_label: str, used: set[str]) -> str:
     return ensure_verb_prefix(f"{stem}补充", default_verb="查看")
 
 
+def expand_manage_operation(label: str) -> list[str]:
+    """叶子终洗：打开删掉；管理后再带动词则去掉管理；新增或编辑拆成添加和修改；保存并进修改。
+
+    管理评价保持不动。光杆「管理＋名词」不在这里拆，交给带流程台原文的调用方。
+    """
+    s = re.sub(r"\s+", "", str(label or ""))
+    if not s:
+        return []
+    if s == "管理评价" or s.startswith("管理评价"):
+        return [s]
+    if s.startswith("打开"):
+        return []
+    for verb in ("新建", "发布", "添加", "修改", "删除", "查看"):
+        if s.startswith("管理" + verb):
+            return [s[len("管理") :]]
+    if s.startswith("新增或编辑"):
+        noun = s[len("新增或编辑") :]
+        return [f"添加{noun}", f"修改{noun}"]
+    if s.startswith("保存"):
+        return [s]
+    if s.startswith("查询"):
+        noun = s[len("查询") :]
+        return [f"查看{noun}"] if noun else ["查看"]
+    return [s]
+
+
+def settle_operation_leaves(raws: list[Any]) -> list[str]:
+    """叶子终洗的列表版：逐条展开，已有「修改」时不再单留「保存」。"""
+    out: list[str] = []
+    for raw in raws:
+        for piece in expand_manage_operation(str(raw)):
+            if piece and piece not in out:
+                out.append(piece)
+    if any(p.startswith("修改") for p in out):
+        out = [p for p in out if not p.startswith("保存")]
+    return out
+
+
+def _flow_leaf_labels(menu_keys: list[Any] | None, noun: str) -> list[str]:
+    """已有流程台的短圈名。未知菜单不猜。"""
+    keys = [str(k or "").strip() for k in (menu_keys or []) if str(k or "").strip()]
+    if not keys:
+        return []
+    try:
+        from app.bake.schema.usecase_descriptions import _case_kind
+        from app.services.usecase_flows import diagram_phrases
+    except Exception:  # noqa: BLE001
+        return []
+    key = keys[0]
+    kind = ""
+    for side in ("admin", "user"):
+        got = _case_kind(key, side)
+        if got and got != "open":
+            kind = got
+            break
+    if not kind:
+        return []
+    shown = str(noun or "").strip()
+    ph = diagram_phrases(kind, label=shown, entity=shown)
+    if not isinstance(ph, dict):
+        return []
+    raws = [str(x) for x in (ph.get("includes") or []) if str(x).strip()]
+    return settle_operation_leaves(raws)
+
+
 def _finalize_includes(l1_label: str, kids: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """禁止 L2 与 L1 同名、禁止桶内 L2 互撞；必要时改写标签（不改 menu_keys）。"""
     used: set[str] = {str(l1_label or "").strip()}
     out: list[dict[str, Any]] = []
+    expanded: list[dict[str, Any]] = []
     for kid in kids:
         if not isinstance(kid, dict):
             continue
+        lab0 = str(kid.get("label") or "").strip()
+        pieces = expand_manage_operation(lab0)
+        if (
+            len(pieces) == 1
+            and pieces[0].startswith("管理")
+            and not pieces[0].startswith("管理评价")
+            and pieces[0] == lab0
+        ):
+            noun = lab0[2:] if lab0.startswith("管理") else lab0
+            flowed = _flow_leaf_labels(kid.get("menu_keys"), noun)
+            if flowed:
+                pieces = flowed
+        for piece in pieces:
+            row = dict(kid)
+            row["label"] = piece
+            expanded.append(row)
+    for kid in expanded:
         row = dict(kid)
         lab = str(row.get("label") or "").strip()
         nounish = _as_view_if_noun_phrase(lab)

@@ -342,6 +342,9 @@ def infer_relations(
                 continue
             seen.add(key)
             card_right = "1" if c.unique else "n"
+            # 一个用户一个购物车：这条联系是 1 对 1。商品加入购物车仍走 item_id，保持一对多。
+            if child == "cart_line" and c.name == "username":
+                card_right = "1"
             rels.append(
                 Relation(
                     name=_rel_label(parent, child, c.name, by_name),

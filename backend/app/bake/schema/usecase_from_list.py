@@ -811,11 +811,12 @@ def usecase_model(
     source_note = "由交付菜单/岗位 pack 归纳；身份名来自 roles / staff_posts"
     level1: list[dict[str, Any]] | None = None
 
-    # 有功能清单时与功能结构图同一份模块名。不按菜单删，也不按菜单补。
+    # 有功能清单时与功能结构图同一份模块名。不按菜单删。已开且菜单已挂的岛，跟功能图同一处补。
     prop = proposal_text or ""
     if prop.strip():
         try:
             from app.bake.schema.modules import (
+                _ensure_delivered_addon_modules,
                 _with_figure_operations,
                 function_list_links_for_merge,
                 resolve_material_function_sections,
@@ -835,6 +836,7 @@ def usecase_model(
                 honor_operator_fold=honor,
             )
             drawn = _with_figure_operations(sections, schema)
+            drawn = _ensure_delivered_addon_modules(drawn, schema)
             sec = _match_section_for_actor(drawn, actor_id=aid, actor_lab=actor_lab)
             if sec and (sec.get("modules") or []):
                 arch = (schema.get("entities") or {}).get("archive") if isinstance(schema.get("entities"), dict) else None

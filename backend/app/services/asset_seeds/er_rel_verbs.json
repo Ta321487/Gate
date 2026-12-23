@@ -60,7 +60,7 @@
   {"via": "username", "right": "sys_guestbook", "verb_zh": "发表", "priority": 100, "source": "migrated"},
   {"via": "username", "right": "sys_dm_message", "verb_zh": "收发", "priority": 100, "source": "migrated"},
   {"via": "username", "right": "user_ledger", "verb_zh": "归属", "priority": 100, "source": "migrated"},
-  {"via": "username", "right": "cart_line", "verb_zh": "加入", "priority": 100, "source": "migrated"},
+  {"via": "username", "right": "cart_line", "verb_zh": "拥有", "priority": 100, "source": "migrated"},
   {"via": "username", "right": "user_favorite", "verb_zh": "收藏", "priority": 100, "source": "migrated"},
   {"via": "username", "right": "user_address", "verb_zh": "拥有", "priority": 100, "source": "migrated"},
   {"via": "username", "verb_zh": "归属", "priority": 15, "source": "migrated"},

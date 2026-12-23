@@ -1317,6 +1317,10 @@ class ModuleDiagramTests(unittest.TestCase):
                 "售后退换货申请",
             ],
         )
+        detail = next(m for m in fsec[0]["modules"] if m["label"] == "商品详情查看")
+        gloss = " ".join(str(d) for d in (detail.get("details") or []))
+        self.assertNotIn("材质", gloss)
+        self.assertNotIn("阻力", gloss)
         self.assertIn("个人中心", [m["label"] for m in fsec[0]["modules"]])
         self.assertIn("个人信息维护", [m["label"] for m in fsec[0]["modules"]])
         self.assertIn("用户注册登录", [m["label"] for m in fsec[0]["modules"]])

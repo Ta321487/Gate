@@ -1074,7 +1074,7 @@ def _sample_methods(
         if not verb or verb in seen_verb:
             continue
         seen_verb.add(verb)
-        row["display"] = f"+ {verb}()"
+        row["display"] = _format_method_display(row, sample=True)
         row["source"] = str(row.get("source") or "java")
         picked.append(row)
         if len(picked) >= _SAMPLE_METHOD_LIMIT:
@@ -1180,7 +1180,7 @@ def apply_class_display_mode(model: dict[str, Any], mode: str | None = "sample")
             cls["methods"] = full_m
             cls["display_skin"] = "full"
     model["_display_mode_note"] = (
-        "显示规则：论文示例（藏登录会话/日志等壳表，业务类不超过 8 个；属性业务优先截断；方法写成中文动词；私有方法不展示；连线零交叉）。"
+        "显示规则：论文示例（藏登录会话/日志等壳表，业务类不超过 8 个；属性业务优先截断；方法用英文签名并左对齐；私有方法不展示；连线零交叉）。"
         if mode_n == "sample"
         else "显示规则：代码全量（全部表；属性与方法签名含 public+/protected#/private-）。"
     )

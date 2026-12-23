@@ -284,9 +284,18 @@ def _flow_operations(
     ph = diagram_phrases(kind or "open", label=lab, schema=schema)
     if not ph:
         return _fallback_figure_operation(lab, side=side)
+    try:
+        from app.bake.schema.usecase_build import settle_operation_leaves
+    except Exception:  # noqa: BLE001
+        settle_operation_leaves = None  # type: ignore[assignment]
     out: list[str] = []
-    for raw in ph.get("includes") or []:
-        s = _clip_operation_label(str(raw), lab)
+    parts = (
+        settle_operation_leaves(list(ph.get("includes") or []))
+        if settle_operation_leaves
+        else [str(raw) for raw in (ph.get("includes") or [])]
+    )
+    for part in parts:
+        s = _clip_operation_label(str(part), lab)
         if s and s not in out and s != lab:
             out.append(s)
     return out or _fallback_figure_operation(lab, side=side)
@@ -386,7 +395,17 @@ def _with_figure_operations(
             lab = str(mod.get("label") or "").strip()
             details = [str(d).strip() for d in (mod.get("details") or []) if str(d).strip()]
             if details:
-                details = [_clip_operation_label(d, lab) or d for d in details]
+                try:
+                    from app.bake.schema.usecase_build import settle_operation_leaves
+                except Exception:  # noqa: BLE001
+                    settle_operation_leaves = None  # type: ignore[assignment]
+                parts = settle_operation_leaves(details) if settle_operation_leaves else details
+                expanded: list[str] = []
+                for part in parts:
+                    bit = _clip_operation_label(str(part), lab) or str(part)
+                    if bit and bit not in expanded:
+                        expanded.append(bit)
+                details = expanded
             else:
                 details = _flow_operations(lab, side=side, schema=schema, menu_items=items)
             kept_key = str(mod.get("menu_key") or "").strip()
@@ -540,7 +559,7 @@ def _partition_capturable_modules(
                     "branch": ident,
                     "side": side,
                     "label": lab,
-                    "note": f"{ident}「{lab}」材料有、本包无对应页面，不进功能图与系统实现插图",
+                    "note": f"{ident}「{lab}」材料有、本包无对应页面，不进系统实现插图",
                 }
             )
         if kept_mods:
@@ -966,7 +985,8 @@ def _model_by_identity(
 
     drawn = _with_figure_operations(sections, schema)
     drawn = _ensure_delivered_addon_modules(drawn, schema)
-    drawn, undelivered = _partition_capturable_modules(drawn, schema)
+    # 功能图按材料画全。采图和第 5 章只留有页面的模块，不造一页没有的截图。
+    capturable, undelivered = _partition_capturable_modules(drawn, schema)
     omitted = list(omitted) + list(undelivered)
     # 第 4 章读图上的模块排。和身份重名、已被旁边个人资料盖住的那一格不写第二遍。
     sentences = chapter_sentences_for_sections(drawn)
@@ -974,9 +994,9 @@ def _model_by_identity(
     from app.bake.schema.zh_copy import delivery_system_noun
 
     figure_rows = figure_modules_for_sections(drawn)
-    impl_figs = impl_figures_for_sections(drawn, schema=schema)
+    impl_figs = impl_figures_for_sections(capturable, schema=schema)
     chapter5 = chapter5_plain_for_sections(
-        drawn, noun=delivery_system_noun(title), schema=schema
+        capturable, noun=delivery_system_noun(title), schema=schema
     )
     model = _model_from_parsed_identities(
         drawn,

@@ -7,7 +7,7 @@ from app.services import er_rel_verbs as erv
 
 def test_seed_resolves_shop_trade_verbs():
     erv.bootstrap_from_seed()
-    assert erv.resolve_er_rel_verb("username", "cart_line")[0] == "加入"
+    assert erv.resolve_er_rel_verb("username", "cart_line")[0] == "拥有"
     assert erv.resolve_er_rel_verb("item_id", "cart_line")[0] == "加入"
     assert erv.resolve_er_rel_verb("username", "user_favorite")[0] == "收藏"
     assert erv.resolve_er_rel_verb("owner_username", "product")[0] == "上架"

@@ -408,7 +408,7 @@ class ClassDiagramTests(unittest.TestCase):
         meth = user["methods"][0]["display"]
         self.assertNotIn("@RequestBody", meth)
         self.assertNotIn("HttpSession", meth)
-        self.assertRegex(meth, r"^\+ [\u4e00-\u9fff]+\(\)$")
+        self.assertRegex(meth, r"^\+ [A-Za-z]\w*\(.*\) : .+$")
 
         full = {
             "classes": [
@@ -1119,7 +1119,7 @@ public class CategoryController {
             self.assertNotIn("getList", meth_names)
             for m in notice["methods"]:
                 disp = str(m.get("display") or "")
-                self.assertRegex(disp, r"^\+ [\u4e00-\u9fff]+\(\)$")
+                self.assertRegex(disp, r"^\+ [A-Za-z]\w*\(.*\) : .+$")
 
             # full：保留代码真实方法名
             full = build_class_model(root, display_mode="full")
@@ -1154,7 +1154,7 @@ public class CategoryController {
             self.assertIn("Notice", svg)
             self.assertNotIn(" A ", svg)  # 不过桥
             # 方法栏应有括号形式
-            self.assertRegex(svg, r"\+ (查询|添加|删除)\(")
+            self.assertRegex(svg, r"\+ (page|add|delete)\(")
 
     def test_nudge_layout_improves_cramped_boxes(self) -> None:
         """挤在一起的框：挪框开槽后画线数不降，且路径零交叉。"""

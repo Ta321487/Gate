@@ -493,6 +493,14 @@ _BRACKET_CLOSE = "】）)"
 _BRACKET_PAIR = {"】": "【", "）": "（", ")": "("}
 
 
+def _bracket_inner_is_gloss(inner: str) -> bool:
+    """括号是在举例（含材质、阻力等参数），不是一串操作。"""
+    s = re.sub(r"\s+", "", inner or "")
+    if not s:
+        return True
+    return s.startswith(("含", "如", "例如", "比如", "包括", "即"))
+
+
 def _split_detail_items(detail: str) -> list[str]:
     """括号内顿号不切；顶层顿号/分号才切开。"""
     text = (detail or "").strip().strip("，,。；;、")
@@ -562,7 +570,8 @@ def _peel_module_brackets(raw: str) -> tuple[str, list[str]]:
             j += 1
         if not stack:
             inner = text[i + 1 : j - 1]
-            details.extend(_split_detail_items(inner))
+            if not _bracket_inner_is_gloss(inner):
+                details.extend(_split_detail_items(inner))
             i = j
         else:
             name_chars.append(ch)

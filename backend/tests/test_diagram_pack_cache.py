@@ -130,22 +130,37 @@ class DiagramPackCacheTests(unittest.TestCase):
             )
             auto = pack_er(root, mode="total")
             assert auto is not None
-            user = '<svg xmlns="http://www.w3.org/2000/svg" id="user-placed"></svg>'
-            save_user_svg(root, "total", None, user)
+            empty = '<svg xmlns="http://www.w3.org/2000/svg" id="user-placed"></svg>'
+            save_user_svg(root, "total", None, empty)
             shown = pack_er(root, mode="total")
             assert shown is not None
             self.assertEqual(shown.get("diagram_cache"), "hit")
-            self.assertIn("user-placed", shown.get("svg") or "")
-            self.assertEqual(shown.get("er_view"), "user")
+            self.assertNotIn("user-placed", shown.get("svg") or "")
+            self.assertNotEqual(shown.get("er_view"), "user")
+            placed = (
+                '<svg xmlns="http://www.w3.org/2000/svg">'
+                '<g class="er-node" data-kind="entity" data-id="entity:sys_user" '
+                'data-cx="40" data-cy="80"></g>'
+                '<g class="er-node" data-kind="entity" data-id="entity:book" '
+                'data-cx="280" data-cy="80"></g>'
+                '<g class="er-node" data-kind="rel" data-id="rel:0"><text>过期联系</text></g>'
+                "</svg>"
+            )
+            save_user_svg(root, "total", None, placed)
+            redrawn = pack_er(root, mode="total")
+            assert redrawn is not None
+            self.assertEqual(redrawn.get("er_view"), "user")
+            self.assertNotIn("过期联系", redrawn.get("svg") or "")
+            self.assertIn("entity:sys_user", redrawn.get("svg") or "")
             sql.write_text(_MINI_SQL + "\n-- changed\n", encoding="utf-8")
             after = pack_er(root, mode="total")
             assert after is not None
-            self.assertNotIn("user-placed", after.get("svg") or "")
-            save_user_svg(root, "total", None, user)
+            self.assertNotEqual(after.get("er_view"), "user")
+            save_user_svg(root, "total", None, placed)
             clear_user_svg(root, "total", None)
             reset = pack_er(root, mode="total")
             assert reset is not None
-            self.assertNotIn("user-placed", reset.get("svg") or "")
+            self.assertNotEqual(reset.get("er_view"), "user")
 
 
 if __name__ == "__main__":

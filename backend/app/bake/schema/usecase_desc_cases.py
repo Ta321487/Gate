@@ -599,6 +599,18 @@ def select_usecase_descriptions(
         picked.append(c)
         return True
 
+    # 每个已有角色先占一席，避免说明里只剩用户、少了管理员或主办方。
+    seen_sides: list[str] = []
+    for c in ranked:
+        side = str(c.get("side") or "")
+        if side and side not in seen_sides:
+            seen_sides.append(side)
+    for side in seen_sides:
+        pool = [c for c in ranked if str(c.get("side") or "") == side]
+        named = [c for c in pool if side == "admin" and "管理员" in str(c.get("actor") or "")]
+        for c in named or pool:
+            if _try_add(c):
+                break
     for c in ranked:
         if len(picked) >= n:
             break

@@ -21,7 +21,7 @@ _CACHE_DIR = Path("islands") / "diagram_cache"
 # 6：活动图标签几何重写（是/否 贴菱形、条件贴入射处、回边折点按目标泳道）→ 旧 SVG 作废
 # 7：论文图统一宋体 + 图内去标题 + 活动图节点/泳道自适应宽 + 泳道名改「控制器」→ 旧 SVG 作废
 # 8：序列图消息改材料词源（entities.verbs/states → 五相位；缺词出中性骨架）→ 旧 SVG 作废
-_CACHE_VER = 42  # 系统实现：售后/商家管理分域宿主（订单·用户页签·工单）
+_CACHE_VER = 47  # 用例图补上功能图已挂的 AI 岛
 
 # 各类图参与指纹的相对路径（缺文件记 0）
 _SOURCE_RELS: dict[str, tuple[str, ...]] = {
