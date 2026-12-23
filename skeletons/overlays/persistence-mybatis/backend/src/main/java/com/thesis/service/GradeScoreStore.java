@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 
+import java.util.ArrayList;
 public class GradeScoreStore {
 
     private static boolean enabled;
@@ -144,7 +145,7 @@ public class GradeScoreStore {
 
     public static List<Map<String, Object>> listMine(String username) {
         require();
-        List<Map<String, Object>> rows = new java.util.ArrayList<>(
+        List<Map<String, Object>> rows = new ArrayList<>(
                 mapper().listMine(username).stream().map(GradeScoreStore::normalize).toList());
         if (objectionDays <= 0) return rows;
         for (Map<String, Object> row : rows) {
@@ -260,7 +261,7 @@ public class GradeScoreStore {
             if (max == null || sc.compareTo(max) > 0) max = sc;
             if (min == null || sc.compareTo(min) < 0) min = sc;
         }
-        List<Map<String, Object>> bands = new java.util.ArrayList<>();
+        List<Map<String, Object>> bands = new ArrayList<>();
         for (int i = 0; i < labels.length; i++) {
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("label", labels[i]);
@@ -284,7 +285,7 @@ public class GradeScoreStore {
         require();
         int ok = 0;
         int idx = 0;
-        List<Map<String, Object>> failed = new java.util.ArrayList<>();
+        List<Map<String, Object>> failed = new ArrayList<>();
         for (Map<String, Object> r : rows == null ? List.<Map<String, Object>>of() : rows) {
             idx++;
             Map<String, Object> row = r == null ? Map.of() : r;

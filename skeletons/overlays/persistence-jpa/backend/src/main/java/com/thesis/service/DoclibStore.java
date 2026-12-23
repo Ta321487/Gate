@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /**
  * 文库下载台账：资料附件、演示权限、下载记录； 加厚章节/版本/限额/审核/标签/纠错侵权。
  */
@@ -218,7 +220,7 @@ public class DoclibStore {
         }
     }
 
-    private static Map<String, Object> mapItem(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapItem(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("title", rs.getString("title"));
@@ -783,7 +785,7 @@ public class DoclibStore {
         return pageOut(list, total, p, s);
     }
 
-    private static Map<String, Object> mapFeedback(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapFeedback(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("itemId", rs.getLong("item_id"));
@@ -846,7 +848,7 @@ public class DoclibStore {
         return pageOut(list, total, p, s);
     }
 
-    private static Map<String, Object> mapRequest(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRequest(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("itemId", rs.getLong("item_id"));

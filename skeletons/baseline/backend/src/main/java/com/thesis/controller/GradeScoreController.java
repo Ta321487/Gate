@@ -13,6 +13,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 @RestController
 @RequestMapping("/api/grade-scores")
 public class GradeScoreController {
@@ -147,7 +149,7 @@ public class GradeScoreController {
     private static List<Map<String, Object>> parseCsv(String csv) {
         String text = csv == null ? "" : csv.replace("\uFEFF", "");
         String[] lines = text.split("\\r?\\n");
-        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
         int userIdx = 0;
         int courseIdx = 1;
         int termIdx = 2;
@@ -169,7 +171,7 @@ public class GradeScoreController {
                     continue;
                 }
             }
-            Map<String, Object> row = new java.util.LinkedHashMap<>();
+            Map<String, Object> row = new LinkedHashMap<>();
             row.put("line", i + 1);
             row.put("username", csvCell(cells, userIdx));
             row.put("courseId", csvCell(cells, courseIdx));
@@ -203,7 +205,7 @@ public class GradeScoreController {
 
     /** RFC4180 简化版：支持双引号包裹与 "" 转义。 */
     private static List<String> splitCsvLine(String line) {
-        List<String> out = new java.util.ArrayList<>();
+        List<String> out = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
         boolean quoted = false;
         for (int i = 0; i < line.length(); i++) {

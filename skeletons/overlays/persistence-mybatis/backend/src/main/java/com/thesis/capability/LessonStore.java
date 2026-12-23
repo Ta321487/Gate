@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.util.ArrayList;
+import java.sql.Date;
 /** 课时包与剩余节数。约课、取消仍走预约。数据访问走 LessonMapper。 */
 public final class LessonStore {
 
@@ -63,7 +65,7 @@ public final class LessonStore {
         requireOn();
         try {
             List<Map<String, Object>> rows = onlyEnabled ? mapper().packsOn() : mapper().packsAll();
-            List<Map<String, Object>> out = new java.util.ArrayList<>();
+            List<Map<String, Object>> out = new ArrayList<>();
             if (rows != null) {
                 for (Map<String, Object> row : rows) out.add(packRow(row, !onlyEnabled));
             }
@@ -156,7 +158,7 @@ public final class LessonStore {
         requireOn();
         try {
             List<Map<String, Object>> rows = mapper().uses();
-            List<Map<String, Object>> out = new java.util.ArrayList<>();
+            List<Map<String, Object>> out = new ArrayList<>();
             if (rows == null) return out;
             for (Map<String, Object> row : rows) {
                 Map<String, Object> m = new LinkedHashMap<>();
@@ -202,7 +204,7 @@ public final class LessonStore {
         int n = 0;
         try {
             List<Map<String, Object>> rows = mapper().expireSoon(
-                    java.sql.Date.valueOf(today), java.sql.Date.valueOf(until));
+                    Date.valueOf(today), Date.valueOf(until));
             if (rows == null) return 0;
             for (Map<String, Object> row : rows) {
                 String user = str(first(row, "username"));

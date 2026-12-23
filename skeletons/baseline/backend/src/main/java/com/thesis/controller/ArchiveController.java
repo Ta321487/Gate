@@ -21,6 +21,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.util.Collection;
+import java.util.Locale;
 /** 通用档案 API：api/archive（设备、物资等；LIBRARY 另保留 api/books） */
 @RestController
 @RequestMapping("/api/archive")
@@ -451,7 +453,7 @@ public class ArchiveController {
         }
         int ok = 0;
         Object raw = body == null ? null : body.get("ids");
-        if (raw instanceof java.util.Collection<?> col) {
+        if (raw instanceof Collection<?> col) {
             for (Object o : col) {
                 if (o == null) continue;
                 try {
@@ -640,10 +642,10 @@ public class ArchiveController {
         return out;
     }
 
-    private static java.util.List<Map<String, String>> parseArchiveCsv(String csv) {
+    private static List<Map<String, String>> parseArchiveCsv(String csv) {
         String text = csv.replace("\uFEFF", "").replace("\r\n", "\n").replace('\r', '\n');
         String[] lines = text.split("\n");
-        java.util.List<Map<String, String>> rows = new java.util.ArrayList<>();
+        List<Map<String, String>> rows = new ArrayList<>();
         if (lines.length < 2) return rows;
         String[] headers = splitCsvLine(lines[0]);
         for (int i = 0; i < headers.length; i++) {
@@ -652,7 +654,7 @@ public class ArchiveController {
         for (int i = 1; i < lines.length; i++) {
             if (lines[i].isBlank()) continue;
             String[] cols = splitCsvLine(lines[i]);
-            Map<String, String> row = new java.util.LinkedHashMap<>();
+            Map<String, String> row = new LinkedHashMap<>();
             for (int c = 0; c < headers.length && c < cols.length; c++) {
                 String key = headers[c];
                 if (key == null || key.isBlank()) continue;
@@ -671,7 +673,7 @@ public class ArchiveController {
         if ("分类".equals(t)) return "category";
         if ("库存".equals(t) || "数量".equals(t)) return "stock";
         if ("标签".equals(t)) return "tags";
-        String compact = t.replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT);
+        String compact = t.replace("_", "").replace("-", "").toLowerCase(Locale.ROOT);
         return switch (compact) {
             case "title" -> "title";
             case "author" -> "author";
@@ -712,7 +714,7 @@ public class ArchiveController {
     }
 
     private static String[] splitCsvLine(String line) {
-        java.util.List<String> cells = new java.util.ArrayList<>();
+        List<String> cells = new ArrayList<>();
         StringBuilder cur = new StringBuilder();
         boolean inQuote = false;
         for (int i = 0; i < line.length(); i++) {

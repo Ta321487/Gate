@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+import java.util.LinkedHashMap;
 /**
  * 在线考试 API：管理端录题组卷；用户开考作答与成绩。
  */
@@ -209,7 +210,7 @@ public class ExamController {
             String st = String.valueOf(attempt.get("status"));
             boolean closed = "submitted".equals(st) || "reviewing".equals(st);
             List<Map<String, Object>> questions = ExamStore.listAttemptQuestions(attemptId, uid, closed);
-            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            Map<String, Object> out = new LinkedHashMap<>();
             out.put("attempt", attempt);
             out.put("questions", questions);
             int durationMin = 0;

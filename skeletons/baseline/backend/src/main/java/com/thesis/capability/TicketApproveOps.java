@@ -346,8 +346,8 @@ static String issuePassCodeIfNeeded(long ticketId) {
             int n;
             if (TicketStore.allowPassExpire && TicketStore.passExpireDays > 0
                     && TicketStore.hasColumn("pass_expire_at")) {
-                java.sql.Timestamp exp = java.sql.Timestamp.valueOf(
-                        java.time.LocalDateTime.now().plusDays(TicketStore.passExpireDays));
+                Timestamp exp = Timestamp.valueOf(
+                        LocalDateTime.now().plusDays(TicketStore.passExpireDays));
                 n = TicketSql.db().update(
                         "UPDATE " + TicketStore.TICKET + " SET pass_code=?, pass_expire_at=? WHERE id=?",
                         code, exp, ticketId);

@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.Date;
 /**
  * 资助公示：申请通过后登记公示期，用户端可查阅。
  * 挂在单据之后，不扩 ticket 状态机；未建表时 ready=false，接口给「暂不可用」。
@@ -54,12 +55,12 @@ public class FundPublicityStore {
     }
 
     /** 窗口截止日：公示结束日 + N 天（无结束日退起算日，再无则今天）。 */
-    static java.sql.Date windowDue(String startAt, String endAt) {
+    static Date windowDue(String startAt, String endAt) {
         if (!objectionEnabled()) return null;
         LocalDate base = parseDay(endAt);
         if (base == null) base = parseDay(startAt);
         if (base == null) base = LocalDate.now();
-        return java.sql.Date.valueOf(base.plusDays(objectionDays));
+        return Date.valueOf(base.plusDays(objectionDays));
     }
 
     
@@ -205,7 +206,7 @@ public class FundPublicityStore {
                 "publicizing",
                 clip(operator, 64));
         // 异议登记窗口：公示结束日 + N 天写回申请单（用户端超期拒收）
-        java.sql.Date due = windowDue(startAt, endAt);
+        Date due = windowDue(startAt, endAt);
         if (due != null && hasObjectionCols()) {
             db().update(
                     "UPDATE `" + t + "` SET objection_due_at=?, objection_note='', objection_at=NULL WHERE id=?",

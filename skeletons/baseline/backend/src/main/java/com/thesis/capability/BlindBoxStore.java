@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /**
  * 盲盒。下单仍走 OrderStore：买的是盒子，抽中之后才由调用方扣奖品库存。
  * 保底次数在盒子商品上，不写死。权重为 0 或库存为 0 的奖品跳过；池子抽空则下单失败。
@@ -393,7 +395,7 @@ public final class BlindBoxStore {
         return cands.get(cands.size() - 1);
     }
 
-    private static Map<String, Object> mapBox(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapBox(ResultSet rs) throws SQLException {
         int pityNeed = rs.getInt("pity_n");
         int draws = rs.getInt("draws");
         boolean got = rs.getInt("hidden_got") != 0;

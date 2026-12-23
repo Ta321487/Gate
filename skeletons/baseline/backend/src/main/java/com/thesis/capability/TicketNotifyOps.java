@@ -116,7 +116,7 @@ final class TicketNotifyOps {
             if (pass && !code.isBlank()) {
                 body = body + "。通行码：" + code + "（到访时出示即可）。";
             }
-            java.util.Map<String, String> vars = new java.util.LinkedHashMap<>();
+            Map<String, String> vars = new LinkedHashMap<>();
             vars.put("subject", subject);
             vars.put("note", noteText);
             vars.put("note_suffix", noteSuffix);

@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.*;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.Timestamp;
 @Mapper
 public interface ExamMapper {
 
@@ -243,8 +244,8 @@ public interface ExamMapper {
             @Param("username") String username,
             @Param("score") int score,
             @Param("totalScore") int totalScore,
-            @Param("startedAt") java.sql.Timestamp startedAt,
-            @Param("submittedAt") java.sql.Timestamp submittedAt);
+            @Param("startedAt") Timestamp startedAt,
+            @Param("submittedAt") Timestamp submittedAt);
 
     @Select("SELECT COUNT(*) FROM exam_paper WHERE status='published' AND gate_ticket=1")
     Integer countGatePapers();

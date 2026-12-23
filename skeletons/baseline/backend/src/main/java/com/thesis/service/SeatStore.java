@@ -17,6 +17,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 /**
  * 影院选座：场次座位图（排×列可配）、占座并生成订单。
  */
@@ -784,9 +786,9 @@ public class SeatStore {
         int fStock = stock;
         String fStatus = status;
         db().update(con -> {
-            java.sql.PreparedStatement ps = con.prepareStatement(
+            PreparedStatement ps = con.prepareStatement(
                     "INSERT INTO cinema_snack (title, price_yuan, stock, status) VALUES (?,?,?,?)",
-                    java.sql.Statement.RETURN_GENERATED_KEYS);
+                    Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, fTitle);
             ps.setBigDecimal(2, BigDecimal.valueOf(fPrice).setScale(2, RoundingMode.HALF_UP));
             ps.setInt(3, fStock);

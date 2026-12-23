@@ -17,6 +17,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 挂在业务资料上的打卡、随访或评估记录。 */
 public final class ArchiveLogStore {
 
@@ -98,7 +101,7 @@ public final class ArchiveLogStore {
                     PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS);
                     ps.setLong(1, itemId);
                     ps.setString(2, username);
-                    ps.setDate(3, java.sql.Date.valueOf(day));
+                    ps.setDate(3, Date.valueOf(day));
                     ps.setString(4, type);
                     ps.setString(5, finalPayload);
                     ps.setInt(6, abnormal ? 1 : 0);
@@ -148,7 +151,7 @@ public final class ArchiveLogStore {
         }
         if (day != null) {
             where.append(" AND log_date=?");
-            args.add(java.sql.Date.valueOf(day));
+            args.add(Date.valueOf(day));
         }
         if (Boolean.TRUE.equals(abnormalOnly)) {
             where.append(" AND abnormal=1");
@@ -195,7 +198,7 @@ public final class ArchiveLogStore {
                     m.put("title", rs.getString("title"));
                     return m;
                 },
-                java.sql.Date.valueOf(today),
+                Date.valueOf(today),
                 type);
         return rows == null ? List.of() : rows;
     }
@@ -228,12 +231,12 @@ public final class ArchiveLogStore {
         }
     }
 
-    private static Map<String, Object> row(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> row(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("itemId", rs.getLong("item_id"));
         m.put("username", rs.getString("username"));
-        java.sql.Date d = rs.getDate("log_date");
+        Date d = rs.getDate("log_date");
         m.put("logDate", d == null ? null : d.toLocalDate().format(DAY));
         m.put("logType", rs.getString("log_type"));
         String payload = rs.getString("payload_json");

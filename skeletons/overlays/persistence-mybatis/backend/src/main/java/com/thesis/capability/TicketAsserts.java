@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.time.LocalDate;
 /** Apply-time guards / normalize helpers (package-private). */
 final class TicketAsserts {
 
@@ -92,10 +93,10 @@ final class TicketAsserts {
         String closeRaw = TicketSql.str(item.get("evalCloseOn")).trim();
         if (openRaw.isBlank() && closeRaw.isBlank()) return;
         try {
-            java.time.LocalDate today = java.time.LocalDate.now();
+            LocalDate today = LocalDate.now();
             if (!openRaw.isBlank()) {
                 String s = openRaw.length() >= 10 ? openRaw.substring(0, 10) : openRaw;
-                java.time.LocalDate open = java.time.LocalDate.parse(s);
+                LocalDate open = LocalDate.parse(s);
                 if (today.isBefore(open)) {
                     String deny = TicketStore.evalOpenWindowDenyMessage;
                     throw new IllegalStateException(
@@ -104,7 +105,7 @@ final class TicketAsserts {
             }
             if (!closeRaw.isBlank()) {
                 String s = closeRaw.length() >= 10 ? closeRaw.substring(0, 10) : closeRaw;
-                java.time.LocalDate close = java.time.LocalDate.parse(s);
+                LocalDate close = LocalDate.parse(s);
                 if (today.isAfter(close)) {
                     String deny = TicketStore.evalOpenWindowDenyMessage;
                     throw new IllegalStateException(

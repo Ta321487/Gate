@@ -883,7 +883,7 @@ public class UserStore {
 
     public static String issueActivationCode(String username) {
         if (username == null || username.isBlank() || !columnExists("activation_code")) return "";
-        String code = String.format("%06d", new java.util.Random().nextInt(1_000_000));
+        String code = String.format("%06d", new Random().nextInt(1_000_000));
         if (columnExists("email_activated")) {
             db().update(
                     "UPDATE sys_user SET activation_code=?, email_activated=0 WHERE username=?",

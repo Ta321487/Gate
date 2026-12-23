@@ -8,6 +8,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 /**
  * 借用信誉分（分值列）：课题需求写「信誉分/逾期扣分/低于 N 停借」时挂。
  * 与 maxOverdueTimes 次数冻结可并存；本类只在 creditOnOverdue=true 时生效。
@@ -155,7 +158,7 @@ public final class BorrowCreditStore {
         }
     }
 
-    private static Map<String, Object> row(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> row(ResultSet rs) throws SQLException {
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("id", rs.getLong("id"));
         row.put("username", rs.getString("username"));
@@ -165,7 +168,7 @@ public final class BorrowCreditStore {
         row.put("refType", rs.getString("ref_type"));
         row.put("refId", rs.getObject("ref_id"));
         row.put("operator", rs.getString("operator"));
-        java.sql.Timestamp ts = rs.getTimestamp("created_at");
+        Timestamp ts = rs.getTimestamp("created_at");
         row.put("createdAt", ts == null ? null : ts.toLocalDateTime().toString().replace('T', ' '));
         return row;
     }

@@ -18,6 +18,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Duration;
 /** 资源可预约时段与名额占用。 */
 public final class SlotStore {
 
@@ -1091,7 +1094,7 @@ public final class SlotStore {
         return out;
     }
 
-    private static Map<String, Object> mapSlot(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapSlot(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("itemId", rs.getLong("item_id"));
@@ -1129,7 +1132,7 @@ public final class SlotStore {
         return m;
     }
 
-    private static Map<String, Object> mapResv(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapResv(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("slotId", rs.getLong("slot_id"));
@@ -1161,13 +1164,13 @@ public final class SlotStore {
         m.put("idNo", idNo);
         m.put("idNoMasked", maskIdNo(idNo));
         try {
-            java.math.BigDecimal dep = rs.getBigDecimal("deposit_yuan");
+            BigDecimal dep = rs.getBigDecimal("deposit_yuan");
             m.put("depositYuan", dep == null ? 0 : dep);
         } catch (Exception ignored) {
             m.put("depositYuan", 0);
         }
         try {
-            java.math.BigDecimal bal = rs.getBigDecimal("balance_yuan");
+            BigDecimal bal = rs.getBigDecimal("balance_yuan");
             m.put("balanceYuan", bal == null ? 0 : bal);
         } catch (Exception ignored) {
             m.put("balanceYuan", 0);
@@ -1176,14 +1179,14 @@ public final class SlotStore {
         m.put("noticeAck", safeInt(rs, "notice_ack"));
         m.put("extraBed", safeInt(rs, "extra_bed"));
         try {
-            java.math.BigDecimal late = rs.getBigDecimal("late_checkout_fee_yuan");
+            BigDecimal late = rs.getBigDecimal("late_checkout_fee_yuan");
             m.put("lateCheckoutFeeYuan", late == null ? 0 : late);
         } catch (Exception ignored) {
             m.put("lateCheckoutFeeYuan", 0);
         }
         m.put("checkoutChecklist", safeStr(rs, "checkout_checklist"));
         try {
-            java.math.BigDecimal vh = rs.getBigDecimal("violation_hold_yuan");
+            BigDecimal vh = rs.getBigDecimal("violation_hold_yuan");
             m.put("violationHoldYuan", vh == null ? 0 : vh);
         } catch (Exception ignored) {
             m.put("violationHoldYuan", 0);
@@ -1193,7 +1196,7 @@ public final class SlotStore {
         m.put("trainingAck", safeInt(rs, "training_ack"));
         m.put("consumableNote", safeStr(rs, "consumable_note"));
         try {
-            java.math.BigDecimal mo = rs.getBigDecimal("mileage_over_fee_yuan");
+            BigDecimal mo = rs.getBigDecimal("mileage_over_fee_yuan");
             m.put("mileageOverFeeYuan", mo == null ? 0 : mo);
         } catch (Exception ignored) {
             m.put("mileageOverFeeYuan", 0);
@@ -1202,13 +1205,13 @@ public final class SlotStore {
         m.put("licenseExpireOn", safeStr(rs, "license_expire_on"));
         m.put("violationAttach", safeStr(rs, "violation_attach"));
         try {
-            java.math.BigDecimal etc = rs.getBigDecimal("etc_fee_yuan");
+            BigDecimal etc = rs.getBigDecimal("etc_fee_yuan");
             m.put("etcFeeYuan", etc == null ? 0 : etc);
         } catch (Exception ignored) {
             m.put("etcFeeYuan", 0);
         }
         try {
-            java.math.BigDecimal fee = rs.getBigDecimal("reschedule_fee_yuan");
+            BigDecimal fee = rs.getBigDecimal("reschedule_fee_yuan");
             m.put("rescheduleFeeYuan", fee == null ? 0 : fee);
         } catch (Exception ignored) {
             m.put("rescheduleFeeYuan", 0);
@@ -1246,7 +1249,7 @@ public final class SlotStore {
         return m;
     }
 
-    private static String safeStr(java.sql.ResultSet rs, String col) {
+    private static String safeStr(ResultSet rs, String col) {
         try {
             String v = rs.getString(col);
             return v == null ? "" : v;
@@ -1255,7 +1258,7 @@ public final class SlotStore {
         }
     }
 
-    private static int safeInt(java.sql.ResultSet rs, String col) {
+    private static int safeInt(ResultSet rs, String col) {
         try {
             return rs.getInt(col);
         } catch (Exception e) {
@@ -1424,7 +1427,7 @@ public final class SlotStore {
             String en = ea.length() >= 19 ? ea.substring(0, 19) : ea;
             LocalDateTime start = LocalDateTime.parse(sn.replace(' ', 'T'));
             LocalDateTime end = LocalDateTime.parse(en.replace(' ', 'T'));
-            long mins = java.time.Duration.between(start, end).toMinutes();
+            long mins = Duration.between(start, end).toMinutes();
             int need = meetingMinDurationMinutes;
             Map<String, Object> item = null;
             if (slot.get("itemId") != null) {
@@ -1467,7 +1470,7 @@ public final class SlotStore {
             String en = ea.length() >= 19 ? ea.substring(0, 19) : ea;
             LocalDateTime start = LocalDateTime.parse(sn.replace(' ', 'T'));
             LocalDateTime end = LocalDateTime.parse(en.replace(' ', 'T'));
-            long mins = java.time.Duration.between(start, end).toMinutes();
+            long mins = Duration.between(start, end).toMinutes();
             if (mins < need) {
                 throw new IllegalStateException("该时段短于服务时长 " + need + " 分钟，请改选");
             }
@@ -1652,7 +1655,7 @@ public final class SlotStore {
         LocalDateTime exitDt = LocalDateTime.now();
         BigDecimal fee = BigDecimal.ZERO;
         if (parkingHourlyYuan > 0 && entryDt != null) {
-            long minutes = java.time.Duration.between(entryDt, exitDt).toMinutes();
+            long minutes = Duration.between(entryDt, exitDt).toMinutes();
             if (minutes < 0) minutes = 0;
             long hours = (minutes + 59) / 60;
             if (hours < 1) hours = 1;

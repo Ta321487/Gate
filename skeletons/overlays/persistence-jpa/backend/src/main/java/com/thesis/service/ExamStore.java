@@ -14,6 +14,8 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.sql.Types;
+import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * 在线考试：题库、组卷、作答。客观题交卷匹配标准答案；主观题待教师阅卷。
  */
@@ -319,7 +321,7 @@ public class ExamStore {
                         "INSERT INTO exam_question (subject_id,type,stem,answer_key,score,explain_text,mark_rubric) "
                                 + "VALUES (?,?,?,?,?,?,?)",
                         Statement.RETURN_GENERATED_KEYS);
-                if (finalSubjectId == null) ps.setNull(1, java.sql.Types.BIGINT);
+                if (finalSubjectId == null) ps.setNull(1, Types.BIGINT);
                 else ps.setLong(1, finalSubjectId);
                 ps.setString(2, type);
                 ps.setString(3, stem);
@@ -333,7 +335,7 @@ public class ExamStore {
                     "INSERT INTO exam_question (subject_id,type,stem,answer_key,score,explain_text) "
                             + "VALUES (?,?,?,?,?,?)",
                     Statement.RETURN_GENERATED_KEYS);
-            if (finalSubjectId == null) ps.setNull(1, java.sql.Types.BIGINT);
+            if (finalSubjectId == null) ps.setNull(1, Types.BIGINT);
             else ps.setLong(1, finalSubjectId);
             ps.setString(2, type);
             ps.setString(3, stem);
@@ -548,7 +550,7 @@ public class ExamStore {
                 ps.setString(1, title);
                 ps.setInt(2, durationMin);
                 ps.setString(3, finalStatus);
-                if (finalSubjectId == null) ps.setNull(4, java.sql.Types.BIGINT);
+                if (finalSubjectId == null) ps.setNull(4, Types.BIGINT);
                 else ps.setLong(4, finalSubjectId);
                 ps.setInt(5, maxAttempts);
                 ps.setInt(6, gateTicket ? 1 : 0);
@@ -558,7 +560,7 @@ public class ExamStore {
                 ps.setInt(10, explainAfter ? 1 : 0);
                 ps.setInt(11, partialMulti ? 1 : 0);
                 ps.setInt(12, lockAfter ? 1 : 0);
-                if (openAt == null) ps.setNull(13, java.sql.Types.TIMESTAMP);
+                if (openAt == null) ps.setNull(13, Types.TIMESTAMP);
                 else ps.setTimestamp(13, Timestamp.valueOf(openAt));
                 ps.setInt(14, Math.max(0, lateMin));
                 ps.setString(15, entryCode);
@@ -573,7 +575,7 @@ public class ExamStore {
                 ps.setString(1, title);
                 ps.setInt(2, durationMin);
                 ps.setString(3, finalStatus);
-                if (finalSubjectId == null) ps.setNull(4, java.sql.Types.BIGINT);
+                if (finalSubjectId == null) ps.setNull(4, Types.BIGINT);
                 else ps.setLong(4, finalSubjectId);
                 ps.setInt(5, maxAttempts);
                 ps.setInt(6, gateTicket ? 1 : 0);
@@ -586,7 +588,7 @@ public class ExamStore {
             ps.setString(1, title);
             ps.setInt(2, durationMin);
             ps.setString(3, finalStatus);
-            if (finalSubjectId == null) ps.setNull(4, java.sql.Types.BIGINT);
+            if (finalSubjectId == null) ps.setNull(4, Types.BIGINT);
             else ps.setLong(4, finalSubjectId);
             ps.setInt(5, maxAttempts);
             return ps;
@@ -986,7 +988,7 @@ public class ExamStore {
                     questionId);
             opts = new ArrayList<>(opts);
             Collections.shuffle(opts, new Random(attemptId * 17L + questionId));
-            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(opts);
+            return new ObjectMapper().writeValueAsString(opts);
         } catch (Exception e) {
             return ChoiceOptionOps.loadJson(db(), "exam_option", questionId);
         }
@@ -1433,7 +1435,7 @@ public class ExamStore {
                     for (String p : parts) {
                         if (!p.isBlank()) arr.add(p.trim());
                     }
-                    body.put("optionsJson", new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(arr));
+                    body.put("optionsJson", new ObjectMapper().writeValueAsString(arr));
                 } else {
                     body.put("optionsJson", "[]");
                 }

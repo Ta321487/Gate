@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 账号注销自助申请。 */
 public final class AccountCancelStore {
 
@@ -40,7 +42,7 @@ public final class AccountCancelStore {
         return ts == null ? null : ts.toLocalDateTime().format(FMT);
     }
 
-    private static Map<String, Object> mapRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));

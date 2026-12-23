@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.Date;
 /** 购物车与多明细订单。 */
 public final class OrderStore {
 
@@ -428,7 +429,7 @@ public final class OrderStore {
         cart = buyable;
         if (cart.isEmpty()) throw new IllegalStateException("请先勾选要结算的商品");
         if (campaignId != null && campaignId > 0) {
-            java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+            ArrayList<Long> ids = new ArrayList<>();
             for (Map<String, Object> line : cart) {
                 ids.add(((Number) line.get("itemId")).longValue());
             }
@@ -594,10 +595,10 @@ public final class OrderStore {
         if (hasOrderColumn("pack_opt") && !packOpt.isBlank()) extraCols.put("pack_opt", packOpt);
         if (hasOrderColumn("merge_code") && !mergeCode.isBlank()) extraCols.put("merge_code", mergeCode);
         if (hasOrderColumn("packaging_fee_yuan") && packagingFee > 0) {
-            extraCols.put("packaging_fee_yuan", String.format(java.util.Locale.ROOT, "%.2f", packagingFee));
+            extraCols.put("packaging_fee_yuan", String.format(Locale.ROOT, "%.2f", packagingFee));
         }
         if (hasOrderColumn("delivery_fee_yuan") && deliveryFee > 0) {
-            extraCols.put("delivery_fee_yuan", String.format(java.util.Locale.ROOT, "%.2f", deliveryFee));
+            extraCols.put("delivery_fee_yuan", String.format(Locale.ROOT, "%.2f", deliveryFee));
         }
         if (hasOrderColumn("eta_text") && !etaText.isBlank()) extraCols.put("eta_text", etaText);
         String invoiceTitle = strPlace(placeX.get("invoiceTitle"));
@@ -2362,7 +2363,7 @@ public final class OrderStore {
         String day = until == null ? "" : until.trim();
         if (day.length() >= 10) day = day.substring(0, 10);
         if (day.isBlank()) throw new IllegalArgumentException("请选择延保截止日期");
-        mapper().updateWarranty(ORDER, orderId, java.sql.Date.valueOf(day), Timestamp.valueOf(LocalDateTime.now()));
+        mapper().updateWarranty(ORDER, orderId, Date.valueOf(day), Timestamp.valueOf(LocalDateTime.now()));
         return getOrder(orderId);
     }
 
@@ -2375,7 +2376,7 @@ public final class OrderStore {
         if (getOrder(orderId) == null) throw new IllegalArgumentException("订单不存在");
         String tt = title == null ? "" : title.trim();
         if (tt.length() > 128) tt = tt.substring(0, 128);
-        String st = status == null ? "" : status.trim().toLowerCase(java.util.Locale.ROOT);
+        String st = status == null ? "" : status.trim().toLowerCase(Locale.ROOT);
         if (st.isBlank()) {
             st = tt.isBlank() ? "" : "pending";
         }

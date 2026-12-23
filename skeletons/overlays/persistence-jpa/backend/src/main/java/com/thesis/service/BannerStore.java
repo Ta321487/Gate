@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /**
  * Banner slots (sys_banner) via JpaDb.
  */
@@ -54,7 +56,7 @@ public class BannerStore {
         }
     }
 
-    private static Map<String, Object> row(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> row(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("slot", rs.getString("slot"));

@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.Date;
 @Mapper
 public interface OrderMapper {
 
@@ -305,7 +306,7 @@ public interface OrderMapper {
     int updateWarranty(
             @Param("orderTable") String orderTable,
             @Param("id") long id,
-            @Param("warrantyUntil") java.sql.Date warrantyUntil,
+            @Param("warrantyUntil") Date warrantyUntil,
             @Param("updatedAt") Timestamp updatedAt);
 
     @Update("UPDATE `${orderTable}` SET refund_fee_yuan=#{fee}, updated_at=#{updatedAt} WHERE id=#{id}")

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * 在线考试（ / MyBatis）：题库、组卷、作答。客观题交卷匹配标准答案；主观题待教师阅卷。
  */
@@ -638,7 +639,7 @@ public class ExamStore {
                 opts.add(o);
             }
             Collections.shuffle(opts, new Random(attemptId * 17L + questionId));
-            return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(opts);
+            return new ObjectMapper().writeValueAsString(opts);
         } catch (Exception e) {
             return "[]";
         }
@@ -951,7 +952,7 @@ public class ExamStore {
                     for (String p : parts) {
                         if (!p.isBlank()) arr.add(p.trim());
                     }
-                    body.put("optionsJson", new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(arr));
+                    body.put("optionsJson", new ObjectMapper().writeValueAsString(arr));
                 } else {
                     body.put("optionsJson", "[]");
                 }

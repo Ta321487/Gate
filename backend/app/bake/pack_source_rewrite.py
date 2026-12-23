@@ -9,6 +9,166 @@ import re
 from pathlib import Path
 
 from app.bake.pack_islands import _is_workbench_keep
+from app.bake.pack_workspace import _java_root
+
+# 正文写全类名交源码一眼穿帮。
+# 范围 = 工厂会写进学生包的栈：JDK/Jakarta + Spring 系 + MyBatis/PageHelper + Jackson。
+# Map.of 只是例子——开了 Security / mybatis 也不许正文甩全类名。
+_FQCN_ROOTS: tuple[str, ...] = (
+    "java",
+    "javax",
+    "jakarta",
+    "org.springframework",
+    "org.apache.ibatis",
+    "com.baomidou",
+    "com.github.pagehelper",
+    "com.fasterxml.jackson",
+    "com.mysql",  # 驱动类只许留在 yml；Java 正文不许甩
+)
+_JAVA_FQCN = re.compile(
+    r"(?<![\w.])((?:"
+    + "|".join(re.escape(r) for r in _FQCN_ROOTS)
+    + r")(?:\.[a-z]\w*)+)\.([A-Z]\w*)\b"
+)
+_FQCN_NEEDLE_HINTS: tuple[str, ...] = tuple(
+    r + "." for r in _FQCN_ROOTS
+)  # 快筛：正文里是否可能含此类全类名
+
+
+def _ensure_java_import(text: str, fqn: str) -> str:
+    """缺则在 package / 已有 import 后插入 ``import fqn;``；已有同名或同包 ``.*`` 则跳过。"""
+    fqn = str(fqn or "").strip()
+    if not fqn:
+        return text
+    if re.search(rf"(?m)^\s*import\s+{re.escape(fqn)}\s*;", text):
+        return text
+    pkg, _, _name = fqn.rpartition(".")
+    if pkg and re.search(rf"(?m)^\s*import\s+{re.escape(pkg)}\.\*\s*;", text):
+        return text
+    line = f"import {fqn};\n"
+    imports = list(re.finditer(r"(?m)^\s*import\s+[\w.*]+\s*;\s*\n", text))
+    if imports:
+        pos = imports[-1].end()
+        return text[:pos] + line + text[pos:]
+    m = re.search(r"(?m)^\s*package\s+[\w.]+\s*;\s*\n", text)
+    if m:
+        pos = m.end()
+        if pos < len(text) and text[pos] == "\n":
+            return text[: pos + 1] + line + text[pos + 1 :]
+        return text[:pos] + "\n" + line + text[pos:]
+    return line + text
+
+
+def _narrow_awt_star_for_list_clash(text: str) -> str:
+    """``import java.awt.*`` 会与 ``java.util.List`` 短名打架（验证码图常见）。
+
+    收成验证码实际用到的 Color/Font/Graphics2D，避免 List.of / List<> 编红。
+    """
+    if not re.search(r"(?m)^\s*import\s+java\.awt\.\*\s*;", text):
+        return text
+    uses_util_list = bool(
+        re.search(r"(?m)^\s*import\s+java\.util\.(List|\*)\s*;", text)
+        or "List.of(" in text
+        or re.search(r"\bList\s*<", text)
+    )
+    if not uses_util_list:
+        return text
+    repl = (
+        "import java.awt.Color;\n"
+        "import java.awt.Font;\n"
+        "import java.awt.Graphics2D;\n"
+    )
+    return re.sub(r"(?m)^\s*import\s+java\.awt\.\*\s*;\s*\n", repl, text, count=1)
+
+
+def scrub_java_fqcn_from_source(text: str) -> str:
+    """把正文 JDK/Jakarta 全类名收成短名并补 import；不动 import/package 行。"""
+    if not any(h in text for h in _FQCN_NEEDLE_HINTS):
+        # 仍可能只有短名 List + awt.* 歧义（strip 占位后）
+        return _narrow_awt_star_for_list_clash(text)
+    needed: set[str] = set()
+    out: list[str] = []
+    for line in text.splitlines(keepends=True):
+        stripped = line.lstrip()
+        if stripped.startswith("import ") or stripped.startswith("package "):
+            out.append(line)
+            continue
+
+        def _repl(m: re.Match[str]) -> str:
+            needed.add(f"{m.group(1)}.{m.group(2)}")
+            return m.group(2)
+
+        out.append(_JAVA_FQCN.sub(_repl, line))
+    new = "".join(out)
+    for fqn in sorted(needed):
+        new = _ensure_java_import(new, fqn)
+    # Collections.emptyList 等占位也要能补到
+    if "Collections." in new:
+        new = _ensure_java_import(new, "java.util.Collections")
+    return _narrow_awt_star_for_list_clash(new)
+
+
+def scrub_java_fqcn_in_workspace(workspace: Path) -> list[str]:
+    """工作区全部 .java：抹正文 JDK/Jakarta 全类名。"""
+    java_root = _java_root(Path(workspace))
+    if not java_root or not java_root.is_dir():
+        return []
+    touched: list[str] = []
+    for path in java_root.rglob("*.java"):
+        if "target" in path.parts:
+            continue
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        new = scrub_java_fqcn_from_source(raw)
+        if new == raw:
+            continue
+        path.write_text(new, encoding="utf-8")
+        try:
+            touched.append("java:" + path.relative_to(java_root).as_posix())
+        except ValueError:
+            touched.append(f"java:{path.name}")
+    return touched
+
+
+def scan_java_fqcn_leaks(workspace: Path) -> list[str]:
+    """p3lean：正文仍含工厂栈全类名（JDK/Jakarta/Spring/MyBatis/Jackson…，非 import）。"""
+    java_root = _java_root(Path(workspace))
+    if not java_root or not java_root.is_dir():
+        return []
+    hits: list[str] = []
+    for path in java_root.rglob("*.java"):
+        if "target" in path.parts:
+            continue
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for i, line in enumerate(raw.splitlines(), 1):
+            stripped = line.lstrip()
+            if stripped.startswith("import ") or stripped.startswith("package "):
+                continue
+            m = _JAVA_FQCN.search(line)
+            if not m:
+                continue
+            try:
+                rel = path.relative_to(java_root).as_posix()
+            except ValueError:
+                rel = path.name
+            snippet = line.strip()
+            if len(snippet) > 100:
+                snippet = snippet[:97] + "..."
+            fqn = f"{m.group(1)}.{m.group(2)}"
+            hits.append(f"java:{rel}:{i}:{fqn}:{snippet}")
+    return hits
+
+
+# 旧名兼容（曾误收窄到 util）
+scrub_java_util_fqcn_from_source = scrub_java_fqcn_from_source
+scrub_java_util_fqcn_in_workspace = scrub_java_fqcn_in_workspace
+scan_java_util_fqcn_leaks = scan_java_fqcn_leaks
+
 
 def _skip_balanced(text: str, open_idx: int, open_ch: str = "(", close_ch: str = ")") -> int:
     """open_idx 指向开括号，返回匹配闭括号之后的下标；失败返回 -1。"""
@@ -276,10 +436,11 @@ def _strip_type_usages(text: str, type_name: str) -> str:
             text,
             type_name,
             "loginMenuPayload",
-            'java.util.Map.of("menuUsePacks", Boolean.TRUE, "menuKeys", java.util.List.of())',
+            # 空 List 用 Collections，避免 AuthController 等文件 import java.awt.* 时 List 歧义
+            'Map.of("menuUsePacks", Boolean.TRUE, "menuKeys", Collections.emptyList())',
         )
     if type_name == "OrgStore":
-        text = _replace_type_calls(text, type_name, "subtreeIds", "java.util.Set.of()")
+        text = _replace_type_calls(text, type_name, "subtreeIds", "Set.of()")
     # 佣金未开：订单支付回调整句删掉，禁止留 null; 诱使 Fix Agent 回拷 CommissionStore
     if type_name == "CommissionStore":
         text = _replace_type_calls(text, type_name, "onOrderPaid", "")
@@ -288,8 +449,9 @@ def _strip_type_usages(text: str, type_name: str) -> str:
 
     if type_name == "TicketStore":
         # 工作台：无单据包仍会 putAll(dashboard)；抹成空 Map，禁止 putAll(null) 把 KPI 锁死成 0
-        text = _replace_type_calls(text, type_name, "dashboard", "java.util.Map.of()")
-        text = _replace_type_calls(text, type_name, "chartStats", "java.util.Map.of()")
+        text = _replace_type_calls(text, type_name, "dashboard", "Map.of()")
+        text = _replace_type_calls(text, type_name, "chartStats", "Map.of()")
+        # Map.of() 空图无歧义；若后改 List.of 须走 Collections.emptyList
         text = re.sub(rf"{fqn}\.scheduleChangeNotify\b", "false", text)
         text = re.sub(rf"{fqn}\.allowContractExpireRemind\b", "false", text)
         text = _replace_type_calls(text, type_name, "notifyArchiveExpireDays", "0")
@@ -311,7 +473,7 @@ def _strip_type_usages(text: str, type_name: str) -> str:
         text = re.sub(rf"{fqn}\.get\s*\([^)]*\)\s*!=\s*null", "false", text)
         text = _replace_type_calls(text, type_name, "itemFkColumn", '"item_id"')
         text = _replace_type_calls(
-            text, type_name, "listApprovedUsernamesForItem", "java.util.List.of()"
+            text, type_name, "listApprovedUsernamesForItem", "Collections.emptyList()"
         )
         text = _replace_type_calls(text, type_name, "autoPassStalePending", "0")
         text = _replace_type_calls(text, type_name, "autoRejectStalePeerPending", "0")
@@ -322,7 +484,7 @@ def _strip_type_usages(text: str, type_name: str) -> str:
         text = re.sub(rf"{fqn}\.hasColumn\s*\([^)]*\)", "false", text)
 
     if type_name == "TicketLookupStore":
-        text = _replace_type_calls(text, type_name, "meta", "java.util.Map.of()")
+        text = _replace_type_calls(text, type_name, "meta", "Map.of()")
         for meth in (
             "listSites",
             "listSitesAdmin",
@@ -331,7 +493,7 @@ def _strip_type_usages(text: str, type_name: str) -> str:
             "listTypes",
             "listTypesAdmin",
         ):
-            text = _replace_type_calls(text, type_name, meth, "java.util.List.of()")
+            text = _replace_type_calls(text, type_name, meth, "Collections.emptyList()")
 
     # 无参 / 简单布尔（含 TicketStore.enabled 字段与 enabled() 方法）
     text = re.sub(rf"{fqn}\.(?:enabled|snackReady|ready)\s*\(\s*\)", "false", text)
@@ -349,8 +511,8 @@ def _strip_type_usages(text: str, type_name: str) -> str:
         "listOnSale",
         "listActiveTemplates",
     ):
-        text = _replace_type_calls(text, type_name, meth, "java.util.List.of()")
-    text = _replace_type_calls(text, type_name, "onDutyUsernames", "java.util.Set.of()")
+        text = _replace_type_calls(text, type_name, meth, "Collections.emptyList()")
+    text = _replace_type_calls(text, type_name, "onDutyUsernames", "Set.of()")
     for meth in (
         "remindAheadMinutes",
         "expireSweep",
@@ -487,7 +649,8 @@ def _strip_type_usages(text: str, type_name: str) -> str:
     # 这里把「throw ...;」紧随的「return;」清掉
     text = re.sub(r"(throw\s+[^;]+;)\s*return\s*;", r"\1", text)
     text = re.sub(r"\n{3,}", "\n\n", text)
-    return text
+    # 短名占位后补 import，禁止正文残留 JDK/Jakarta 全类名
+    return scrub_java_fqcn_from_source(text)
 
 
 

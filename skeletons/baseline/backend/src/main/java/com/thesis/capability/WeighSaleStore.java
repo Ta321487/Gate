@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 按重量计价、损耗赔付。次日达仍走配送时段。 */
 public final class WeighSaleStore {
 
@@ -225,7 +227,7 @@ public final class WeighSaleStore {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    private static Map<String, Object> claim(java.sql.ResultSet rs, boolean withUser) throws java.sql.SQLException {
+    private static Map<String, Object> claim(ResultSet rs, boolean withUser) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         if (withUser) m.put("username", rs.getString("username"));

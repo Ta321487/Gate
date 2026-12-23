@@ -5,6 +5,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 报修等场景的楼栋、房间与类型下拉数据；表名由启动配置注入，空表名表示未启用。 */
 public final class TicketLookupStore {
 
@@ -308,7 +310,7 @@ public final class TicketLookupStore {
         return rows.isEmpty() ? null : rows.get(0);
     }
 
-    private static Map<String, Object> unitAdminRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> unitAdminRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("siteId", rs.getLong("siteId"));
@@ -318,7 +320,7 @@ public final class TicketLookupStore {
         return m;
     }
 
-    private static Map<String, Object> unitRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> unitRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("siteId", rs.getLong("siteId"));

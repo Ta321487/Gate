@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 博客友情链接栏：blog_friend_link 。 */
 public final class BlogFriendLinkStore {
 
@@ -123,7 +125,7 @@ public final class BlogFriendLinkStore {
         return list.isEmpty() ? null : list.get(0);
     }
 
-    private static Map<String, Object> row(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> row(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("title", rs.getString("title"));

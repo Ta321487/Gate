@@ -15,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 影音分集：media_episode 表；新分集可通知分类订阅者。 */
 public final class MediaEpisodeStore {
 
@@ -140,7 +142,7 @@ public final class MediaEpisodeStore {
         }
     }
 
-    private static Map<String, Object> mapRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("itemId", rs.getLong("item_id"));

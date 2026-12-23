@@ -8,6 +8,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
 
+import java.time.LocalDate;
 /** 账户余额、积分、满减与会员成长；优惠券算价与生命周期见 CouponStore。 */
 public final class LoyaltyStore {
 
@@ -729,7 +730,7 @@ public final class LoyaltyStore {
         if (!pointsEnabled || !pointsCheckInEnabled) return;
         if (username == null || username.isBlank()) return;
         ensureSchema();
-        String day = java.time.LocalDate.now().toString();
+        String day = LocalDate.now().toString();
         try {
             Integer n = db().queryForObject(
                     "SELECT COUNT(*) FROM user_ledger WHERE username=? AND reason LIKE '每日登录奖励%' AND DATE(created_at)=?",
@@ -746,7 +747,7 @@ public final class LoyaltyStore {
         if (!pointsEnabled || !pointsExpireEnabled || username == null || username.isBlank()) return;
         ensureSchema();
         ensureUserCol("points_expire_key", "VARCHAR(16) DEFAULT ''");
-        java.time.LocalDate today = java.time.LocalDate.now();
+        LocalDate today = LocalDate.now();
         String key = "year".equals(pointsExpirePeriod)
                 ? String.valueOf(today.getYear())
                 : today.getYear() + "-" + today.getMonthValue();

@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.time.Duration;
 /** 资源可预约时段与名额占用。 */
 public final class SlotStore {
 
@@ -1202,7 +1203,7 @@ public final class SlotStore {
             String en = ea.length() >= 19 ? ea.substring(0, 19) : ea;
             LocalDateTime start = LocalDateTime.parse(sn.replace(' ', 'T'));
             LocalDateTime end = LocalDateTime.parse(en.replace(' ', 'T'));
-            long mins = java.time.Duration.between(start, end).toMinutes();
+            long mins = Duration.between(start, end).toMinutes();
             int need = meetingMinDurationMinutes;
             if (slot.get("itemId") != null) {
                 Map<String, Object> item = ArchiveStore.getItemRaw(((Number) slot.get("itemId")).longValue());
@@ -1244,7 +1245,7 @@ public final class SlotStore {
             String en = ea.length() >= 19 ? ea.substring(0, 19) : ea;
             LocalDateTime start = LocalDateTime.parse(sn.replace(' ', 'T'));
             LocalDateTime end = LocalDateTime.parse(en.replace(' ', 'T'));
-            long mins = java.time.Duration.between(start, end).toMinutes();
+            long mins = Duration.between(start, end).toMinutes();
             if (mins < need) {
                 throw new IllegalStateException("该时段短于服务时长 " + need + " 分钟，请改选");
             }
@@ -1417,37 +1418,37 @@ public final class SlotStore {
             }
         }
         LocalDateTime exitDt = LocalDateTime.now();
-        java.math.BigDecimal fee = java.math.BigDecimal.ZERO;
+        BigDecimal fee = BigDecimal.ZERO;
         if (parkingHourlyYuan > 0 && entryDt != null) {
-            long minutes = java.time.Duration.between(entryDt, exitDt).toMinutes();
+            long minutes = Duration.between(entryDt, exitDt).toMinutes();
             if (minutes < 0) minutes = 0;
             long hours = (minutes + 59) / 60;
             if (hours < 1) hours = 1;
-            fee = java.math.BigDecimal.valueOf(parkingHourlyYuan).multiply(java.math.BigDecimal.valueOf(hours));
+            fee = BigDecimal.valueOf(parkingHourlyYuan).multiply(BigDecimal.valueOf(hours));
         }
         if (hasResvColumn("duration_fee_yuan")) {
             MybatisSupport.db().update(
                     "UPDATE `" + RESV + "` SET exit_at=?, duration_fee_yuan=?, status='completed' WHERE id=?",
-                    java.sql.Timestamp.valueOf(exitDt), fee, resvId);
+                    Timestamp.valueOf(exitDt), fee, resvId);
         } else {
             MybatisSupport.db().update(
                     "UPDATE `" + RESV + "` SET exit_at=?, status='completed' WHERE id=?",
-                    java.sql.Timestamp.valueOf(exitDt), resvId);
+                    Timestamp.valueOf(exitDt), resvId);
         }
         return getReservation(resvId);
     }
 
-    public static Map<String, Object> registerOvertimeFee(long resvId, java.math.BigDecimal yuan) {
+    public static Map<String, Object> registerOvertimeFee(long resvId, BigDecimal yuan) {
         requireEnabled();
         Map<String, Object> m = getReservation(resvId);
         if (m == null) throw new IllegalArgumentException("预约不存在");
         if (!hasResvColumn("overtime_fee_yuan")) throw new IllegalStateException("当前不支持超时加收");
-        java.math.BigDecimal fee = yuan;
-        if (fee == null || fee.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+        BigDecimal fee = yuan;
+        if (fee == null || fee.compareTo(BigDecimal.ZERO) <= 0) {
             int def = Math.max(parkingOvertimeYuan, instrumentOvertimeYuan);
-            fee = java.math.BigDecimal.valueOf(Math.max(def, 0));
+            fee = BigDecimal.valueOf(Math.max(def, 0));
         }
-        if (fee.compareTo(java.math.BigDecimal.ZERO) <= 0) {
+        if (fee.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("请填写加收金额");
         }
         MybatisSupport.db().update("UPDATE `" + RESV + "` SET overtime_fee_yuan=? WHERE id=?", fee, resvId);

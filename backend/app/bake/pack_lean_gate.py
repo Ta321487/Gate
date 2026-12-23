@@ -188,7 +188,7 @@ def scan_shell_chrome_leaks(
 def evaluate_pack_lean_gate(
     workspace: Path, spec: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    """p3lean：未挂岛无残留 + 无工厂注记 + 无异域注释 + 无骨架品牌残留 + 无断引用 + 壳件对齐 + 无死依赖 + 库名/单启动类 + README 无假表 + 详情主脸无异域 + 账户脸无异域 + 无异域行业肤 + AppPolicy/Binder 策略面。"""
+    """p3lean：未挂岛无残留 + 无工厂注记 + 无异域注释 + 无骨架品牌残留 + 无断引用 + 壳件对齐 + 无死依赖 + 库名/单启动类 + README 无假表 + 详情主脸无异域 + 账户脸无异域 + 无异域行业肤 + AppPolicy/Binder 策略面 + 无工厂栈全类名（JDK/Spring/MyBatis/Jackson…）。"""
     from app.bake.account_face_prune import scan_account_face_leaks_in_workspace
     from app.bake.archive_detail_prune import scan_archive_detail_leaks_in_workspace
     from app.bake.pack_deps import (
@@ -216,6 +216,9 @@ def evaluate_pack_lean_gate(
     archive_price = scan_archive_price_filter_fe_be_mismatch(workspace)
     policy_lean = scan_policy_lean_leaks(workspace, spec)
     dangling_stores = scan_dangling_java_store_refs(workspace)
+    from app.bake.pack_source_rewrite import scan_java_fqcn_leaks
+
+    java_fqcn = scan_java_fqcn_leaks(workspace)
     ok = (
         not hits
         and not notes
@@ -233,6 +236,7 @@ def evaluate_pack_lean_gate(
         and not archive_price
         and not policy_lean
         and not dangling_stores
+        and not java_fqcn
     )
     def _count(label: str, items: list[str]) -> None:
         """列表摘要只报件数；完整路径只进 detail，由「查看全文」弹层列。"""
@@ -260,6 +264,7 @@ def evaluate_pack_lean_gate(
     _count("档案价筛前后端拧了", archive_price)
     _count("策略面异域/死字段", policy_lean)
     _count("Java 断 Store", dangling_stores)
+    _count("工厂栈全类名", java_fqcn)
     desc = "；".join(parts) if parts else "交付包洁净"
     return {
         "ok": ok,
@@ -282,6 +287,7 @@ def evaluate_pack_lean_gate(
             "archive_price": list(archive_price),
             "policy_lean": list(policy_lean),
             "dangling_stores": list(dangling_stores),
+            "java_fqcn": list(java_fqcn),
             "count": len(hits)
             + len(notes)
             + len(foreign_notes)
@@ -297,6 +303,7 @@ def evaluate_pack_lean_gate(
             + len(api_style)
             + len(archive_price)
             + len(policy_lean)
-            + len(dangling_stores),
+            + len(dangling_stores)
+            + len(java_fqcn),
         },
     }

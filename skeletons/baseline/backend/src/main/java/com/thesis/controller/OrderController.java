@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import java.util.LinkedHashMap;
 @RestController
 public class OrderController {
 
@@ -161,7 +162,7 @@ public class OrderController {
         try {
             LoyaltyStore.beginOffset(offsetPts);
             OrderStore.beginCartItemFilter(itemIdsOf(b.get("itemIds")));
-            java.util.LinkedHashMap<String, Object> placeX = new java.util.LinkedHashMap<>();
+            LinkedHashMap<String, Object> placeX = new LinkedHashMap<>();
             placeX.put("tableNo", str(b.get("tableNo")));
             placeX.put("utensilOpt", str(b.get("utensilOpt")));
             placeX.put("packOpt", str(b.get("packOpt")));

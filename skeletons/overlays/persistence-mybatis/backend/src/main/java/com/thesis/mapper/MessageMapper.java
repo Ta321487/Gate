@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.*;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.Timestamp;
 @Mapper
 public interface MessageMapper {
 
@@ -53,19 +54,19 @@ public interface MessageMapper {
             @Param("hasDeletedAt") boolean hasDeletedAt);
 
     int markRead(
-            @Param("readAt") java.sql.Timestamp readAt,
+            @Param("readAt") Timestamp readAt,
             @Param("id") long id,
             @Param("username") String username,
             @Param("hasDeletedAt") boolean hasDeletedAt);
 
     int markAllRead(
-            @Param("readAt") java.sql.Timestamp readAt,
+            @Param("readAt") Timestamp readAt,
             @Param("username") String username,
             @Param("hasDeletedAt") boolean hasDeletedAt);
 
     @Update("UPDATE sys_message SET deleted_at=#{deletedAt} WHERE id=#{id} AND username=#{username} AND deleted_at IS NULL")
     int softDelete(
-            @Param("deletedAt") java.sql.Timestamp deletedAt,
+            @Param("deletedAt") Timestamp deletedAt,
             @Param("id") long id,
             @Param("username") String username);
 }

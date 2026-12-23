@@ -9,6 +9,8 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 收货地址，下单时选用。 */
 public final class AddressStore {
 
@@ -139,7 +141,7 @@ public final class AddressStore {
         if (!available()) throw new IllegalStateException("收货地址功能暂不可用");
     }
 
-    private static Map<String, Object> mapRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));

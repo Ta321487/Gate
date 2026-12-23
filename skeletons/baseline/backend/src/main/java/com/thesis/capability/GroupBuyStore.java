@@ -9,6 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 /**
  * 拼团。下单和订单列表仍走 OrderStore，这里只做开团、参团和过期扫描。
  */
@@ -53,7 +56,7 @@ public final class GroupBuyStore {
                 continue;
             }
             Object dl = row.get("deadline");
-            LocalDateTime deadline = dl instanceof java.sql.Timestamp ts ? ts.toLocalDateTime() : null;
+            LocalDateTime deadline = dl instanceof Timestamp ts ? ts.toLocalDateTime() : null;
             if (deadline != null && !deadline.isAfter(now)) {
                 fail(id);
             }
@@ -158,12 +161,12 @@ public final class GroupBuyStore {
         if (id > 0) {
             int n = db().update(
                     "UPDATE group_campaign SET item_id=?, target_size=?, deadline=? WHERE id=? AND status='open'",
-                    itemId, target, java.sql.Timestamp.valueOf(deadline), id);
+                    itemId, target, Timestamp.valueOf(deadline), id);
             if (n <= 0) throw new IllegalArgumentException("只能修改仍开放的团");
         } else {
             db().update(
                     "INSERT INTO group_campaign (item_id, target_size, deadline, status) VALUES (?,?,?, 'open')",
-                    itemId, target, java.sql.Timestamp.valueOf(deadline));
+                    itemId, target, Timestamp.valueOf(deadline));
         }
         sweep();
         return Map.of("ok", true);
@@ -214,7 +217,7 @@ public final class GroupBuyStore {
                     m.put("itemId", rs.getLong("item_id"));
                     m.put("target", rs.getInt("target_size"));
                     m.put("status", rs.getString("status"));
-                    java.sql.Timestamp dl = rs.getTimestamp("deadline");
+                    Timestamp dl = rs.getTimestamp("deadline");
                     m.put("deadline", dl == null ? null : dl.toLocalDateTime());
                     return m;
                 },
@@ -243,7 +246,7 @@ public final class GroupBuyStore {
         return ids == null ? List.of() : ids;
     }
 
-    private static Map<String, Object> mapOpen(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapOpen(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         int joined = rs.getInt("joined");
         int target = rs.getInt("target_size");

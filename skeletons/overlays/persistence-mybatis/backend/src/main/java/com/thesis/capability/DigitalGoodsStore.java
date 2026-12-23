@@ -1,4 +1,4 @@
-﻿package com.thesis.capability;
+package com.thesis.capability;
 
 import com.thesis.common.BizCodeIssuer;
 
@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 数字商品：付款后写入激活码/链接，跳过发货。 */
 public final class DigitalGoodsStore {
 
@@ -161,7 +163,7 @@ public final class DigitalGoodsStore {
         return made;
     }
 
-    private static Map<String, Object> row(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> row(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("orderId", rs.getLong("order_id"));

@@ -13,6 +13,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 订单评价：已完成订单星级+文字；管理端可回复； 晒图/追评/好评率。 */
 public final class OrderReviewStore {
 
@@ -358,7 +360,7 @@ public final class OrderReviewStore {
         return rows == null || rows.isEmpty() ? null : rows.get(0);
     }
 
-    private static Map<String, Object> map(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> map(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("orderId", rs.getLong("order_id"));

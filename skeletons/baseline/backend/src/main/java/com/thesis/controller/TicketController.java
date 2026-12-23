@@ -20,6 +20,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.util.Collection;
+import java.util.Set;
+import java.time.LocalDate;
 /** 通用单据 API：api/tickets（借阅、报修等均走此路径；LIBRARY 另保留 api/borrows 兼容） */
 @RestController
 @RequestMapping("/api/tickets")
@@ -33,9 +36,9 @@ public class TicketController {
     public R<List<Map<String, Object>>> dispatchTargets(HttpSession session) {
         AdminAuth.requireAdmin(session);
         List<Map<String, Object>> raw = com.thesis.service.UserStore.listManaged(userRole, "subadmins", null);
-        java.util.Set<String> onDuty = StaffRosterStore.enabled()
-                ? StaffRosterStore.onDutyUsernames(java.time.LocalDate.now().toString())
-                : java.util.Set.of();
+        Set<String> onDuty = StaffRosterStore.enabled()
+                ? StaffRosterStore.onDutyUsernames(LocalDate.now().toString())
+                : Set.of();
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> row : raw) {
             if (row == null) continue;
@@ -200,7 +203,7 @@ public class TicketController {
         Map<String, Integer> dims = null;
         Object dimsRaw = body.get("dims");
         if (dimsRaw instanceof Map<?, ?> map) {
-            dims = new java.util.LinkedHashMap<>();
+            dims = new LinkedHashMap<>();
             for (Map.Entry<?, ?> e : map.entrySet()) {
                 if (e.getKey() == null || e.getValue() == null) continue;
                 try {
@@ -240,8 +243,8 @@ public class TicketController {
             Map<String, Object> approved = TicketStore.approve(id, pass, remark, uid, superAdmin, assignee);
             String ccRaw = "";
             Object ccObj = body.get("ccUsernames");
-            if (ccObj instanceof java.util.Collection<?> col) {
-                java.util.List<String> parts = new java.util.ArrayList<>();
+            if (ccObj instanceof Collection<?> col) {
+                List<String> parts = new ArrayList<>();
                 for (Object o : col) {
                     if (o == null) continue;
                     String s = String.valueOf(o).trim();
@@ -304,9 +307,9 @@ public class TicketController {
         if (!pass && remark.isBlank()) {
             remark = "批量淘汰";
         }
-        java.util.List<Long> ids = new java.util.ArrayList<>();
+        List<Long> ids = new ArrayList<>();
         Object raw = body.get("ids");
-        if (raw instanceof java.util.Collection<?> col) {
+        if (raw instanceof Collection<?> col) {
             for (Object o : col) {
                 if (o == null) continue;
                 try {
@@ -352,7 +355,7 @@ public class TicketController {
         Map<String, Integer> dims = null;
         Object dimsRaw = body.get("dims");
         if (dimsRaw instanceof Map<?, ?> map) {
-            dims = new java.util.LinkedHashMap<>();
+            dims = new LinkedHashMap<>();
             for (Map.Entry<?, ?> e : map.entrySet()) {
                 if (e.getKey() == null || e.getValue() == null) continue;
                 try {

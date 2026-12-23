@@ -20,6 +20,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 购物车与多明细订单。 */
 public final class OrderStore {
 
@@ -426,7 +429,7 @@ public final class OrderStore {
         cart = buyable;
         if (cart.isEmpty()) throw new IllegalStateException("请先勾选要结算的商品");
         if (campaignId != null && campaignId > 0) {
-            java.util.ArrayList<Long> ids = new java.util.ArrayList<>();
+            ArrayList<Long> ids = new ArrayList<>();
             for (Map<String, Object> line : cart) {
                 ids.add(((Number) line.get("itemId")).longValue());
             }
@@ -612,10 +615,10 @@ public final class OrderStore {
         if (hasOrderColumn("pack_opt") && !fPack.isBlank()) extraCols.put("pack_opt", fPack);
         if (hasOrderColumn("merge_code") && !fMerge.isBlank()) extraCols.put("merge_code", fMerge);
         if (hasOrderColumn("packaging_fee_yuan") && fPackagingFee > 0) {
-            extraCols.put("packaging_fee_yuan", String.format(java.util.Locale.ROOT, "%.2f", fPackagingFee));
+            extraCols.put("packaging_fee_yuan", String.format(Locale.ROOT, "%.2f", fPackagingFee));
         }
         if (hasOrderColumn("delivery_fee_yuan") && fDeliveryFee > 0) {
-            extraCols.put("delivery_fee_yuan", String.format(java.util.Locale.ROOT, "%.2f", fDeliveryFee));
+            extraCols.put("delivery_fee_yuan", String.format(Locale.ROOT, "%.2f", fDeliveryFee));
         }
         if (hasOrderColumn("eta_text") && !fEtaText.isBlank()) extraCols.put("eta_text", fEtaText);
         String invoiceTitle = strPlace(placeX.get("invoiceTitle"));
@@ -1889,7 +1892,7 @@ public final class OrderStore {
         }
     }
 
-    private static Map<String, Object> mapOrder(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapOrder(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));
@@ -1961,7 +1964,7 @@ public final class OrderStore {
         return m;
     }
 
-    private static double safeDouble(java.sql.ResultSet rs, String col) {
+    private static double safeDouble(ResultSet rs, String col) {
         try {
             double v = rs.getDouble(col);
             return rs.wasNull() ? 0 : v;
@@ -1979,7 +1982,7 @@ public final class OrderStore {
         }
     }
 
-    private static Timestamp safeTs(java.sql.ResultSet rs, String col) {
+    private static Timestamp safeTs(ResultSet rs, String col) {
         try {
             return rs.getTimestamp(col);
         } catch (Exception e) {
@@ -1987,7 +1990,7 @@ public final class OrderStore {
         }
     }
 
-    private static long safeLong(java.sql.ResultSet rs, String col) {
+    private static long safeLong(ResultSet rs, String col) {
         try {
             long v = rs.getLong(col);
             return rs.wasNull() ? 0L : v;
@@ -1996,7 +1999,7 @@ public final class OrderStore {
         }
     }
 
-    private static String safeStr(java.sql.ResultSet rs, String col) {
+    private static String safeStr(ResultSet rs, String col) {
         try {
             String v = rs.getString(col);
             return v == null ? "" : v;
@@ -2797,7 +2800,7 @@ public final class OrderStore {
         if (day.isBlank()) throw new IllegalArgumentException("请选择延保截止日期");
         db().update(
                 "UPDATE " + ORDER + " SET warranty_until=?, updated_at=? WHERE id=?",
-                java.sql.Date.valueOf(day),
+                Date.valueOf(day),
                 Timestamp.valueOf(LocalDateTime.now()),
                 orderId);
         return getOrder(orderId);

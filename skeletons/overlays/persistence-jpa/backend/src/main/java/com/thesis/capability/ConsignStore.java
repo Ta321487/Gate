@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 寄卖。质检通过才上架，订单完成才入账。规则在这里，下单只负责调用。 */
 public final class ConsignStore {
 
@@ -305,7 +307,7 @@ public final class ConsignStore {
         return m;
     }
 
-    private static Map<String, Object> itemRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> itemRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("title", rs.getString("title"));
@@ -319,7 +321,7 @@ public final class ConsignStore {
         return m;
     }
 
-    private static Map<String, Object> ledgerRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> ledgerRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("consignId", rs.getLong("consign_id"));

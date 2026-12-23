@@ -13,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 旧书回收。上架前不能买。商品仍走档案表。 */
 public final class BuybackStore {
 
@@ -214,7 +216,7 @@ public final class BuybackStore {
         return row;
     }
 
-    private static Map<String, Object> orderRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> orderRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("bookTitle", rs.getString("book_title"));
@@ -225,7 +227,7 @@ public final class BuybackStore {
         m.put("productId", rs.wasNull() ? null : productId);
         try {
             m.put("slotName", rs.getString("slot_name"));
-        } catch (java.sql.SQLException ignored) {
+        } catch (SQLException ignored) {
             m.put("slotName", "");
         }
         return m;

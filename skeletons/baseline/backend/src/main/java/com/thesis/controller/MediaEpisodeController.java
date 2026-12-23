@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+import java.util.List;
 /** 影音分集 API */
 @RestController
 @RequestMapping("/api/media-episodes")
@@ -17,7 +18,7 @@ public class MediaEpisodeController {
 
     @GetMapping("/by-item/{itemId}")
     public R<?> list(@PathVariable long itemId) {
-        if (!MediaEpisodeStore.enabled()) return R.ok(java.util.List.of());
+        if (!MediaEpisodeStore.enabled()) return R.ok(List.of());
         return R.ok(MediaEpisodeStore.listByItem(itemId));
     }
 

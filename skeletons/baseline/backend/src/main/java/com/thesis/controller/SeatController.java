@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 @RestController
 @RequestMapping("/api/seats")
 public class SeatController {
@@ -48,10 +50,10 @@ public class SeatController {
     private static List<Map<String, Object>> parseSnacks(Map<String, Object> body) {
         Object raw = body == null ? null : body.get("snacks");
         if (!(raw instanceof List<?> list) || list.isEmpty()) return List.of();
-        List<Map<String, Object>> out = new java.util.ArrayList<>();
+        List<Map<String, Object>> out = new ArrayList<>();
         for (Object o : list) {
             if (o instanceof Map<?, ?> m) {
-                Map<String, Object> row = new java.util.LinkedHashMap<>();
+                Map<String, Object> row = new LinkedHashMap<>();
                 for (Map.Entry<?, ?> e : m.entrySet()) {
                     if (e.getKey() != null) row.put(String.valueOf(e.getKey()), e.getValue());
                 }
@@ -153,7 +155,7 @@ public class SeatController {
         try {
             String uid = AdminAuth.requireLogin(session);
             SeatStore.assertCanManageShow(id, uid, AdminAuth.isSuperAdmin(session));
-            Map<String, String> attrs = new java.util.LinkedHashMap<>();
+            Map<String, String> attrs = new LinkedHashMap<>();
             Object raw = body == null ? null : body.get("attrs");
             if (raw instanceof Map<?, ?> m) {
                 for (Map.Entry<?, ?> e : m.entrySet()) {

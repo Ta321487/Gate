@@ -10,6 +10,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /**
  * 基线站内消息（sys_message）：审核结果等个人通知，非公告广播。
  */
@@ -85,7 +87,7 @@ public class MessageStore {
         return ts == null ? null : ts.toLocalDateTime().format(FMT);
     }
 
-    private static Map<String, Object> row(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> row(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));
@@ -394,7 +396,7 @@ public class MessageStore {
                 id);
     }
 
-    private static Map<String, Object> mapTemplate(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapTemplate(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("code", rs.getString("code"));

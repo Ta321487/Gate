@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 寄养：日价乘天数。重叠日期仍用时段占用，满了拒绝。 */
 public final class BoardingStore {
 
@@ -230,7 +232,7 @@ public final class BoardingStore {
         return n != null && n > 0;
     }
 
-    private static Map<String, Object> careRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> careRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("name", rs.getString("option_name"));
@@ -238,7 +240,7 @@ public final class BoardingStore {
         return m;
     }
 
-    private static Map<String, Object> logRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> logRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("reservationId", rs.getLong("reservation_id"));

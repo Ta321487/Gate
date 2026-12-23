@@ -6,6 +6,10 @@ import java.time.LocalDateTime;
 import com.thesis.service.UserStore;
 import com.thesis.service.ExamStore;
 
+import java.sql.Statement;
+import java.sql.Timestamp;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 /**
  * TicketGuardOps：TicketStore 纯业务逻辑拆分（零 DB 接触）。
  *
@@ -484,7 +488,7 @@ final class TicketGuardOps {
         if (item == null) throw new IllegalArgumentException("对象不存在");
         String title = TicketSql.str(item.get("title")).trim();
         if (title.isBlank()) title = "评教";
-        java.util.Set<String> done = new java.util.HashSet<>();
+        Set<String> done = new HashSet<>();
         try {
             List<String> have = TicketSql.db().query(
                     "SELECT username FROM " + TicketStore.TICKET
@@ -616,7 +620,7 @@ final class TicketGuardOps {
         if (n <= 0) throw new IllegalStateException("暂无可抽查的学生");
         String by = operator == null ? "" : operator.trim();
         if (by.length() > 64) by = by.substring(0, 64);
-        org.springframework.jdbc.support.KeyHolder kh = new org.springframework.jdbc.support.GeneratedKeyHolder();
+        KeyHolder kh = new GeneratedKeyHolder();
         final long spotItemId = itemId;
         final int sampleN = n;
         final String onDate = on;
@@ -624,7 +628,7 @@ final class TicketGuardOps {
         TicketSql.db().update(con -> {
             var ps = con.prepareStatement(
                     "INSERT INTO checkin_spot_task (item_id,on_date,sample_n,created_by) VALUES (?,?,?,?)",
-                    java.sql.Statement.RETURN_GENERATED_KEYS);
+                    Statement.RETURN_GENERATED_KEYS);
             ps.setLong(1, spotItemId);
             ps.setString(2, onDate);
             ps.setInt(3, sampleN);
@@ -813,7 +817,7 @@ final class TicketGuardOps {
         }
         String on = onDate == null ? "" : onDate.trim();
         if (on.length() >= 10) on = on.substring(0, 10);
-        if (on.isBlank()) on = java.time.LocalDate.now().toString();
+        if (on.isBlank()) on = LocalDate.now().toString();
         out.put("onDate", on);
         try {
             List<Map<String, Object>> rows = TicketSql.db().query(
@@ -915,7 +919,7 @@ final class TicketGuardOps {
             }
             Map<String, Object> row = TicketRowMaps.load(id);
             if (row == null) return Map.of("found", false);
-            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            Map<String, Object> out = new LinkedHashMap<>();
             out.put("found", true);
             out.put("verifyCode", c);
             out.put("status", TicketSql.str(row.get("status")));
@@ -988,7 +992,7 @@ final class TicketGuardOps {
             if (id == null || id <= 0) return Map.of();
             Map<String, Object> row = TicketRowMaps.load(id);
             if (row == null) return Map.of();
-            Map<String, Object> out = new java.util.LinkedHashMap<>();
+            Map<String, Object> out = new LinkedHashMap<>();
             out.put("remark", TicketSql.str(row.get("remark")));
             out.put("attachUrl", TicketSql.str(row.get("attachUrl")));
             return out;
@@ -1020,8 +1024,8 @@ final class TicketGuardOps {
             String due = TicketSql.str(m.get("objectionDueAt")).trim();
             if (!due.isBlank()) {
                 try {
-                    java.time.LocalDate dueDay = java.time.LocalDate.parse(due.substring(0, Math.min(10, due.length())));
-                    if (java.time.LocalDate.now().isAfter(dueDay)) {
+                    LocalDate dueDay = LocalDate.parse(due.substring(0, Math.min(10, due.length())));
+                    if (LocalDate.now().isAfter(dueDay)) {
                         throw new IllegalStateException("公示异议期已结束");
                     }
                 } catch (IllegalStateException e) {
@@ -1049,8 +1053,8 @@ final class TicketGuardOps {
     public static void setMoralObjectionDueIfNeeded(long ticketId) {
         if (!TicketStore.allowMoralObjection || ticketId <= 0) return;
         if (!TicketStore.hasColumn("objection_due_at")) return;
-        java.sql.Timestamp due = java.sql.Timestamp.valueOf(
-                java.time.LocalDateTime.now().plusDays(7));
+        Timestamp due = Timestamp.valueOf(
+                LocalDateTime.now().plusDays(7));
         TicketSql.db().update(
                 "UPDATE " + TicketStore.TICKET + " SET objection_due_at=? WHERE id=?", due, ticketId);
     }
@@ -1127,8 +1131,8 @@ final class TicketGuardOps {
         String due = TicketSql.str(item.get("calibDue")).trim();
         if (due.isBlank()) return;
         try {
-            java.time.LocalDate d = java.time.LocalDate.parse(due.substring(0, Math.min(10, due.length())));
-            if (d.isBefore(java.time.LocalDate.now())) {
+            LocalDate d = LocalDate.parse(due.substring(0, Math.min(10, due.length())));
+            if (d.isBefore(LocalDate.now())) {
                 throw new IllegalStateException("该设备校准证书已过期，暂不可借用");
             }
         } catch (IllegalStateException e) {

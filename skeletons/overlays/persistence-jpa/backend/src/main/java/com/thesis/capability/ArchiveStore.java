@@ -17,6 +17,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.Date;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 分类、业务资料与库存的查询和维护。 */
 public final class ArchiveStore {
 
@@ -1860,7 +1863,7 @@ public final class ArchiveStore {
         return out;
     }
 
-    private static Map<String, Object> mapItemRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapItemRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("title", rs.getString("title"));
@@ -2198,7 +2201,7 @@ public final class ArchiveStore {
         return m;
     }
 
-    private static void putOptStr(Map<String, Object> m, java.sql.ResultSet rs, String col, String key) {
+    private static void putOptStr(Map<String, Object> m, ResultSet rs, String col, String key) {
         try {
             String v = rs.getString(col);
             if (v != null) m.put(key, v);
@@ -2206,7 +2209,7 @@ public final class ArchiveStore {
         }
     }
 
-    private static void putOptInt(Map<String, Object> m, java.sql.ResultSet rs, String col, String key) {
+    private static void putOptInt(Map<String, Object> m, ResultSet rs, String col, String key) {
         try {
             int v = rs.getInt(col);
             if (!rs.wasNull()) m.put(key, v);
@@ -2214,7 +2217,7 @@ public final class ArchiveStore {
         }
     }
 
-    private static void putOptNum(Map<String, Object> m, java.sql.ResultSet rs, String col, String key) {
+    private static void putOptNum(Map<String, Object> m, ResultSet rs, String col, String key) {
         try {
             double v = rs.getDouble(col);
             if (!rs.wasNull()) m.put(key, v);
@@ -2922,7 +2925,7 @@ public final class ArchiveStore {
         if ("number".equals(type)) {
             if (value == null || value.isBlank()) return null;
             try {
-                return new java.math.BigDecimal(value);
+                return new BigDecimal(value);
             } catch (Exception e) {
                 throw new IllegalStateException("详情属性数值格式不正确");
             }
@@ -2932,7 +2935,7 @@ public final class ArchiveStore {
             String s = value.trim();
             if (s.length() >= 10) s = s.substring(0, 10);
             try {
-                return java.sql.Date.valueOf(s);
+                return Date.valueOf(s);
             } catch (Exception e) {
                 throw new IllegalStateException("详情属性日期格式不正确");
             }
@@ -2993,7 +2996,7 @@ public final class ArchiveStore {
         }
     }
 
-    private static void putDetailAttrs(Map<String, Object> row, java.sql.ResultSet rs) {
+    private static void putDetailAttrs(Map<String, Object> row, ResultSet rs) {
         if (!detailAttrsEnabled || detailAttrKeys.isEmpty()) return;
         for (String key : detailAttrKeys) {
             String col = detailAttrColumn(key);
@@ -3824,7 +3827,7 @@ public final class ArchiveStore {
         return o == null ? "" : String.valueOf(o);
     }
 
-    private static String safeStr(java.sql.ResultSet rs, String col) {
+    private static String safeStr(ResultSet rs, String col) {
         try {
             String v = rs.getString(col);
             return v == null ? "" : v;

@@ -836,10 +836,13 @@ def scrub_pack_branding(workspace: Path, spec: dict[str, Any] | None = None) -> 
 def scrub_pack_hygiene(
     workspace: Path, spec: dict[str, Any] | None = None
 ) -> list[str]:
-    """出包加严：工厂注记 + 异域注释 + 骨架品牌名。"""
+    """出包加严：工厂注记 + 异域注释 + 骨架品牌名 + JDK/Jakarta 全类名。"""
+    from app.bake.pack_source_rewrite import scrub_java_fqcn_in_workspace
+
     touched = scrub_factory_notes_in_workspace(workspace)
     touched.extend(scrub_foreign_domain_comments_in_workspace(workspace, spec))
     touched.extend(scrub_pack_branding(workspace, spec))
+    touched.extend(scrub_java_fqcn_in_workspace(workspace))
     return touched
 
 

@@ -31,6 +31,10 @@ from app.bake.pack_prune import (
     scrub_pack_surfaces,
     scan_shell_chrome_leaks,
 )
+from app.bake.pack_source_rewrite import (
+    scrub_java_fqcn_from_source,
+    scan_java_fqcn_leaks,
+)
 
 
 REPO = Path(__file__).resolve().parents[2]
@@ -42,6 +46,67 @@ BASELINE_FE = REPO / "skeletons/baseline/frontend/src"
 
 
 class PackPruneTests(unittest.TestCase):
+    def test_scrub_java_fqcn_covers_util_time_not_only_map_of(self) -> None:
+        """门禁对象是正文全类名，不局限 Map.of：util/time/io 都要收成短名。"""
+        src = """package com.demo;
+import java.util.HashMap;
+public class T {
+  Map m = java.util.Map.of("a", 1);
+  List<String> xs = java.util.List.of();
+  Object d = java.time.LocalDate.now();
+  void f() { new java.util.ArrayList<String>(); }
+  void g() {
+    org.springframework.jdbc.support.KeyHolder kh =
+        new org.springframework.jdbc.support.GeneratedKeyHolder();
+  }
+  String j() {
+    return new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(m);
+  }
+}
+"""
+        out = scrub_java_fqcn_from_source(src)
+        # 正文不得再写全类名；import 行可以
+        body = "\n".join(
+            ln
+            for ln in out.splitlines()
+            if not ln.lstrip().startswith(("import ", "package "))
+        )
+        self.assertNotIn("java.util.", body)
+        self.assertNotIn("java.time.", body)
+        self.assertNotIn("org.springframework.", body)
+        self.assertNotIn("com.fasterxml.jackson.", body)
+        self.assertIn("Map.of(", body)
+        self.assertIn("List.of()", body)
+        self.assertIn("LocalDate.now()", body)
+        self.assertIn("new ArrayList<", body)
+        self.assertIn("KeyHolder kh", body)
+        self.assertIn("new GeneratedKeyHolder()", body)
+        self.assertIn("new ObjectMapper()", body)
+        self.assertIn("import java.util.Map;", out)
+        self.assertIn("import java.util.List;", out)
+        self.assertIn("import java.time.LocalDate;", out)
+        self.assertIn("import java.util.ArrayList;", out)
+        self.assertIn("import org.springframework.jdbc.support.KeyHolder;", out)
+        self.assertIn(
+            "import org.springframework.jdbc.support.GeneratedKeyHolder;", out
+        )
+        self.assertIn("import com.fasterxml.jackson.databind.ObjectMapper;", out)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Path(tmp) / "ws"
+            # _java_root 认 com/*/*/capability
+            java = ws / "backend/src/main/java/com/demo/app/capability"
+            java.mkdir(parents=True)
+            dirty = java / "Dirty.java"
+            dirty.write_text(src, encoding="utf-8")
+            hits = scan_java_fqcn_leaks(ws)
+            self.assertTrue(hits, "脏包须被扫到全类名")
+            lean0 = evaluate_pack_lean_gate(ws, {"capabilities": ["archive"]})
+            self.assertFalse(lean0["ok"])
+            self.assertTrue(lean0["detail"].get("java_fqcn"))
+            dirty.write_text(out, encoding="utf-8")
+            self.assertEqual(scan_java_fqcn_leaks(ws), [])
+
     def test_shop_prunes_blind_box_and_exam(self) -> None:
         if not BASELINE_JAVA.is_dir():
             self.skipTest("baseline skeleton missing")
@@ -299,7 +364,9 @@ public final class AiBizContext {
 """
         out2 = _strip_type_usages(roster, "StaffRosterStore")
         self.assertNotIn("StaffRosterStore", out2)
-        self.assertIn("java.util.Set.of()", out2)
+        self.assertIn("Set.of()", out2)
+        self.assertNotIn("java.util.Set.of()", out2)
+        self.assertNotIn("java.util.Set<", out2)
         self.assertNotIn("false", out2.split("onDuty")[1][:40])
 
         # 称重未开：priceLineOf 内 if(enabled) 死掉后仍走件数×单价，禁止抹成 priced=item
@@ -364,7 +431,8 @@ public final class AiBizContext {
         out_dash = _strip_type_usages(dash, "TicketStore")
         self.assertNotIn("TicketStore", out_dash)
         self.assertNotIn("putAll(null)", out_dash.replace(" ", ""))
-        self.assertIn("java.util.Map.of()", out_dash)
+        self.assertIn("Map.of()", out_dash)
+        self.assertNotIn("java.util.Map.of()", out_dash)
 
         # 预约+未挂寄养：if (enabled) 岛路径 else 主路径 —— else 体必须留下
         boarding = """

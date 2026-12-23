@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Map;
 
 
+import java.util.ArrayList;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 public class GradeScoreStore {
 
     private static boolean enabled;
@@ -157,7 +160,7 @@ public class GradeScoreStore {
                     + "JOIN course_item c ON c.id=s.course_id "
                     + "JOIN grade_term t ON t.id=s.term_id ";
 
-    private static Map<String, Object> mapRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));
@@ -174,7 +177,7 @@ public class GradeScoreStore {
     public static List<Map<String, Object>> listAdmin(Long courseId, Long termId) {
         require();
         StringBuilder sql = new StringBuilder(RANK_SQL).append("WHERE 1=1 ");
-        List<Object> args = new java.util.ArrayList<>();
+        List<Object> args = new ArrayList<>();
         if (courseId != null && courseId > 0) {
             sql.append("AND s.course_id=? ");
             args.add(courseId);
@@ -338,7 +341,7 @@ public class GradeScoreStore {
     public static Map<String, Object> stats(Long courseId, Long termId) {
         require();
         StringBuilder sql = new StringBuilder("SELECT s.score FROM grade_score s WHERE 1=1 ");
-        List<Object> args = new java.util.ArrayList<>();
+        List<Object> args = new ArrayList<>();
         if (courseId != null && courseId > 0) {
             sql.append("AND s.course_id=? ");
             args.add(courseId);
@@ -371,7 +374,7 @@ public class GradeScoreStore {
             if (max == null || sc.compareTo(max) > 0) max = sc;
             if (min == null || sc.compareTo(min) < 0) min = sc;
         }
-        List<Map<String, Object>> bands = new java.util.ArrayList<>();
+        List<Map<String, Object>> bands = new ArrayList<>();
         for (int i = 0; i < labels.length; i++) {
             Map<String, Object> b = new LinkedHashMap<>();
             b.put("label", labels[i]);
@@ -395,7 +398,7 @@ public class GradeScoreStore {
         require();
         int ok = 0;
         int idx = 0;
-        List<Map<String, Object>> failed = new java.util.ArrayList<>();
+        List<Map<String, Object>> failed = new ArrayList<>();
         for (Map<String, Object> r : rows == null ? List.<Map<String, Object>>of() : rows) {
             idx++;
             Map<String, Object> row = r == null ? Map.of() : r;

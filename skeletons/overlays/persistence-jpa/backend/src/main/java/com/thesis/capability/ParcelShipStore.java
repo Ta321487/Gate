@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 用户寄件登记、店员受理与寄出。 */
 public final class ParcelShipStore {
 
@@ -228,7 +230,7 @@ public final class ParcelShipStore {
         return s;
     }
 
-    private static Map<String, Object> mapRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));

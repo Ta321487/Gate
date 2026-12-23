@@ -15,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 即时收藏夹（user_favorite）； 同文件扩展点赞与举报。 */
 public final class FavoriteStore {
 
@@ -605,7 +607,7 @@ public final class FavoriteStore {
         }
     }
 
-    private static Map<String, Object> mapReport(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapReport(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+import java.util.List;
 /** 友情链接 API */
 @RestController
 @RequestMapping("/api/blog-friend-links")
@@ -17,7 +18,7 @@ public class BlogFriendLinkController {
 
     @GetMapping
     public R<?> listPublic() {
-        if (!BlogFriendLinkStore.enabled()) return R.ok(java.util.List.of());
+        if (!BlogFriendLinkStore.enabled()) return R.ok(List.of());
         return R.ok(BlogFriendLinkStore.listPublic());
     }
 

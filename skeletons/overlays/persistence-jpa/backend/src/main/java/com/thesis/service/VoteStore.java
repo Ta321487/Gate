@@ -12,6 +12,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /**
  * 投票评选：候选档案、限票/每日限票、匿名、延迟公示、弃权、IP 提示、结果导出。
  */
@@ -160,7 +162,7 @@ public class VoteStore {
         return out;
     }
 
-    private static void putAvatar(Map<String, Object> m, java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static void putAvatar(Map<String, Object> m, ResultSet rs) throws SQLException {
         if (!hasAvatarUrl()) {
             m.put("avatarUrl", "");
             return;
@@ -173,7 +175,7 @@ public class VoteStore {
         }
     }
 
-    private static void putSlogan(Map<String, Object> m, java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static void putSlogan(Map<String, Object> m, ResultSet rs) throws SQLException {
         if (!hasSlogan()) {
             m.put("slogan", "");
             return;
@@ -202,7 +204,7 @@ public class VoteStore {
         }
     }
 
-    private static Map<String, Object> mapCampaign(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapCampaign(ResultSet rs) throws SQLException {
         ensureI10Columns();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));

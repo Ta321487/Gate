@@ -290,8 +290,8 @@ static String issuePassCodeIfNeeded(long ticketId) {
             }
             if (TicketStore.allowPassExpire && TicketStore.passExpireDays > 0
                     && TicketStore.hasColumn("pass_expire_at")) {
-                java.sql.Timestamp exp = java.sql.Timestamp.valueOf(
-                        java.time.LocalDateTime.now().plusDays(TicketStore.passExpireDays));
+                Timestamp exp = Timestamp.valueOf(
+                        LocalDateTime.now().plusDays(TicketStore.passExpireDays));
                 MybatisSupport.db().update(
                         "UPDATE " + TicketStore.TICKET + " SET pass_expire_at=? WHERE id=?",
                         exp, ticketId);

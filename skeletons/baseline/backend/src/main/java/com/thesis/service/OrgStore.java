@@ -9,6 +9,8 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.*;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 浅组织树（sys_org）。 */
 public final class OrgStore {
 
@@ -49,7 +51,7 @@ public final class OrgStore {
         }
     }
 
-    private static Map<String, Object> row(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> row(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         long id = rs.getLong("id");
         m.put("id", id);

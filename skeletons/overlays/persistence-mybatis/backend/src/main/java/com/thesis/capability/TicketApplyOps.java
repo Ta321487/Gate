@@ -15,6 +15,7 @@ import com.thesis.service.OccupySpanStore;
 import com.thesis.service.TimebankStore;
 import com.thesis.service.BalanceLedgerStore;
 
+import java.time.temporal.ChronoUnit;
 /**
  * TicketApplyOps：申请提交（含 SQL）。
  * package-private；TicketStore 保留 public 门面。
@@ -133,7 +134,7 @@ final class TicketApplyOps {
                 && TicketStore.autoApprove && TicketStore.hasColumn("approve_at");
         final boolean withLeaveDays = withPeriod && TicketStore.hasColumn("leave_days");
         final int leaveDaysFinal = withLeaveDays
-                ? (int) (java.time.temporal.ChronoUnit.DAYS.between(
+                ? (int) (ChronoUnit.DAYS.between(
                                 period[0].toLocalDate(), period[1].toLocalDate())
                         + 1)
                 : 0;

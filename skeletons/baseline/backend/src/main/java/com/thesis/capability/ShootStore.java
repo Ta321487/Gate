@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 约拍套餐与交片。时段冲突仍由预约占用判断。 */
 public final class ShootStore {
 
@@ -166,7 +168,7 @@ public final class ShootStore {
         }
     }
 
-    private static Map<String, Object> bundleRow(java.sql.ResultSet rs, boolean withEnabled) throws java.sql.SQLException {
+    private static Map<String, Object> bundleRow(ResultSet rs, boolean withEnabled) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("name", rs.getString("name"));
@@ -176,7 +178,7 @@ public final class ShootStore {
         return m;
     }
 
-    private static Map<String, Object> fileRow(java.sql.ResultSet rs, boolean mine) throws java.sql.SQLException {
+    private static Map<String, Object> fileRow(ResultSet rs, boolean mine) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("reservationId", rs.getLong("reservation_id"));

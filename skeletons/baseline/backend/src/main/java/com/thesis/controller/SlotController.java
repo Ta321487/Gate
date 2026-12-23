@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import java.math.BigDecimal;
 @RestController
 @RequestMapping("/api/slots")
 public class SlotController {
@@ -162,9 +163,9 @@ public class SlotController {
         requireSlot();
         AdminAuth.requireAdmin(session);
         try {
-            java.math.BigDecimal yuan = null;
+            BigDecimal yuan = null;
             if (body != null && body.get("yuan") != null && !String.valueOf(body.get("yuan")).isBlank()) {
-                yuan = new java.math.BigDecimal(String.valueOf(body.get("yuan")));
+                yuan = new BigDecimal(String.valueOf(body.get("yuan")));
             }
             return R.ok(SlotStore.registerOvertimeFee(id, yuan));
         } catch (NumberFormatException e) {
@@ -201,9 +202,9 @@ public class SlotController {
         requireSlot();
         AdminAuth.requireAdmin(session);
         try {
-            java.math.BigDecimal yuan = null;
+            BigDecimal yuan = null;
             if (body != null && body.get("yuan") != null && !String.valueOf(body.get("yuan")).isBlank()) {
-                yuan = new java.math.BigDecimal(String.valueOf(body.get("yuan")));
+                yuan = new BigDecimal(String.valueOf(body.get("yuan")));
             }
             return R.ok(SlotStore.registerLateCheckoutFee(id, yuan));
         } catch (NumberFormatException e) {
@@ -237,9 +238,9 @@ public class SlotController {
         requireSlot();
         AdminAuth.requireAdmin(session);
         try {
-            java.math.BigDecimal yuan = null;
+            BigDecimal yuan = null;
             if (body != null && body.get("yuan") != null && !String.valueOf(body.get("yuan")).isBlank()) {
-                yuan = new java.math.BigDecimal(String.valueOf(body.get("yuan")));
+                yuan = new BigDecimal(String.valueOf(body.get("yuan")));
             }
             return R.ok(SlotStore.registerMileageOverFee(id, yuan));
         } catch (NumberFormatException e) {
@@ -258,9 +259,9 @@ public class SlotController {
         requireSlot();
         AdminAuth.requireAdmin(session);
         try {
-            java.math.BigDecimal yuan = null;
+            BigDecimal yuan = null;
             if (body != null && body.get("yuan") != null && !String.valueOf(body.get("yuan")).isBlank()) {
-                yuan = new java.math.BigDecimal(String.valueOf(body.get("yuan")));
+                yuan = new BigDecimal(String.valueOf(body.get("yuan")));
             }
             return R.ok(SlotStore.registerEtcFee(id, yuan));
         } catch (NumberFormatException e) {
@@ -397,10 +398,10 @@ public class SlotController {
         requireSlot();
         AdminAuth.requireSuperAdmin(session);
         try {
-            java.math.BigDecimal yuan = null;
+            BigDecimal yuan = null;
             if (body != null && body.get("rescheduleFeeYuan") != null
                     && !String.valueOf(body.get("rescheduleFeeYuan")).isBlank()) {
-                yuan = new java.math.BigDecimal(String.valueOf(body.get("rescheduleFeeYuan")));
+                yuan = new BigDecimal(String.valueOf(body.get("rescheduleFeeYuan")));
             }
             return R.ok(SlotStore.registerRescheduleFee(id, yuan));
         } catch (IllegalArgumentException | IllegalStateException e) {

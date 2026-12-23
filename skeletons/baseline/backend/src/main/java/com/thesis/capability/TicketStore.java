@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
+import java.time.temporal.WeekFields;
 /** 单据的申请、审核与完结；可关联资料占库存，或自由填写报修类标题地点。 */
 public final class TicketStore {
 
@@ -611,7 +612,7 @@ public final class TicketStore {
         if (!allowApproveCc || ticketId <= 0) return;
         String raw = ccUsernamesRaw == null ? "" : ccUsernamesRaw.trim();
         if (raw.isBlank()) return;
-        java.util.LinkedHashSet<String> names = new java.util.LinkedHashSet<>();
+        LinkedHashSet<String> names = new LinkedHashSet<>();
         for (String part : raw.split("[,;\\s]+")) {
             String u = part == null ? "" : part.trim();
             if (!u.isBlank()) names.add(u);
@@ -628,7 +629,7 @@ public final class TicketStore {
             }
         }
         Map<String, Object> m = TicketDeriveOps.get(ticketId);
-        if (m == null) m = new java.util.LinkedHashMap<>();
+        if (m == null) m = new LinkedHashMap<>();
         String title = TicketSql.str(m.get("title"));
         if (title.isBlank()) title = TicketSql.str(m.get("bookTitle"));
         if (title.isBlank()) title = "单据#" + ticketId;
@@ -689,13 +690,13 @@ public final class TicketStore {
         if (u.equalsIgnoreCase(d)) throw new IllegalArgumentException("代审人不能是本人");
         String until = untilAt == null ? "" : untilAt.trim();
         if (until.isBlank()) throw new IllegalArgumentException("请填写代审截止日期");
-        java.time.LocalDateTime untilDt;
+        LocalDateTime untilDt;
         try {
             untilDt = TicketSql.parseDateTimeFlexible(until);
         } catch (Exception e) {
             throw new IllegalStateException("代审截止日期无效");
         }
-        if (!untilDt.isAfter(java.time.LocalDateTime.now())) {
+        if (!untilDt.isAfter(LocalDateTime.now())) {
             throw new IllegalStateException("代审截止日期须晚于当前时间");
         }
         TicketSql.db().update(
@@ -703,8 +704,8 @@ public final class TicketStore {
                         + "ON DUPLICATE KEY UPDATE delegate_username=VALUES(delegate_username), until_at=VALUES(until_at)",
                 u,
                 d,
-                java.sql.Timestamp.valueOf(untilDt));
-        Map<String, Object> out = new java.util.LinkedHashMap<>();
+                Timestamp.valueOf(untilDt));
+        Map<String, Object> out = new LinkedHashMap<>();
         out.put("username", u);
         out.put("delegateUsername", d);
         out.put("untilAt", TicketSql.fmt(untilDt));
@@ -712,25 +713,25 @@ public final class TicketStore {
     }
 
     public static Map<String, Object> getApproveDelegate(String username) {
-        if (!allowApproveDelegate) return java.util.Map.of();
+        if (!allowApproveDelegate) return Map.of();
         String u = username == null ? "" : username.trim();
-        if (u.isBlank()) return java.util.Map.of();
+        if (u.isBlank()) return Map.of();
         try {
             return TicketSql.db().query(
                     "SELECT username, delegate_username, until_at FROM approve_delegate WHERE username=?",
                     rs -> {
-                        if (!rs.next()) return java.util.Map.of();
-                        Map<String, Object> m = new java.util.LinkedHashMap<>();
+                        if (!rs.next()) return Map.of();
+                        Map<String, Object> m = new LinkedHashMap<>();
                         m.put("username", rs.getString("username"));
                         m.put("delegateUsername", rs.getString("delegate_username"));
-                        java.sql.Timestamp ts = rs.getTimestamp("until_at");
+                        Timestamp ts = rs.getTimestamp("until_at");
                         m.put("untilAt", ts == null ? "" : TicketSql.fmt(ts.toLocalDateTime()));
-                        m.put("active", ts != null && ts.toLocalDateTime().isAfter(java.time.LocalDateTime.now()));
+                        m.put("active", ts != null && ts.toLocalDateTime().isAfter(LocalDateTime.now()));
                         return m;
                     },
                     u);
         } catch (Exception e) {
-            return java.util.Map.of();
+            return Map.of();
         }
     }
 
@@ -801,14 +802,14 @@ public final class TicketStore {
     public static int autoPassStalePending() {
         if (!allowApproveAutoPass || approveAutoPassHours <= 0) return 0;
         if (!enabled) return 0;
-        java.util.List<Long> ids;
+        List<Long> ids;
         try {
             ids = TicketSql.db().query(
                     "SELECT id FROM " + TICKET
                             + " WHERE status IN ('pending','pending_mid','pending_final')"
                             + " AND created_at <= DATE_SUB(NOW(), INTERVAL ? HOUR) LIMIT 50",
                     rs -> {
-                        java.util.List<Long> list = new java.util.ArrayList<>();
+                        List<Long> list = new ArrayList<>();
                         while (rs.next()) list.add(rs.getLong("id"));
                         return list;
                     },
@@ -1482,12 +1483,12 @@ public final class TicketStore {
      * 单笔失败计入 failed，不中断其余。
      */
     public static Map<String, Object> batchHire(
-            java.util.List<Long> ids, boolean pass, String remark, String op, boolean asSuper) {
+            List<Long> ids, boolean pass, String remark, String op, boolean asSuper) {
         if (!allowBatchHire) throw new IllegalStateException("未开通批量录用");
         if (ids == null || ids.isEmpty()) throw new IllegalStateException("请先勾选单据");
         if (ids.size() > 50) throw new IllegalStateException("单次最多处理 50 条");
         int ok = 0;
-        java.util.List<String> errors = new java.util.ArrayList<>();
+        List<String> errors = new ArrayList<>();
         String note = remark == null ? "" : remark.trim();
         for (Long id : ids) {
             if (id == null || id <= 0) continue;
@@ -1788,7 +1789,7 @@ public final class TicketStore {
 
      static String trimCredit(double v) {
         if (Math.abs(v - Math.rint(v)) < 1e-6) return String.valueOf((int) Math.rint(v));
-        return String.format(java.util.Locale.ROOT, "%.1f", v);
+        return String.format(Locale.ROOT, "%.1f", v);
     }
 
     /** 活动取消：开始前不足 N 小时则禁止申请人自行取消。 */
@@ -2674,7 +2675,7 @@ public final class TicketStore {
         if (pool == null || pool.isEmpty()) {
             throw new IllegalStateException("暂无待抽签报名");
         }
-        java.util.Collections.shuffle(pool);
+        Collections.shuffle(pool);
         int take = Math.min(stock, pool.size());
         String op = operator == null || operator.isBlank() ? "admin" : operator.trim();
         int drawn = 0;
@@ -3064,7 +3065,7 @@ public final class TicketStore {
         } catch (Exception e) {
             return;
         }
-        java.util.LinkedHashSet<Long> promoteItems = new java.util.LinkedHashSet<>();
+        LinkedHashSet<Long> promoteItems = new LinkedHashSet<>();
         for (Long id : ids) {
             if (id == null || id <= 0) continue;
             Map<String, Object> m = TicketRowMaps.load(id);
@@ -3822,13 +3823,13 @@ public final class TicketStore {
     public static void maybeNotifyWeekReports(String forUsername) {
         if (!enabled || !weekReportRemind || weekReportDeadlineDay <= 0) return;
         if (!hasColumn("week_no")) return;
-        java.time.LocalDate today = java.time.LocalDate.now();
+        LocalDate today = LocalDate.now();
         int dow = today.getDayOfWeek().getValue();
         if (dow < weekReportDeadlineDay) return;
-        java.time.temporal.WeekFields wf = java.time.temporal.WeekFields.ISO;
+        WeekFields wf = WeekFields.ISO;
         int weekNo = today.get(wf.weekOfWeekBasedYear());
         long refId = today.get(wf.weekBasedYear()) * 100L + weekNo;
-        java.util.List<String> users = new java.util.ArrayList<>();
+        List<String> users = new ArrayList<>();
         try {
             if (forUsername != null && !forUsername.isBlank()) {
                 users.add(forUsername.trim());

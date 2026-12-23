@@ -15,6 +15,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
+import java.sql.SQLException;
 /**
  * 基线用户档案（MySQL sys_user）：phone 列 + profile_json 扩展 + staff_post/staff_kind。
  */
@@ -190,7 +191,7 @@ public class UserStore {
 
     private static final RowMapper<Profile> MAPPER = (rs, i) -> mapRow(rs);
 
-    private static Profile mapRow(ResultSet rs) throws java.sql.SQLException {
+    private static Profile mapRow(ResultSet rs) throws SQLException {
         Profile p = new Profile();
         p.username = rs.getString("username");
         p.password = rs.getString("password");
@@ -984,7 +985,7 @@ public class UserStore {
     /** 注册后签发站内激活码；返回明文码。 */
     public static String issueActivationCode(String username) {
         if (username == null || username.isBlank() || !columnExists("activation_code")) return "";
-        String code = String.format("%06d", new java.util.Random().nextInt(1_000_000));
+        String code = String.format("%06d", new Random().nextInt(1_000_000));
         if (columnExists("email_activated")) {
             db().update(
                     "UPDATE sys_user SET activation_code=?, email_activated=0 WHERE username=?",

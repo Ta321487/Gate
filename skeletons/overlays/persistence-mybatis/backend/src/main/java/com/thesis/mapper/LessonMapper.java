@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.*;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.Date;
 @Mapper
 public interface LessonMapper {
 
@@ -54,5 +55,5 @@ public interface LessonMapper {
             + "WHERE reservation_id IS NULL AND remain_sessions>0 "
             + "AND expire_at IS NOT NULL AND expire_at>=#{from} AND expire_at<=#{to}")
     List<Map<String, Object>> expireSoon(
-            @Param("from") java.sql.Date from, @Param("to") java.sql.Date to);
+            @Param("from") Date from, @Param("to") Date to);
 }

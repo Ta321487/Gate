@@ -203,7 +203,7 @@ final class TicketCompleteOps {
                     : String.valueOf(m.get("remindMsg") == null ? "" : m.get("remindMsg"));
         }
         StringBuilder sql = new StringBuilder("UPDATE " + TicketStore.TICKET + " SET status='returned', return_at=NOW()");
-        java.util.ArrayList<Object> args = new java.util.ArrayList<>();
+        ArrayList<Object> args = new ArrayList<>();
         if (TicketStore.hasColumn("remind_msg")) {
             sql.append(", remind_msg=?");
             args.add(remind);

@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 final class TicketRowMaps {
 
     private TicketRowMaps() {}
@@ -628,7 +630,7 @@ final class TicketRowMaps {
         return m;
     }
 
-    private static void putFollowOptStr(Map<String, Object> m, java.sql.ResultSet rs, String col, String key) {
+    private static void putFollowOptStr(Map<String, Object> m, ResultSet rs, String col, String key) {
         try {
             String v = TicketSql.safeStr(rs, col);
             if (v != null && !v.isBlank()) m.put(key, v);
@@ -640,9 +642,9 @@ final class TicketRowMaps {
     private static int daysBetweenInclusive(String start, String end) {
         if (start == null || end == null) return 0;
         try {
-            java.time.LocalDate a = java.time.LocalDate.parse(start.substring(0, 10));
-            java.time.LocalDate b = java.time.LocalDate.parse(end.substring(0, 10));
-            return (int) (java.time.temporal.ChronoUnit.DAYS.between(a, b) + 1);
+            LocalDate a = LocalDate.parse(start.substring(0, 10));
+            LocalDate b = LocalDate.parse(end.substring(0, 10));
+            return (int) (ChronoUnit.DAYS.between(a, b) + 1);
         } catch (Exception e) {
             return 0;
         }

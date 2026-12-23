@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 读者荐购单 → 审核通过/驳回台账；不自动建档入库。 */
 public final class BookSuggestStore {
 
@@ -212,7 +214,7 @@ public final class BookSuggestStore {
         if (!enabled) throw new IllegalStateException("荐购功能暂不可用");
     }
 
-    private static Map<String, Object> mapRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));

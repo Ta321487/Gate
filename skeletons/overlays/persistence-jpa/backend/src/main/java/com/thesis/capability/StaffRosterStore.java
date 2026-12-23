@@ -15,6 +15,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import java.util.LinkedHashSet;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 按员工与日期维护班次。 */
 public final class StaffRosterStore {
 
@@ -172,7 +175,7 @@ public final class StaffRosterStore {
         return onDuty(workDate).stream()
                 .map(m -> String.valueOf(m.getOrDefault("username", "")))
                 .filter(s -> !s.isBlank())
-                .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+                .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     public static boolean isOnDuty(String username, String workDate) {
@@ -210,7 +213,7 @@ public final class StaffRosterStore {
         }
     }
 
-    private static Map<String, Object> mapRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("username", rs.getString("username"));

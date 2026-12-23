@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import java.util.Set;
 /**
  * AI 助手：知识条目 + 会话消息 + 满意度。
  * 回答优先只读业务摘录（AiBizContext→现有 Store）与知识库；
@@ -293,7 +294,7 @@ public class AiAssistantStore {
     }
 
     /** 问答口语虚词：单独命中不算 FAQ 分，避免「夏天种什么」撞上任意含「什么」的条目 */
-    private static final java.util.Set<String> FAQ_STOPWORDS = java.util.Set.of(
+    private static final Set<String> FAQ_STOPWORDS = Set.of(
             "什么", "怎么", "如何", "怎样", "可以", "一下", "请问", "帮忙",
             "哪个", "哪些", "还有", "这个", "那个", "一个", "吗", "呢", "啊",
             "的", "了", "么", "请", "帮", "我想", "我想问", "问一下");

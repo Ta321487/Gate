@@ -127,7 +127,7 @@ final class TicketQueueOps {
         } catch (Exception e) {
             return;
         }
-        java.util.LinkedHashSet<Long> promoteItems = new java.util.LinkedHashSet<>();
+        LinkedHashSet<Long> promoteItems = new LinkedHashSet<>();
         for (Long id : ids) {
             if (id == null || id <= 0) continue;
             Map<String, Object> m = TicketRowMaps.load(id);

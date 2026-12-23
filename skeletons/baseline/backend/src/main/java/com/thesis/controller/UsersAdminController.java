@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+import java.util.ArrayList;
+import java.util.Set;
 /** 业务用户 + 子管任命：仅总管理员（super_admin） */
 @RestController
 @RequestMapping("/api/admin/users")
@@ -37,7 +39,7 @@ public class UsersAdminController {
         AdminAuth.requireSuperAdmin(session);
         List<Map<String, Object>> rows = UserStore.listManaged(userRole, scope, keyword, tag);
         if (orgId != null && orgId > 0) {
-            java.util.Set<Long> tree = OrgStore.subtreeIds(orgId);
+            Set<Long> tree = OrgStore.subtreeIds(orgId);
             rows = rows.stream().filter(r -> {
                 Object v = r.get("orgId");
                 if (!(v instanceof Number n)) return false;
@@ -95,7 +97,7 @@ public class UsersAdminController {
         try {
             Map<String, Object> b = body == null ? Map.of() : body;
             Object raw = b.get("usernames");
-            List<String> names = new java.util.ArrayList<>();
+            List<String> names = new ArrayList<>();
             if (raw instanceof List<?> list) {
                 for (Object o : list) {
                     if (o != null) names.add(String.valueOf(o).trim());

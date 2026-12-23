@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.*;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.Timestamp;
 @Mapper
 public interface DmMapper {
 
@@ -36,7 +37,7 @@ public interface DmMapper {
     @Update("UPDATE sys_dm_message SET read_at=#{readAt} "
             + "WHERE to_username=#{me} AND from_username=#{peer} AND read_at IS NULL")
     int markRead(
-            @Param("me") String me, @Param("peer") String peer, @Param("readAt") java.sql.Timestamp readAt);
+            @Param("me") String me, @Param("peer") String peer, @Param("readAt") Timestamp readAt);
 
     @Select("SELECT COUNT(*) FROM sys_dm_message WHERE to_username=#{me} AND read_at IS NULL")
     Integer unreadCount(@Param("me") String me);

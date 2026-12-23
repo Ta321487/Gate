@@ -109,7 +109,7 @@ public class SeatStore {
         if (o == null) return null;
         if (o instanceof Timestamp ts) return ts.toLocalDateTime().format(FMT);
         if (o instanceof LocalDateTime ldt) return ldt.format(FMT);
-        if (o instanceof java.util.Date d) return new Timestamp(d.getTime()).toLocalDateTime().format(FMT);
+        if (o instanceof Date d) return new Timestamp(d.getTime()).toLocalDateTime().format(FMT);
         String s = String.valueOf(o);
         return s.isBlank() ? null : s;
     }

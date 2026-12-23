@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 /** 课时包与剩余节数。约课、取消仍走预约。 */
 public final class LessonStore {
 
@@ -256,7 +258,7 @@ public final class LessonStore {
         return n;
     }
 
-    private static Map<String, Object> packRow(java.sql.ResultSet rs, boolean withEnabled) throws java.sql.SQLException {
+    private static Map<String, Object> packRow(ResultSet rs, boolean withEnabled) throws SQLException {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", rs.getLong("id"));
         m.put("name", rs.getString("name"));

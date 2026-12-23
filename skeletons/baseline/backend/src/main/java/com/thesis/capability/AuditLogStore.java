@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.util.ArrayList;
 /** 系统操作审计日志。 */
 public final class AuditLogStore {
 
@@ -85,7 +86,7 @@ public final class AuditLogStore {
         String kw = keyword == null ? "" : keyword.trim();
         String act = action == null ? "" : action.trim();
         StringBuilder where = new StringBuilder(" WHERE 1=1");
-        java.util.List<Object> args = new java.util.ArrayList<>();
+        List<Object> args = new ArrayList<>();
         if (!kw.isBlank()) {
             where.append(" AND (username LIKE ? OR detail LIKE ? OR target_id LIKE ?)");
             String like = "%" + kw + "%";
