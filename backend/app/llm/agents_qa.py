@@ -81,7 +81,9 @@ _SYS = (
     "tradeThicken.cinemaSnack 为 true 且 seedHasCinemaSnack 为 true 时，"
     "勿因 labels.cinemaSnack* 或「开题未列卖品」报假功能/无实体/无菜单。"
     "cinemaCombo 为选座页说明文案（连场说明），不是独立购票引擎，勿报缺能力。\n"
-    "10) 影院订单 pending 文案为「待取票」；超时提示也应是待取票口径，勿要求改成商城「待付款」。"
+    "10) 影院/演艺：多主办方或演示支付时 pending 为「待付款」，超时提示写待付款；"
+    "单店无收银台时 pending 为「待取票」，勿改成商城待发货。"
+    "演艺完成态是「已观演」，影院是「已观影」。退票原因不是「退货退款」。"
 )
 
 # LLM warn/error 须命中「影响程序」信号，否则当噪声（结构闸另走，不经此滤）

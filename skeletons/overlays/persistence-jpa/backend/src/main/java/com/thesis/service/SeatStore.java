@@ -161,6 +161,7 @@ public class SeatStore {
         } catch (SQLException ignored) {
             /* 单场馆模板无此列 */
         }
+        putShowTiers(m, rs);
         return m;
     }
 
@@ -359,8 +360,24 @@ public class SeatStore {
     public static int releaseExpiredHolds() {
         if (!enabled || !ready() || !holdColReady()) return 0;
         try {
+            List<Long> orderIds = db().query(
+                    "SELECT DISTINCT order_id FROM cinema_seat WHERE status='held' AND order_id IS NOT NULL "
+                            + "AND (hold_until IS NULL OR hold_until<=NOW())",
+                    (rs, i) -> rs.getLong(1));
+            if (orderIds != null) {
+                for (Long id : orderIds) {
+                    if (id == null || id <= 0) continue;
+                    try {
+                        Map<String, Object> order = OrderStore.getOrder(id);
+                        if (order != null && "pending".equals(String.valueOf(order.get("status")))) {
+                            OrderStore.advance(id, "cancel", null);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
             return db().update(
-                    "UPDATE cinema_seat SET status='free', username=NULL, held_by=NULL, hold_until=NULL "
+                    "UPDATE cinema_seat SET status='free', username=NULL, held_by=NULL, hold_until=NULL, order_id=NULL "
                             + "WHERE status='held' AND (hold_until IS NULL OR hold_until<=NOW())");
         } catch (Exception e) {
             return 0;
@@ -550,6 +567,7 @@ public class SeatStore {
             String st = str(s.get("status"));
             boolean mine = "held".equals(st) && !uid.isBlank() && uid.equals(str(s.get("username")));
             s.put("mine", mine);
+            s.put("priceYuan", tierPrice(show, code));
             if ("free".equals(st) || mine) open.add(code);
             if (mine) {
                 String hu = str(s.get("holdUntil"));
@@ -607,7 +625,10 @@ public class SeatStore {
         if (!holdColReady() || holdTimeoutMinutes <= 0) {
             return getMap(showId, u);
         }
-        Timestamp until = Timestamp.valueOf(LocalDateTime.now().plusMinutes(holdTimeoutMinutes));
+        Timestamp until = liveHoldUntil(showId, u);
+        if (until == null) {
+            until = Timestamp.valueOf(LocalDateTime.now().plusMinutes(holdTimeoutMinutes));
+        }
         if (codes.isEmpty()) {
             db().update(
                     "UPDATE cinema_seat SET status='free', username=NULL, held_by=NULL, hold_until=NULL "
@@ -813,44 +834,62 @@ public class SeatStore {
         if (!OrderStore.enabled()) {
             throw new IllegalStateException("订单功能暂不可用");
         }
-        double unit = priceOf(show);
+        double sum = 0;
+        for (String code : codes) sum += tierPrice(show, code);
+        double unit = codes.isEmpty() ? 0 : sum / codes.size();
         String seatRemark = "座位 " + String.join(",", codes);
         String title = str(show.get("title"));
         Map<String, Object> order = OrderStore.placeSimple(
                 u, showId, title, unit, codes.size(), seatRemark);
         if (order == null) throw new IllegalStateException("下单失败");
         long orderId = order.get("id") instanceof Number n ? n.longValue() : 0L;
-        OrderStore.ensurePickupCode(orderId);
+        OrderStore.rewriteSeatTotal(orderId, sum);
         OrderStore.markNoticeAgreed(orderId);
+        boolean payLater = ArchiveStore.shopMarketplaceEnabled();
 
         boolean stockAdjusted = false;
         try {
             if (snacks != null && !snacks.isEmpty()) {
                 OrderStore.attachCinemaSnacks(orderId, snacks);
             }
-            Timestamp now = Timestamp.valueOf(LocalDateTime.now());
-            for (String code : codes) {
-                int n;
-                if (holdColReady()) {
-                    n = db().update(
-                            "UPDATE cinema_seat SET status='sold', username=?, order_id=?, sold_at=?, "
-                                    + "hold_until=NULL, held_by=NULL "
+            if (payLater) {
+                Timestamp until = liveHoldUntil(showId, u);
+                if (until == null) {
+                    int mins = holdTimeoutMinutes > 0 ? holdTimeoutMinutes : 10;
+                    until = Timestamp.valueOf(LocalDateTime.now().plusMinutes(mins));
+                }
+                for (String code : codes) {
+                    int n = db().update(
+                            "UPDATE cinema_seat SET status='held', username=?, held_by=?, hold_until=?, order_id=? "
                                     + "WHERE show_id=? AND seat_code=? "
                                     + "AND (status='free' OR (status='held' AND username=?))",
-                            u, orderId, now, showId, code, u);
-                } else {
-                    n = db().update(
-                            "UPDATE cinema_seat SET status='sold', username=?, order_id=?, sold_at=? "
-                                    + "WHERE show_id=? AND seat_code=? AND status='free'",
-                            u, orderId, now, showId, code);
+                            u, u, until, orderId, showId, code, u);
+                    if (n == 0) throw new IllegalStateException("座位 " + code + " 已被占用");
                 }
-                if (n == 0) {
-                    throw new IllegalStateException("座位 " + code + " 已被占用");
+            } else {
+                OrderStore.issueCinemaPickup(orderId);
+                Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+                for (String code : codes) {
+                    int n;
+                    if (holdColReady()) {
+                        n = db().update(
+                                "UPDATE cinema_seat SET status='sold', username=?, order_id=?, sold_at=?, "
+                                        + "hold_until=NULL, held_by=NULL "
+                                        + "WHERE show_id=? AND seat_code=? "
+                                        + "AND (status='free' OR (status='held' AND username=?))",
+                                u, orderId, now, showId, code, u);
+                    } else {
+                        n = db().update(
+                                "UPDATE cinema_seat SET status='sold', username=?, order_id=?, sold_at=? "
+                                        + "WHERE show_id=? AND seat_code=? AND status='free'",
+                                u, orderId, now, showId, code);
+                    }
+                    if (n == 0) throw new IllegalStateException("座位 " + code + " 已被占用");
                 }
+                ArchiveStore.adjustStock(showId, -codes.size());
+                stockAdjusted = true;
+                syncShowSaleStatus(showId);
             }
-            ArchiveStore.adjustStock(showId, -codes.size());
-            stockAdjusted = true;
-            syncShowSaleStatus(showId);
         } catch (RuntimeException ex) {
             rollbackFailedPurchase(orderId, showId, codes.size(), stockAdjusted);
             throw ex;
@@ -896,12 +935,128 @@ public class SeatStore {
         if (!enabled || orderId <= 0) return;
         if (!ready()) return;
         try {
-            db().update(
-                    "UPDATE cinema_seat SET status='free', username=NULL, order_id=NULL, sold_at=NULL "
-                            + "WHERE order_id=? AND status='sold'",
-                    orderId);
+            if (holdColReady()) {
+                db().update(
+                        "UPDATE cinema_seat SET status='free', username=NULL, held_by=NULL, hold_until=NULL, "
+                                + "order_id=NULL, sold_at=NULL WHERE order_id=? AND status IN ('sold','held')",
+                        orderId);
+            } else {
+                db().update(
+                        "UPDATE cinema_seat SET status='free', username=NULL, order_id=NULL, sold_at=NULL "
+                                + "WHERE order_id=? AND status='sold'",
+                        orderId);
+            }
         } catch (Exception e) {
             throw new IllegalStateException("释放座位失败，请重试", e);
         }
     }
+
+    private static void putShowTiers(Map<String, Object> m, ResultSet rs) {
+        Double front = readMoney(rs, "price_front");
+        Double mid = readMoney(rs, "price_mid");
+        Double back = readMoney(rs, "price_back");
+        if (front != null) m.put("priceFront", front);
+        if (mid != null) m.put("priceMid", mid);
+        if (back != null) m.put("priceBack", back);
+    }
+
+    private static Double readMoney(ResultSet rs, String col) {
+        try {
+            double v = rs.getDouble(col);
+            if (rs.wasNull() || v <= 0) return null;
+            return v;
+        } catch (SQLException e) {
+            return null;
+        }
+    }
+
+    /** 前区 0 / 中区 1 / 后区 2。与前端 seatTier.js 同一分排。 */
+    static int bandOf(int rowIndex, int rows) {
+        if (rows <= 1) return 0;
+        if (rows == 2) return rowIndex <= 0 ? 0 : 2;
+        int edge = (rows + 2) / 3;
+        if (rowIndex < edge) return 0;
+        if (rowIndex >= rows - edge) return 2;
+        return 1;
+    }
+
+    private static double positive(Object raw, double base) {
+        if (raw instanceof Number n) {
+            double v = n.doubleValue();
+            if (v > 0) return v;
+        }
+        return base;
+    }
+
+    static double tierPrice(Map<String, Object> show, String seatCode) {
+        double base = priceOf(show);
+        double front = positive(show.get("priceFront"), base);
+        double mid = positive(show.get("priceMid"), base);
+        double back = positive(show.get("priceBack"), base);
+        int rows = rowsOf(show);
+        int rowIndex = 0;
+        if (seatCode != null && !seatCode.isBlank()) {
+            rowIndex = Character.toUpperCase(seatCode.charAt(0)) - 'A';
+            if (rowIndex < 0) rowIndex = 0;
+            if (rows > 0 && rowIndex >= rows) rowIndex = rows - 1;
+        }
+        int band = bandOf(rowIndex, rows);
+        double raw = band == 0 ? front : band == 2 ? back : mid;
+        return Math.round(raw * 100.0) / 100.0;
+    }
+
+    private static Timestamp liveHoldUntil(long showId, String username) {
+        if (!holdColReady()) return null;
+        try {
+            return db().queryForObject(
+                    "SELECT MIN(hold_until) FROM cinema_seat WHERE show_id=? AND status='held' "
+                            + "AND username=? AND hold_until>NOW()",
+                    Timestamp.class, showId, username);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static String payDeadlineForOrder(long orderId) {
+        if (!enabled || orderId <= 0 || !holdColReady()) return null;
+        try {
+            Timestamp ts = db().queryForObject(
+                    "SELECT MIN(hold_until) FROM cinema_seat WHERE order_id=? AND status='held' "
+                            + "AND hold_until IS NOT NULL",
+                    Timestamp.class, orderId);
+            if (ts == null) return null;
+            return ts.toLocalDateTime().format(FMT);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 付款成功：占座转已售并扣余座。 */
+    public static int settlePaid(long orderId) {
+        if (!enabled || orderId <= 0 || !ready()) return 0;
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+        int n;
+        if (holdColReady()) {
+            n = db().update(
+                    "UPDATE cinema_seat SET status='sold', sold_at=?, hold_until=NULL, held_by=NULL "
+                            + "WHERE order_id=? AND status='held'",
+                    now, orderId);
+        } else {
+            n = 0;
+        }
+        if (n <= 0) return 0;
+        try {
+            Long showId = db().queryForObject(
+                    "SELECT show_id FROM cinema_seat WHERE order_id=? LIMIT 1",
+                    Long.class, orderId);
+            if (showId != null && showId > 0) {
+                ArchiveStore.adjustStock(showId, -n);
+                syncShowSaleStatus(showId);
+            }
+        } catch (RuntimeException e) {
+            throw e;
+        }
+        return n;
+    }
+
 }

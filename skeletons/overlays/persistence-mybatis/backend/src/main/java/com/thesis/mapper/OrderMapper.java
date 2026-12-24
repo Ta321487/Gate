@@ -155,6 +155,19 @@ public interface OrderMapper {
             @Param("status") String status,
             @Param("updatedAt") Timestamp updatedAt);
 
+    @Update("UPDATE `${orderTable}` SET total_yuan=#{total}, updated_at=#{updatedAt} WHERE id=#{id}")
+    int updateOrderTotal(
+            @Param("orderTable") String orderTable,
+            @Param("id") long id,
+            @Param("total") BigDecimal total,
+            @Param("updatedAt") Timestamp updatedAt);
+
+    @Update("UPDATE `${lineTable}` SET price_yuan=#{price} WHERE order_id=#{orderId}")
+    int updateLinePrice(
+            @Param("lineTable") String lineTable,
+            @Param("orderId") long orderId,
+            @Param("price") BigDecimal price);
+
     @Update("UPDATE `${orderTable}` SET pickup_code=#{pickupCode}, updated_at=#{updatedAt} WHERE id=#{id}")
     int ensurePickupCode(
             @Param("orderTable") String orderTable,

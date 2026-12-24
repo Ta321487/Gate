@@ -86,7 +86,7 @@
         </template>
         <template v-else-if="isCinema">
           <template v-if="row.remark">{{ orderRemarkLabel }}：{{ row.remark }}</template>
-          <template v-if="row.pickupCode">
+          <template v-if="row.pickupCode && cinemaTicketVisible(row)">
             <br />{{ pickupCodeLabel }}：{{ row.pickupCode }}
             <CodeQrBlock :code="row.pickupCode" :label="pickupCodeLabel" />
           </template>
@@ -194,7 +194,7 @@
           @click="submitReview(row)"
         >评价</el-button>
         <el-button
-          v-if="row.status === 'pending' || row.status === 'confirmed'"
+          v-if="canCancel(row)"
           size="small"
           @click="cancel(row)"
         >取消</el-button>
@@ -338,7 +338,7 @@
 
     <el-dialog v-model="payVisible" title="去付款" width="420px" destroy-on-close>
       <p class="pay-tip">{{ demoPayHint }}</p>
-      <el-form label-position="top">
+      <el-form label-position="top" @submit.prevent="submitPay">
         <el-form-item label="支付方式" required>
           <el-radio-group v-model="payForm.payChannel">
             <el-radio value="alipay">支付宝</el-radio>

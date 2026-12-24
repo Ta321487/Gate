@@ -276,6 +276,19 @@ public class SeatStore {
     public static int releaseExpiredHolds() {
         if (!enabled || !ready() || !holdColReady()) return 0;
         try {
+            List<Long> orderIds = mapper().expiredHoldOrderIds();
+            if (orderIds != null) {
+                for (Long id : orderIds) {
+                    if (id == null || id <= 0) continue;
+                    try {
+                        Map<String, Object> order = OrderStore.getOrder(id);
+                        if (order != null && "pending".equals(String.valueOf(order.get("status")))) {
+                            OrderStore.advance(id, "cancel", null);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
             return mapper().releaseExpiredHolds();
         } catch (Exception e) {
             return 0;
@@ -431,6 +444,7 @@ public class SeatStore {
             String st = str(s.get("status"));
             boolean mine = "held".equals(st) && !uid.isBlank() && uid.equals(str(s.get("username")));
             s.put("mine", mine);
+            s.put("priceYuan", tierPrice(show, code));
             if ("free".equals(st) || mine) open.add(code);
             if (mine) {
                 String hu = str(s.get("holdUntil"));
@@ -488,7 +502,10 @@ public class SeatStore {
         if (!holdColReady() || holdTimeoutMinutes <= 0) {
             return getMap(showId, u);
         }
-        Timestamp until = Timestamp.valueOf(LocalDateTime.now().plusMinutes(holdTimeoutMinutes));
+        Timestamp until = mapper().liveHoldUntil(showId, u);
+        if (until == null) {
+            until = Timestamp.valueOf(LocalDateTime.now().plusMinutes(holdTimeoutMinutes));
+        }
         if (codes.isEmpty()) {
             mapper().releaseMineHolds(showId, u);
             return getMap(showId, u);
@@ -639,27 +656,43 @@ public class SeatStore {
             }
         }
         if (!OrderStore.enabled()) throw new IllegalStateException("订单功能暂不可用");
-        double unit = priceOf(show);
+        double sum = 0;
+        for (String code : codes) sum += tierPrice(show, code);
+        double unit = codes.isEmpty() ? 0 : sum / codes.size();
         String seatRemark = "座位 " + String.join(",", codes);
         Map<String, Object> order = OrderStore.placeSimple(
                 u, showId, str(show.get("title")), unit, codes.size(), seatRemark);
         if (order == null) throw new IllegalStateException("下单失败");
         long orderId = order.get("id") instanceof Number n ? n.longValue() : 0L;
-        OrderStore.ensurePickupCode(orderId);
+        OrderStore.rewriteSeatTotal(orderId, sum);
         OrderStore.markNoticeAgreed(orderId);
+        boolean payLater = ArchiveStore.shopMarketplaceEnabled();
         boolean stockAdjusted = false;
         try {
             if (snacks != null && !snacks.isEmpty()) {
                 OrderStore.attachCinemaSnacks(orderId, snacks);
             }
-            Timestamp now = Timestamp.valueOf(LocalDateTime.now());
-            for (String code : codes) {
-                int n = mapper().sellSeat(showId, code, u, orderId, now);
-                if (n == 0) throw new IllegalStateException("座位 " + code + " 已被占用");
+            if (payLater) {
+                Timestamp until = mapper().liveHoldUntil(showId, u);
+                if (until == null) {
+                    int mins = holdTimeoutMinutes > 0 ? holdTimeoutMinutes : 10;
+                    until = Timestamp.valueOf(LocalDateTime.now().plusMinutes(mins));
+                }
+                for (String code : codes) {
+                    int n = mapper().holdSeatForOrder(showId, code, u, until, orderId);
+                    if (n == 0) throw new IllegalStateException("座位 " + code + " 已被占用");
+                }
+            } else {
+                OrderStore.issueCinemaPickup(orderId);
+                Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+                for (String code : codes) {
+                    int n = mapper().sellSeat(showId, code, u, orderId, now);
+                    if (n == 0) throw new IllegalStateException("座位 " + code + " 已被占用");
+                }
+                ArchiveStore.adjustStock(showId, -codes.size());
+                stockAdjusted = true;
+                syncShowSaleStatus(showId);
             }
-            ArchiveStore.adjustStock(showId, -codes.size());
-            stockAdjusted = true;
-            syncShowSaleStatus(showId);
         } catch (RuntimeException ex) {
             rollbackFailedPurchase(orderId, showId, codes.size(), stockAdjusted);
             throw ex;
@@ -706,5 +739,63 @@ public class SeatStore {
         } catch (Exception e) {
             throw new IllegalStateException("释放座位失败，请重试", e);
         }
+    }
+
+    static int bandOf(int rowIndex, int rows) {
+        if (rows <= 1) return 0;
+        if (rows == 2) return rowIndex <= 0 ? 0 : 2;
+        int edge = (rows + 2) / 3;
+        if (rowIndex < edge) return 0;
+        if (rowIndex >= rows - edge) return 2;
+        return 1;
+    }
+
+    private static double positive(Object raw, double base) {
+        if (raw instanceof Number n) {
+            double v = n.doubleValue();
+            if (v > 0) return v;
+        }
+        return base;
+    }
+
+    static double tierPrice(Map<String, Object> show, String seatCode) {
+        double base = priceOf(show);
+        double front = positive(show.get("priceFront"), base);
+        double mid = positive(show.get("priceMid"), base);
+        double back = positive(show.get("priceBack"), base);
+        int rows = rowsOf(show);
+        int rowIndex = 0;
+        if (seatCode != null && !seatCode.isBlank()) {
+            rowIndex = Character.toUpperCase(seatCode.charAt(0)) - 'A';
+            if (rowIndex < 0) rowIndex = 0;
+            if (rows > 0 && rowIndex >= rows) rowIndex = rows - 1;
+        }
+        int band = bandOf(rowIndex, rows);
+        double raw = band == 0 ? front : band == 2 ? back : mid;
+        return Math.round(raw * 100.0) / 100.0;
+    }
+
+    public static String payDeadlineForOrder(long orderId) {
+        if (!enabled || orderId <= 0 || !holdColReady()) return null;
+        try {
+            Timestamp ts = mapper().payDeadline(orderId);
+            if (ts == null) return null;
+            return ts.toLocalDateTime().format(FMT);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static int settlePaid(long orderId) {
+        if (!enabled || orderId <= 0 || !ready()) return 0;
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+        int n = mapper().settleHeldSeats(orderId, now);
+        if (n <= 0) return 0;
+        Long showId = mapper().showIdByOrder(orderId);
+        if (showId != null && showId > 0) {
+            ArchiveStore.adjustStock(showId, -n);
+            syncShowSaleStatus(showId);
+        }
+        return n;
     }
 }

@@ -19,7 +19,7 @@
           <p v-if="priceOn" class="aid-price">
             <span v-if="showPriceLabel" class="aid-price-label">{{ priceLabel }}</span>
             <strong>{{ priceText }}</strong>
-            <span v-if="seatOn && isPerformance" class="aid-price-from">起</span>
+            <span v-if="seatOn && isPerformance && priceSpread" class="aid-price-from">起</span>
           </p>
           <p v-if="metaLine" class="aid-meta">{{ metaLine }}</p>
           <ul v-if="seatShowFacts.length" class="aid-attrs aid-show-facts">
@@ -135,6 +135,7 @@ import {
   schemaLabels,
 } from '../../utils/domainSchema.js'
 import { shouldShowDetailAttr } from '../../utils/detailAttrWhen.js'
+import { seatTierView } from '../../utils/seatTier.js'
 import { isLoggedIn, requireLogin } from '../../utils/session'
 
 const route = useRoute()
@@ -323,7 +324,10 @@ const coverStyle = computed(() =>
   coverUrl.value ? { backgroundImage: `url('${coverUrl.value}')` } : undefined,
 )
 const letter = computed(() => String(row.value?.title || '?').slice(0, 1))
+const priceTier = computed(() => (seatOn.value && row.value ? seatTierView(row.value) : null))
+const priceSpread = computed(() => !!priceTier.value?.spread)
 const priceText = computed(() => {
+  if (priceTier.value) return `¥${Number(priceTier.value.min).toFixed(2)}`
   const f = (archiveCopy().fields || []).find((x) => x?.key === 'author') || {
     key: 'author',
     type: 'number',
@@ -335,6 +339,7 @@ const priceText = computed(() => {
   return formatArchiveScalar(f, row.value?.author, '¥ —')
 })
 const lead = computed(() => {
+  if (seatOn.value) return ''
   const note = stripHtml(row.value?.sellerNote || row.value?.seller_note)
   if (note) return note.slice(0, 120)
   // 选座详情：场馆在事实行，勿再用 isbn 当副标题叠一层
@@ -396,8 +401,6 @@ const seatShowFacts = computed(() => {
   if (hall) lines.push({ key: 'hall', label: hallNoun, text: hall })
   const start = String(row.value.startAt || row.value.seatStartAt || '').trim()
   if (start) lines.push({ key: 'start', label: '开场', text: start.replace('T', ' ').slice(0, 16) })
-  const cat = row.value.categoryName || (row.value.categoryNames || []).join(' · ')
-  if (cat) lines.push({ key: 'cat', label: '分类', text: String(cat) })
   const shop = String(row.value.shopName || '').trim()
   if (shop) lines.push({ key: 'shop', label: isPerformance.value ? '主办' : '影院', text: shop })
   const stock = Number(row.value.stock)

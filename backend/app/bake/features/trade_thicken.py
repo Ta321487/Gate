@@ -36,6 +36,33 @@ from app.bake.features.thicken_common import (
     live_schema as _live_schema,
 )
 
+
+def _rename_feature(spec: dict[str, Any], old: str, new: str) -> None:
+    """已入库的功能名改口吻，避免再追加一条同义功能。"""
+    if old == new:
+        return
+    features = spec.get("features")
+    if not isinstance(features, list):
+        return
+    seen = False
+    kept: list[Any] = []
+    for item in features:
+        if not isinstance(item, dict):
+            kept.append(item)
+            continue
+        name = item.get("name")
+        if name == new:
+            seen = True
+            kept.append(item)
+            continue
+        if name == old:
+            if seen:
+                continue
+            item["name"] = new
+            seen = True
+        kept.append(item)
+    spec["features"] = kept
+
 import re
 from collections.abc import Callable
 from typing import Any
@@ -87,6 +114,7 @@ def _proposal_blob(spec: dict[str, Any], proposal_text: str) -> str:
 _DEFAULT_TASTE_CHIPS = ("少辣", "多冰", "不要香菜", "多糖")
 # 与 skeletons/.../MyOrders.vue 兜底字典保持一致；漏写 schema 时前端仍能出下拉。
 _DEFAULT_REFUND_REASONS = ("质量问题", "少件/错发", "描述不符", "物流损坏", "其他")
+_CINEMA_REFUND_REASONS = ("行程有变", "选错场次", "重复购票", "其他")
 DEFAULT_REFUND_REASONS = _DEFAULT_REFUND_REASONS
 
 # 三域通识：未扫词也给可答辩的超时关单默认分钟数（可被开题扫词更大值覆盖）
@@ -167,7 +195,12 @@ def ensure_cinema_thicken_sql(
         if tl == "cinema_show":
             body = _inject_missing_columns(
                 body,
-                [("seller_note", "TEXT NULL")],
+                [
+                    ("seller_note", "TEXT NULL"),
+                    ("price_front", "DECIMAL(10,2) NULL COMMENT '前区票价'"),
+                    ("price_mid", "DECIMAL(10,2) NULL COMMENT '中区票价'"),
+                    ("price_back", "DECIMAL(10,2) NULL COMMENT '后区票价'"),
+                ],
             )
         if tl == "cinema_seat":
             body = _inject_missing_columns(
@@ -601,7 +634,22 @@ def apply_trade_thicken_to_spec(spec: dict[str, Any], proposal_text: str = "") -
         _add_feature(spec, "订单小票打印")
 
     # —— T-04：售后闭环 ——
-    if domain in ("DOM-SHOP", "DOM-FOOD"):
+    if domain == "DOM-CINEMA":
+        reasons = order_ent.get("refundReasonOptions")
+        if not isinstance(reasons, list) or not reasons:
+            order_ent["refundReasonOptions"] = list(_CINEMA_REFUND_REASONS)
+        labels["refundReasonLabel"] = "退票原因"
+        labels["refundReasonHint"] = "请选择退票原因。"
+        labels["refundReasonRequiredHint"] = "请选择退票原因"
+        labels["refundReasonChartLabel"] = "退票原因分布"
+        labels["refundReasonChartHint"] = "按已提交退票申请的原因汇总。"
+        thicken["refundReasonCategories"] = True
+        thicken["refundReasonRequired"] = True
+        _rename_feature(spec, "售后原因分类", "退票原因")
+        _rename_feature(spec, "售后原因必填", "退票原因必填")
+        _add_feature(spec, "退票原因")
+        _add_feature(spec, "退票原因必填")
+    elif domain in ("DOM-SHOP", "DOM-FOOD"):
         reasons = order_ent.get("refundReasonOptions")
         if not isinstance(reasons, list) or not reasons:
             order_ent["refundReasonOptions"] = list(_DEFAULT_REFUND_REASONS)
@@ -708,7 +756,17 @@ def apply_trade_thicken_to_spec(spec: dict[str, Any], proposal_text: str = "") -
         labels.setdefault("ticketRefundCutoffHint", f"开场前 {cut} 分钟内不可退票。")
         labels.setdefault("cinemaRefundLabel", "申请退票")
         thicken["ticketRefundCutoff"] = True
-        _add_feature(spec, "影院退票截止")
+        from app.bake.scene_scan import cinema_product_kind, cinema_skin_from_schema
+
+        face = cinema_skin_from_schema(schema) or cinema_product_kind(
+            str(spec.get("title") or schema.get("title") or ""),
+            body,
+        )
+        performance = face == "performance"
+        cut_name = "开场前退票截止" if performance else "影院退票截止"
+        _rename_feature(spec, "影院退票截止", cut_name)
+        _rename_feature(spec, "开场前退票截止", cut_name)
+        _add_feature(spec, cut_name)
 
         try:
             current_hold = int(schema.get("seatHoldTimeoutMinutes") or 0)
@@ -733,14 +791,23 @@ def apply_trade_thicken_to_spec(spec: dict[str, Any], proposal_text: str = "") -
         thicken["showSoldOut"] = True
         _add_feature(spec, "场次售罄关售")
 
-        labels.setdefault("cinemaNoticeLabel", "观影须知")
-        labels.setdefault(
-            "cinemaNoticeBody",
-            "请按时入场、对号入座；观影期间请将手机调至静音，不要喧哗或录屏。",
-        )
-        labels.setdefault("cinemaNoticeRequiredHint", "请先确认已阅读观影须知")
+        notice_name = "观演须知" if performance else "观影须知"
+        labels["cinemaNoticeLabel"] = notice_name
+        if performance:
+            labels["cinemaNoticeBody"] = (
+                "请按时入场、对号入座；观演期间请将手机调至静音，不要喧哗或录屏。"
+            )
+            labels["cinemaNoticeRequiredHint"] = "请先确认已阅读观演须知"
+        else:
+            labels.setdefault(
+                "cinemaNoticeBody",
+                "请按时入场、对号入座；观影期间请将手机调至静音，不要喧哗或录屏。",
+            )
+            labels["cinemaNoticeRequiredHint"] = "请先确认已阅读观影须知"
         thicken["cinemaNotice"] = True
-        _add_feature(spec, "观影须知勾选")
+        _rename_feature(spec, "观影须知勾选", f"{notice_name}勾选")
+        _rename_feature(spec, "观演须知勾选", f"{notice_name}勾选")
+        _add_feature(spec, f"{notice_name}勾选")
 
         labels.setdefault(
             "seatShowsLead",
@@ -1536,8 +1603,8 @@ def assert_trade_refund_reason_surface(
     domain: str,
     capabilities: list[str] | None = None,
 ) -> None:
-    """SHOP/FOOD + order_lines：售后原因字典必写出，禁止半残弹窗（农产探针曾踩）。"""
-    if domain not in ("DOM-SHOP", "DOM-FOOD"):
+    """SHOP/FOOD/CINEMA + order_lines：售后原因字典必写出，禁止半残弹窗。"""
+    if domain not in ("DOM-SHOP", "DOM-FOOD", "DOM-CINEMA"):
         return
     caps = set(capabilities or [])
     if "order_lines" not in caps:

@@ -800,6 +800,27 @@ public final class OrderStore {
         mapper().ensurePickupCode(ORDER, orderId, code, now);
     }
 
+    public static void issueCinemaPickup(long orderId) {
+        ensurePickupCode(orderId);
+    }
+
+    public static void rewriteSeatTotal(long orderId, double sumYuan) {
+        if (!enabled || orderId <= 0) return;
+        double total = round2(sumYuan);
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+        mapper().updateOrderTotal(
+                ORDER, orderId, BigDecimal.valueOf(total).setScale(2, RoundingMode.HALF_UP), now);
+        int qty = 0;
+        for (Map<String, Object> line : listLines(orderId)) {
+            if ("snack".equals(String.valueOf(line.get("lineKind")))) continue;
+            Object q = line.get("qty");
+            if (q instanceof Number n) qty = n.intValue();
+            break;
+        }
+        double unit = qty > 0 ? round2(total / qty) : total;
+        mapper().updateLinePrice(LINE, orderId, BigDecimal.valueOf(unit).setScale(2, RoundingMode.HALF_UP));
+    }
+
     public static void markNoticeAgreed(long orderId) {
         if (!enabled || orderId <= 0 || !hasOrderColumn("notice_agreed")) return;
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
@@ -1231,6 +1252,10 @@ public final class OrderStore {
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         int n = mapper().payPendingOrder(ORDER, orderId, "confirmed", channel, now);
         if (n <= 0) throw new IllegalStateException("支付失败，请刷新后重试");
+        if (SeatStore.enabled()) {
+            SeatStore.settlePaid(orderId);
+            issueCinemaPickup(orderId);
+        }
         CommissionStore.onOrderPaid(username, orderId, toDouble(m.get("totalYuan")));
         return getOrder(orderId);
     }
@@ -1354,9 +1379,16 @@ public final class OrderStore {
             }
             next = "completed";
         }
-        else if ("cancel".equals(act) && ("pending".equals(st) || "confirmed".equals(st))) next = "cancelled";
+        else if ("cancel".equals(act) && cancelAllowed(st)) next = "cancelled";
         else if ("ship".equals(act) && "grouping".equals(st)) throw new IllegalStateException("未成团不能发货");
         else throw new IllegalStateException("当前状态不可执行：" + act);
+        if ("shipped".equals(next) && SeatStore.enabled()) {
+            String expect = String.valueOf(m.getOrDefault("pickupCode", "")).trim();
+            String got = opts == null ? "" : String.valueOf(opts.getOrDefault("pickupCode", "")).trim();
+            if (expect.isBlank() || !expect.equalsIgnoreCase(got)) {
+                throw new IllegalStateException("取票号不正确");
+            }
+        }
         Timestamp now = Timestamp.valueOf(LocalDateTime.now());
         String tracking = "";
         String pickup = "";
@@ -1411,7 +1443,8 @@ public final class OrderStore {
                 }
             }
         }
-        if ("cancelled".equals(next) && useQuota) {
+        if ("cancelled".equals(next) && useQuota
+                && !(SeatStore.enabled() && "pending".equals(st) && ArchiveStore.shopMarketplaceEnabled())) {
             for (Map<String, Object> line : listLines(orderId)) {
                 if ("snack".equals(String.valueOf(line.get("lineKind")))) continue;
                 ArchiveStore.adjustStock(
@@ -1564,6 +1597,7 @@ public final class OrderStore {
         m.put("tasteNote", str(first(raw, "tasteNote", "taste_note")));
         m.put("trackingNo", str(first(raw, "trackingNo", "tracking_no")));
         m.put("pickupCode", str(first(raw, "pickupCode", "pickup_code")));
+        attachSeatPayDeadline(m);
         m.put("tableNo", str(first(raw, "tableNo", "table_no")));
         m.put("utensilOpt", str(first(raw, "utensilOpt", "utensil_opt")));
         m.put("packOpt", str(first(raw, "packOpt", "pack_opt")));
@@ -1845,9 +1879,13 @@ public final class OrderStore {
         }
         String st = String.valueOf(m.get("status"));
         if (SeatStore.enabled()) {
+            boolean payLater = ArchiveStore.shopMarketplaceEnabled();
+            if ("completed".equals(st) || "cancelled".equals(st) || (payLater && "pending".equals(st))) {
+                throw new IllegalStateException("当前状态不可退票");
+            }
             if (!"pending".equals(st) && !"confirmed".equals(st)
                     && !"shipped".equals(st) && !"in_transit".equals(st)
-                    && !"signed".equals(st) && !"completed".equals(st)) {
+                    && !"signed".equals(st)) {
                 throw new IllegalStateException("当前状态不可退票");
             }
             SeatStore.assertOrderRefundOpen(orderId);
@@ -2532,5 +2570,23 @@ public final class OrderStore {
 
     private static double round2(double v) {
         return Math.round(v * 100.0) / 100.0;
+    }
+
+    /** 商城待付款、待发货可取消。选座只放多主办方未付款；待取票走退票。 */
+    private static boolean cancelAllowed(String st) {
+        if (SeatStore.enabled()) {
+            return "pending".equals(st) && ArchiveStore.shopMarketplaceEnabled();
+        }
+        return "pending".equals(st) || "confirmed".equals(st);
+    }
+
+    private static void attachSeatPayDeadline(Map<String, Object> m) {
+        if (m == null || !SeatStore.enabled()) return;
+        if (!"pending".equals(String.valueOf(m.get("status")))) return;
+        Object idObj = m.get("id");
+        long id = idObj instanceof Number n ? n.longValue() : 0L;
+        if (id <= 0) return;
+        String deadline = SeatStore.payDeadlineForOrder(id);
+        if (deadline != null && !deadline.isBlank()) m.put("payDeadline", deadline);
     }
 }

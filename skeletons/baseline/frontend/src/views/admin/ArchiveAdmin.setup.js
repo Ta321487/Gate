@@ -300,6 +300,7 @@ const equipSectionTitle = computed(
 const equipOptions = ref([])
 const label = computed(() => archive.label || '对象')
 const fields = computed(() => archive.fields || [])
+const hasCoverCol = computed(() => fields.value.some((f) => f?.key === 'coverUrl'))
 /** 内部备注标签（用户端不可见，管理端维护） */
 const adminNoteLabel = computed(() => getSchema()?.labels?.adminNoteLabel || '内部备注')
 const adminNoteHint = computed(() => getSchema()?.labels?.adminNoteHint || '')

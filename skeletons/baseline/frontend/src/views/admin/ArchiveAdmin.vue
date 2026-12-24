@@ -70,6 +70,12 @@
       <el-table-column v-if="batchDeleteOn && !recycleMode" type="selection" width="42" />
       <el-table-column prop="id" label="ID" width="70" />
       <el-table-column prop="title" :label="fieldLabel('title', '名称')" min-width="120" show-overflow-tooltip />
+      <el-table-column v-if="hasCoverCol" label="海报" width="76">
+        <template #default="{ row }">
+          <img v-if="row.coverUrl" :src="row.coverUrl" class="row-poster" alt="" />
+          <span v-else class="row-poster row-poster-empty" />
+        </template>
+      </el-table-column>
       <el-table-column v-if="viewCountOn" :label="viewCountLabel" width="90">
         <template #default="{ row }">{{ Number(row.viewCount) || 0 }}</template>
       </el-table-column>

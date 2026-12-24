@@ -7,7 +7,7 @@
     <el-button text class="back" @click="$router.push('/seats/shows')">← 返回场次</el-button>
 
     <div v-if="show" class="seat-head">
-      <div class="thumb" aria-hidden="true" />
+      <div class="thumb" :style="thumbStyle" aria-hidden="true" />
       <div>
         <h1>{{ show.title || title }}</h1>
         <p class="muted">
@@ -15,7 +15,10 @@
           <template v-if="show.categoryName"> · {{ show.categoryName }}</template>
           <el-tag v-if="effectTag" size="small" type="warning" effect="plain" class="hall-tag">{{ effectTag }}</el-tag>
           <template v-if="show.startAt"> · {{ show.startAt }}</template>
-          · ¥{{ show.author }}/座
+          <template v-if="tier.spread">
+            · 前区 ¥{{ tier.front.toFixed(0) }} · 中区 ¥{{ tier.mid.toFixed(0) }} · 后区 ¥{{ tier.back.toFixed(0) }}
+          </template>
+          <template v-else> · ¥{{ show.author }}/座</template>
           <template v-if="show.shopName"> · {{ orgNoun }} {{ show.shopName }}</template>
           · {{ rows }}排×{{ cols }}座 · 空闲 {{ freeCount }}
         </p>
@@ -135,6 +138,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '../api/http'
 import { getSchema } from '../utils/domainSchema'
+import { seatTierView } from '../utils/seatTier.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -230,9 +234,24 @@ const snackExtra = computed(() => {
   return sum
 })
 
+const tier = computed(() => seatTierView(show.value || {}))
+const thumbStyle = computed(() => {
+  const url = String(show.value?.coverUrl || show.value?.cover_url || '').trim()
+  if (!url) return undefined
+  return {
+    backgroundImage: `url('${url.replace(/'/g, '')}')`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+  }
+})
 const total = computed(() => {
-  const unit = Number(show.value?.author) || 0
-  return (unit * picked.value.length + snackExtra.value).toFixed(2)
+  const byCode = new Map((seats.value || []).map((s) => [s.seatCode, Number(s.priceYuan)]))
+  let sum = 0
+  for (const code of picked.value) {
+    const p = byCode.get(code)
+    sum += Number.isFinite(p) ? p : (Number(show.value?.author) || 0)
+  }
+  return (sum + snackExtra.value).toFixed(2)
 })
 
 function selectedSnacks() {

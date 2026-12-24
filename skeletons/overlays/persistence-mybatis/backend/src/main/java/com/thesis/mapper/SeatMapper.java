@@ -14,6 +14,7 @@ public interface SeatMapper {
     
     @Select("SELECT id, title, author, isbn, category_id AS categoryId, stock, status, "
             + "cover_url AS coverUrl, seat_rows AS seatRows, seat_cols AS seatCols, "
+            + "price_front AS priceFront, price_mid AS priceMid, price_back AS priceBack, "
             + "DATE_FORMAT(start_at, '%Y-%m-%d %H:%i:%s') AS startAt "
             + "FROM cinema_show WHERE status='available' AND stock>0 "
             + "AND (start_at IS NULL OR start_at > NOW()) ORDER BY id DESC")
@@ -21,6 +22,7 @@ public interface SeatMapper {
 
     @Select("SELECT id, title, author, isbn, category_id AS categoryId, stock, status, "
             + "cover_url AS coverUrl, seat_rows AS seatRows, seat_cols AS seatCols, "
+            + "price_front AS priceFront, price_mid AS priceMid, price_back AS priceBack, "
             + "DATE_FORMAT(start_at, '%Y-%m-%d %H:%i:%s') AS startAt "
             + "FROM cinema_show WHERE id=#{id}")
     Map<String, Object> getShow(long id);
@@ -111,6 +113,36 @@ public interface SeatMapper {
             @Param("orderId") long orderId,
             @Param("soldAt") Timestamp soldAt);
 
+    @Select("SELECT MIN(hold_until) FROM cinema_seat WHERE show_id=#{showId} AND status='held' "
+            + "AND username=#{username} AND hold_until>NOW()")
+    Timestamp liveHoldUntil(@Param("showId") long showId, @Param("username") String username);
+
+    @Select("SELECT DISTINCT order_id FROM cinema_seat WHERE status='held' AND order_id IS NOT NULL "
+            + "AND (hold_until IS NULL OR hold_until<=NOW())")
+    List<Long> expiredHoldOrderIds();
+
+    @Select("SELECT MIN(hold_until) FROM cinema_seat WHERE order_id=#{orderId} AND status='held' "
+            + "AND hold_until IS NOT NULL")
+    Timestamp payDeadline(@Param("orderId") long orderId);
+
+    @Update("UPDATE cinema_seat SET status='held', username=#{username}, held_by=#{username}, "
+            + "hold_until=#{until}, order_id=#{orderId} "
+            + "WHERE show_id=#{showId} AND seat_code=#{seatCode} "
+            + "AND (status='free' OR (status='held' AND username=#{username}))")
+    int holdSeatForOrder(
+            @Param("showId") long showId,
+            @Param("seatCode") String seatCode,
+            @Param("username") String username,
+            @Param("until") Timestamp until,
+            @Param("orderId") long orderId);
+
+    @Update("UPDATE cinema_seat SET status='sold', sold_at=#{soldAt}, hold_until=NULL, held_by=NULL "
+            + "WHERE order_id=#{orderId} AND status='held'")
+    int settleHeldSeats(@Param("orderId") long orderId, @Param("soldAt") Timestamp soldAt);
+
+    @Select("SELECT show_id FROM cinema_seat WHERE order_id=#{orderId} LIMIT 1")
+    Long showIdByOrder(@Param("orderId") long orderId);
+
     @Update("UPDATE cinema_seat SET status='held', username=#{username}, held_by=#{username}, hold_until=#{until} "
             + "WHERE show_id=#{showId} AND seat_code=#{seatCode} "
             + "AND (status='free' OR (status='held' AND username=#{username}))")
@@ -144,7 +176,7 @@ public interface SeatMapper {
             @Param("codes") List<String> codes);
 
     @Update("UPDATE cinema_seat SET status='free', username=NULL, order_id=NULL, sold_at=NULL, "
-            + "hold_until=NULL, held_by=NULL WHERE order_id=#{orderId} AND status='sold'")
+            + "hold_until=NULL, held_by=NULL WHERE order_id=#{orderId} AND status IN ('sold','held')")
     int releaseByOrder(long orderId);
 
     @Select("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='cinema_snack'")

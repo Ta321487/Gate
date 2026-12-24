@@ -635,6 +635,7 @@ const noticeText = computed(
 def _meta_line_order_or_trade() -> str:
     return """const metaLine = computed(() => {
   if (!row.value) return ''
+  if (typeof seatOn !== 'undefined' && seatOn.value) return ''
   const bits = []
   const stock = Number(row.value.stock)
   if (Number.isFinite(stock)) bits.push(`库存 ${stock}`)

@@ -548,6 +548,9 @@ def _cinema_schema(title: str, proposal_text: str = "") -> dict[str, Any]:
             archive_fields=[
                 {"key": "title", "label": title_field, "type": "string"},
                 {"key": "author", "label": "价格", "type": "number", "format": "money"},
+                {"key": "priceFront", "label": "前区票价", "type": "number", "format": "money"},
+                {"key": "priceMid", "label": "中区票价", "type": "number", "format": "money"},
+                {"key": "priceBack", "label": "后区票价", "type": "number", "format": "money"},
                 {"key": "isbn", "label": hall_field, "type": "string"},
                 {"key": "category", "label": hall_type_field, "type": "select"},
                 {"key": "startAt", "label": "开场时间", "type": "datetime"},

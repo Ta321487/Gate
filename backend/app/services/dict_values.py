@@ -376,9 +376,16 @@ def apply_dict_values_to_schema(
         return schema or {}
     out = schema
     tree = build_dicts_tree(domain_id, skin_id=skin_id, rows=rows)
+    # 选座退票只走退票原因，不把商城「退货退款」灌进论文字典
+    if domain_id == "DOM-CINEMA":
+        tree.pop("refund_type", None)
     out["dicts"] = tree
     # 兼容旧 labels 键：售后类型名
     labels = dict(out.get("labels") or {})
+    if domain_id == "DOM-CINEMA":
+        labels.pop("refundTypeRefundOnly", None)
+        labels.pop("refundTypeReturnRefund", None)
+        labels.pop("refundTypeHint", None)
     refund = {o["value"]: o["label"] for o in tree.get("refund_type") or []}
     if "refund_only" in refund:
         labels.setdefault("refundTypeRefundOnly", refund["refund_only"])

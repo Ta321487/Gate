@@ -611,7 +611,7 @@ function printReceipt(row) {
 async function act(row, action) {
   let body = {}
   if (action === 'ship') {
-    if (isStay.value || isCinema.value) {
+    if (isStay.value) {
       try {
         await ElMessageBox.confirm(
           `确认对订单 #${row.id} 执行「${shipVerb.value}」？`,
@@ -620,6 +620,19 @@ async function act(row, action) {
       } catch {
         return
       }
+    } else if (isCinema.value) {
+      const { value } = await ElMessageBox.prompt(
+        '请输入观众订单上的取票号',
+        shipVerb.value,
+        { inputPlaceholder: pickupCodeLabel.value || '取票号' },
+      ).catch(() => ({ value: null }))
+      if (value == null) return
+      const code = String(value).trim()
+      if (!code) {
+        ElMessage.warning('请输入取票号')
+        return
+      }
+      body = { pickupCode: code }
     } else {
       const food = isFood.value
       const { value } = await ElMessageBox.prompt(

@@ -27,12 +27,13 @@ from app.bake.features.feature_names import (
 ORDER_REVIEW_CAP = "order_review"
 FLASH_PRICE_CAP = "flash_price"
 
-# 交易行毕设默认就要能评（开题常漏写「评价」专名）；影院选座题不默认
+# 交易行毕设默认就要能评（开题常漏写「评价」专名）；演艺/影院选座同样默认评价
 _REVIEW_DEFAULT_DOMAINS = frozenset({
     "DOM-SHOP",
     "DOM-FOOD",
     "DOM-HOTEL",
     "DOM-CARRENT",
+    "DOM-CINEMA",
 })
 
 # 开题常写「评价退单 / 用户评价」等，勿只认「订单评价」四字；禁裸「评价」（易撞指标体系）

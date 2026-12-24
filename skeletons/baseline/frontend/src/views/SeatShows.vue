@@ -54,7 +54,7 @@
               />
               <p class="name">{{ s.title }}</p>
               <p class="sub">{{ s.isbn || hallNoun }} · {{ formatShowTime(s.startAt) }}</p>
-              <p class="price">¥{{ Number(s.author || 0).toFixed(0) }}起</p>
+              <p class="price">{{ posterPrice(s) }}</p>
             </article>
           </div>
           <p v-else class="empty">该分类暂无开放场次</p>
@@ -92,7 +92,7 @@
               />
               <p class="name">{{ s.title }}</p>
               <p class="sub">{{ s.isbn || hallNoun }} · {{ formatShowTime(s.startAt) }}</p>
-              <p class="price">¥{{ Number(s.author || 0).toFixed(0) }}起</p>
+              <p class="price">{{ posterPrice(s) }}</p>
             </article>
           </div>
         </section>
@@ -182,7 +182,7 @@
                 <div>座位 <b>{{ s.seatRows || 6 }} 排 × {{ s.seatCols || 8 }} 座</b></div>
                 <div>余座 <b>{{ s.stock }}</b></div>
               </div>
-              <div class="price">¥{{ Number(s.author || 0).toFixed(2) }}<small>/座</small></div>
+              <div class="price">¥{{ seatTierView(s).min.toFixed(2) }}<small>/座</small></div>
             </div>
             <button type="button" class="cta" @click="goMap(s.id)">{{ seatSelectCta }}</button>
           </article>
@@ -201,6 +201,7 @@ import { useRouter } from 'vue-router'
 import http from '../api/http'
 import { getSchema } from '../utils/domainSchema'
 import { APP_DELIVERED } from '../appDelivered.js'
+import { seatTierView } from '../utils/seatTier.js'
 
 const router = useRouter()
 const tradeSurface = computed(() => {
@@ -377,6 +378,12 @@ function formatShowTime(startAt) {
 
 function coverOf(s) {
   return String(s?.coverUrl || s?.cover_url || '').trim()
+}
+
+function posterPrice(s) {
+  const t = seatTierView(s)
+  const n = Number.isFinite(t.min) ? t.min : 0
+  return t.spread ? `¥${n.toFixed(0)}起` : `¥${n.toFixed(0)}`
 }
 
 /** 有封面用图；无封面用深色海报块（不拿壳色浅蓝当主视觉） */

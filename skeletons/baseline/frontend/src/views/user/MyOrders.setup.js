@@ -129,8 +129,20 @@ const orderReceiptPrintLabel = computed(() => getSchema()?.labels?.orderReceiptP
 function canPrintReceipt(row) {
   if (!receiptPrintOn.value || !row) return false
   const st = String(row.status || '')
-  if (!st || st === 'pending' || st === 'cancelled' || st === 'grouping') return false
+  if (!st || st === 'cancelled' || st === 'grouping') return false
+  if (st === 'pending') return isCinema.value && !demoPay.value
   return ['confirmed', 'shipped', 'in_transit', 'signed', 'completed'].includes(st)
+}
+function cinemaTicketVisible(row) {
+  const st = String(row?.status || '')
+  if (!st || st === 'cancelled') return false
+  if (st === 'pending' && demoPay.value) return false
+  return ['pending', 'confirmed', 'shipped', 'in_transit', 'signed', 'completed'].includes(st)
+}
+function canCancel(row) {
+  if (!row) return false
+  if (isCinema.value) return !!demoPay.value && row.status === 'pending'
+  return row.status === 'pending' || row.status === 'confirmed'
 }
 const inviteReviewHint = computed(() => {
   if (!thicken.value.inviteReview) return ''
@@ -147,8 +159,7 @@ const refundReasonOptions = computed(() => {
   const opts = getSchema()?.entities?.order?.refundReasonOptions
   const fromSchema = Array.isArray(opts) ? opts.map((x) => String(x)).filter(Boolean) : []
   if (fromSchema.length) return fromSchema
-  // 影票退票可手填原因；商城售后要用完整原因选项。
-  if (isCinema.value) return []
+  if (isCinema.value) return ['行程有变', '选错场次', '重复购票', '其他']
   return DEFAULT_REFUND_REASONS
 })
 const refundReasonLabel = computed(() => getSchema()?.labels?.refundReasonLabel || '售后原因')
@@ -321,7 +332,12 @@ function refundTypeLabelOf(t) {
 }
 
 function paySecondsLeft(row) {
-  if (!row || row.status !== 'pending' || !timeoutMinutes.value) return null
+  if (!row || row.status !== 'pending') return null
+  if (isCinema.value && row.payDeadline) {
+    const t = Date.parse(String(row.payDeadline).replace(' ', 'T'))
+    if (Number.isFinite(t)) return Math.max(0, Math.floor((t - nowMs.value) / 1000))
+  }
+  if (!timeoutMinutes.value) return null
   const deadline = deadlineFromCreated(row.createdAt, timeoutMinutes.value)
   if (deadline == null) return null
   return secondsUntil(deadline, nowMs.value)
@@ -365,7 +381,10 @@ function canShowTrace(row) {
 function canRefund(row) {
   if (!row) return false
   const ok = isCinema.value
-    ? ['pending', 'confirmed', 'shipped', 'in_transit', 'signed', 'completed'].includes(row.status)
+    ? (
+      (row.status === 'pending' && !demoPay.value)
+      || ['confirmed', 'shipped', 'in_transit', 'signed'].includes(row.status)
+    )
     : ['shipped', 'in_transit', 'signed', 'completed'].includes(row.status)
   if (!ok) return false
   const rs = row.refundStatus || ''

@@ -300,7 +300,8 @@ CREATE TABLE IF NOT EXISTS goods (
         self.assertFalse(thicken.get("confirmReceiveTimeout"))
         self.assertFalse(thicken.get("changeAddress"))
         self.assertFalse(thicken.get("salesDaily"))
-        self.assertFalse(thicken.get("inviteReview"))
+        # 选座默认开评价：已观演后观众写，主办方在评价管理回复
+        self.assertTrue(thicken.get("inviteReview"))
 
     def test_t03_stores_and_schedule(self) -> None:
         from pathlib import Path
@@ -426,18 +427,14 @@ CREATE TABLE IF NOT EXISTS goods (
                 capabilities=["order_lines"],
             )
         self.assertIn("refundReasonOptions", str(ctx.exception))
-        # FOOD 同拦；影院不拦
-        with self.assertRaises(ValueError):
-            assert_trade_refund_reason_surface(
-                {"entities": {"order": {}}},
-                domain="DOM-FOOD",
-                capabilities=["order_lines"],
-            )
-        assert_trade_refund_reason_surface(
-            {"entities": {"order": {}}},
-            domain="DOM-CINEMA",
-            capabilities=["order_lines"],
-        )
+        # FOOD / 选座同拦：空字典不许出包
+        for domain in ("DOM-FOOD", "DOM-CINEMA"):
+            with self.assertRaises(ValueError):
+                assert_trade_refund_reason_surface(
+                    {"entities": {"order": {}}},
+                    domain=domain,
+                    capabilities=["order_lines"],
+                )
 
     def test_ensure_spec_schema_locked_accept_keeps_t04(self) -> None:
         """一键生成：accept 已定仍重编壳时，须回补 T-04，不能在「复制骨架」炸掉。"""
@@ -489,8 +486,13 @@ CREATE TABLE IF NOT EXISTS goods (
 
     def test_cinema_t04_skips_after_sale(self) -> None:
         out = _spec("DOM-CINEMA", "影院在线选座购票系统", "")
-        thicken = (out.get("schema") or {}).get("tradeThicken") or {}
-        self.assertFalse(thicken.get("refundReasonCategories"))
+        schema = out.get("schema") or {}
+        thicken = schema.get("tradeThicken") or {}
+        order = (schema.get("entities") or {}).get("order") or {}
+        opts = order.get("refundReasonOptions") or []
+        self.assertIn("行程有变", opts)
+        self.assertTrue(thicken.get("refundReasonCategories"))
+        # 选座没有退货类型和售后天数，只有退票原因
         self.assertFalse(thicken.get("refundType"))
         self.assertFalse(thicken.get("afterSaleDays"))
 
@@ -795,6 +797,119 @@ CREATE TABLE IF NOT EXISTS goods (
         self.assertIn("showSoldOutLabel", fe_shows)
         self.assertIn("cinemaRefundLabel", fe_orders)
         self.assertIn("ticketRefundCutoffHint", fe_orders)
+
+    def test_cinema_one_clock_and_tiers(self) -> None:
+        """演艺一张倒计时：未付款不出码；影院同一套，称呼不同。"""
+        from pathlib import Path
+
+        from app.bake.archive_detail_prune import _meta_line_order_or_trade
+        from app.bake.features.trade_thicken import assert_trade_refund_reason_surface
+
+        perf = _spec("DOM-CINEMA", "潮汐演艺票务", "多主办方入驻 演出 选座")
+        perf_schema = perf.get("schema") or {}
+        self.assertEqual(perf_schema.get("cinemaSkin"), "performance")
+        self.assertTrue(perf_schema.get("shopMarketplace"))
+        perf_order = (perf_schema.get("entities") or {}).get("order") or {}
+        perf_states = perf_order.get("states") or {}
+        self.assertEqual(perf_states.get("pending"), "待付款")
+        self.assertEqual(perf_states.get("confirmed"), "待取票")
+        self.assertEqual(perf_states.get("completed"), "已观演")
+        self.assertIn("行程有变", perf_order.get("refundReasonOptions") or [])
+        assert_trade_refund_reason_surface(
+            perf_schema,
+            domain="DOM-CINEMA",
+            capabilities=list(perf.get("capabilities") or DOMAIN_CAPABILITIES["DOM-CINEMA"]),
+        )
+        self.assertEqual((perf_schema.get("labels") or {}).get("cinemaNoticeLabel"), "观演须知")
+        self.assertEqual((perf_schema.get("labels") or {}).get("refundReasonLabel"), "退票原因")
+        self.assertNotIn("refundTypeReturnRefund", perf_schema.get("labels") or {})
+        perf_names = [f.get("name") for f in perf.get("features") or [] if isinstance(f, dict)]
+        self.assertIn("观演须知勾选", perf_names)
+        self.assertNotIn("观影须知勾选", perf_names)
+        self.assertIn("开场前退票截止", perf_names)
+        perf_fields = {
+            f.get("key")
+            for f in ((perf_schema.get("entities") or {}).get("archive") or {}).get("fields") or []
+            if isinstance(f, dict)
+        }
+        self.assertTrue({"priceFront", "priceMid", "priceBack"} <= perf_fields)
+        admin = {
+            m.get("key"): m.get("superOnly")
+            for m in ((perf_schema.get("menus") or {}).get("admin") or [])
+            if isinstance(m, dict)
+        }
+        for key in ("archive", "orders", "content", "order_reviews"):
+            self.assertIn(key, admin, key)
+            self.assertFalse(admin[key], key)
+
+        cine = _spec("DOM-CINEMA", "影院在线选座购票系统", "")
+        cine_schema = cine.get("schema") or {}
+        self.assertEqual(cine_schema.get("cinemaSkin"), "cinema")
+        cine_order = (cine_schema.get("entities") or {}).get("order") or {}
+        cine_states = cine_order.get("states") or {}
+        self.assertEqual(cine_states.get("pending"), "待取票")
+        self.assertEqual(cine_states.get("completed"), "已观影")
+        self.assertIn("选错场次", cine_order.get("refundReasonOptions") or [])
+        self.assertEqual((cine_schema.get("labels") or {}).get("cinemaNoticeLabel"), "观影须知")
+        cine_names = [f.get("name") for f in cine.get("features") or [] if isinstance(f, dict)]
+        self.assertIn("观影须知勾选", cine_names)
+        self.assertIn("影院退票截止", cine_names)
+
+        meta = _meta_line_order_or_trade()
+        seat_cut = meta.split("库存", 1)[0]
+        self.assertIn("seatOn", seat_cut)
+
+        repo = Path(__file__).resolve().parents[2]
+        for rel in (
+            "skeletons/baseline/backend/src/main/java/com/thesis/service/SeatStore.java",
+            "skeletons/overlays/persistence-jpa/backend/src/main/java/com/thesis/service/SeatStore.java",
+            "skeletons/overlays/persistence-mybatis/backend/src/main/java/com/thesis/service/SeatStore.java",
+        ):
+            text = (repo / rel).read_text(encoding="utf-8")
+            self.assertIn("liveHoldUntil", text, rel)
+            self.assertNotIn("ensurePickupCode", text, rel)
+            self.assertIn("payLater", text, rel)
+            hold = text.split("liveHoldUntil", 1)[1]
+            self.assertIn("holdTimeoutMinutes", hold[:400], rel)
+        for rel in (
+            "skeletons/baseline/backend/src/main/java/com/thesis/capability/OrderStore.java",
+            "skeletons/overlays/persistence-jpa/backend/src/main/java/com/thesis/capability/OrderStore.java",
+            "skeletons/overlays/persistence-mybatis/backend/src/main/java/com/thesis/capability/OrderStore.java",
+        ):
+            text = (repo / rel).read_text(encoding="utf-8")
+            self.assertIn("issueCinemaPickup", text, rel)
+            self.assertIn("取票号不正确", text, rel)
+            self.assertIn("当前状态不可退票", text, rel)
+            self.assertIn("attachSeatPayDeadline", text, rel)
+            self.assertIn("cancelAllowed", text, rel)
+            self.assertIn("cancelAllowed", text, rel)
+        detail = (
+            repo / "skeletons/baseline/frontend/src/views/user/ArchiveItemDetail.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn("priceSpread", detail)
+        self.assertNotIn("分类", detail[detail.find("seatShowFacts"): detail.find("seatShowFacts") + 700])
+        orders = vue_src(repo / "skeletons/baseline/frontend/src/views/user/MyOrders.vue")
+        self.assertIn("cinemaTicketVisible", orders)
+        self.assertIn("payDeadline", orders)
+        self.assertIn("@submit.prevent=\"submitPay\"", orders)
+        self.assertIn("行程有变", orders)
+        admin_vue = (
+            repo / "skeletons/baseline/frontend/src/views/admin/OrdersAdmin.vue"
+        ).read_text(encoding="utf-8")
+        self.assertIn("请输入观众订单上的取票号", admin_vue)
+        seat_map = (repo / "skeletons/baseline/frontend/src/views/SeatMap.vue").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("thumbStyle", seat_map)
+        self.assertIn("seatTierView", seat_map)
+        baked = domain_sql(
+            "DOM-CINEMA",
+            "db_test",
+            capabilities=list(DOMAIN_CAPABILITIES["DOM-CINEMA"]),
+            title="潮汐演艺票务",
+            proposal_text="多主办方入驻 演出 选座",
+        )
+        self.assertIn("price_front", baked)
 
     def test_cinema_t06b(self) -> None:
         out = _spec("DOM-CINEMA", "影院在线选座购票系统", "")

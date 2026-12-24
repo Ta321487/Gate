@@ -1000,6 +1000,9 @@ public final class ArchiveStore {
         patchOptInt(id, patch, "seatCapacity", "seat_capacity");
         patchOptInt(id, patch, "seatRows", "seat_rows");
         patchOptInt(id, patch, "seatCols", "seat_cols");
+        patchOptNum(id, patch, "priceFront", "price_front");
+        patchOptNum(id, patch, "priceMid", "price_mid");
+        patchOptNum(id, patch, "priceBack", "price_back");
         patchOptStr(id, patch, "feeRule", "fee_rule", 64);
         patchOptStr(id, patch, "stylistName", "stylist_name", 32);
         patchOptInt(id, patch, "durationSec", "duration_sec");
@@ -2078,6 +2081,9 @@ public final class ArchiveStore {
         putOptInt(m, rs, "seat_capacity", "seatCapacity");
         putOptInt(m, rs, "seat_rows", "seatRows");
         putOptInt(m, rs, "seat_cols", "seatCols");
+        putOptNum(m, rs, "price_front", "priceFront");
+        putOptNum(m, rs, "price_mid", "priceMid");
+        putOptNum(m, rs, "price_back", "priceBack");
         putOptStr(m, rs, "fee_rule", "feeRule");
         putOptStr(m, rs, "stylist_name", "stylistName");
         putOptInt(m, rs, "duration_sec", "durationSec");

@@ -53,3 +53,12 @@
 }
 .attach-row { display: flex; gap: 8px; width: 100%; align-items: center; }
 .dt-hint { margin: -4px 0 8px; font-size: 12px; color: #909399; line-height: 1.4; }
+.row-poster {
+  display: block;
+  width: 40px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #1e3a5f;
+}
+.row-poster-empty { background: var(--portal-brand, #3b82f6); }
