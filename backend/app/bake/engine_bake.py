@@ -536,7 +536,7 @@ def _bake_project_body(
                 if rows:
                     bits.append(f"{key}={','.join(str(x) for x in rows[:12])}")
             raise RuntimeError(
-                "pack_prune 后 ZIP 最终确认未过（p3lean）："
+                "交付包洁净检查未过 · "
                 + (lean.get("desc") or "")
                 + ((" · " + "; ".join(bits)) if bits else "")
             )

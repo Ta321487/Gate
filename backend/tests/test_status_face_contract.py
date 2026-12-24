@@ -22,6 +22,12 @@ class StatusFaceContractTest(unittest.TestCase):
         self.assertIn("待确认匹配", face)
         self.assertIn("门禁未过", face)
         self.assertIn("生成失败", face)
+        self.assertIn("bakeFailBannerTitle", face)
+        self.assertIn("出包收口未过", face)
+        self.assertIn("布局未过", face)
+        self.assertIn("控件未过", face)
+        self.assertIn("库表未过", face)
+        self.assertIn("构建未过", face)
         self.assertNotIn("生成失败 · 质检未过", face)
         self.assertNotIn("待匹配确认", face)
 

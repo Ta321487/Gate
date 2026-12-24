@@ -5,6 +5,7 @@ import { api, apiErrorMessage, message, confirm, toastApiError } from '../../api
 import { renderMarkdown } from '../../mdRender'
 import { squeezeCjkAlnumSpaces, writeMaterialClipboard } from '../../utils/zhCopy'
 import { softThemeSwatch } from '../../softThemeSwatches.js'
+import { bakeFailBannerTitle } from '../../statusFace.js'
 import { useDefensePpt } from '../../ppt/useDefensePpt.js'
 import {
   CHECKLIST_RESULT,
@@ -963,14 +964,7 @@ const genSuccessBannerHint = computed(() => {
   if (deliveryMark.value === 'ready') return '人工已审过。发出时用页头「下载并发出」。'
   return '机器质检已通过。履约请用页头：直接「标记已发出」，或先「暂存待发」。'
 })
-const failedBannerTitle = computed(() => {
-  const err = String(currentJob.value?.error || '')
-  if (err.includes('质量检查未通过') || err.includes('门禁')) {
-    return '质量检查未通过 · 暂不可下载'
-  }
-  if (err.includes('已取消')) return '任务已取消'
-  return '生成失败 · 暂不可下载'
-})
+const failedBannerTitle = computed(() => bakeFailBannerTitle(currentJob.value?.error))
 
 const deleteBlocked = computed(() => {
   if (!p.value) return true
