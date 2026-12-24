@@ -15,6 +15,7 @@ import re
 from typing import Any
 
 from app.services.proposal import (
+    extract_inline_modules,
     extract_module_lines,
     extract_role_labels,
     extract_table_features,
@@ -93,26 +94,6 @@ _PEEL_CHAPTER = re.compile(
     rf"(.*)$"
 )
 _PEEL_KW = re.compile(rf"^({_TITLE_KW})(.+)$")
-_INLINE_MODULE = re.compile(r"([\u4e00-\u9fffA-Za-z0-9/与及]{2,12}模块)")
-_SKIP_MODULE_NAMES = frozenset(
-    {
-        "功能模块",
-        "系统模块",
-        "业务模块",
-        "各个模块",
-        "相关模块",
-        "主要模块",
-        "以下模块",
-        "上述模块",
-        "本模块",
-        "子模块",
-        "各模块",
-        "等模块",
-        "模块",
-        "关键模块",
-        "核心模块",
-    }
-)
 _TOC_DOT_LEADERS = re.compile(r"[\.·．…‥]{2,}\s*\d*\s*$")
 
 # 标题语义 → 桶（章号不固定；顺序：先丢弃/测试，再摘要/绪论，再需求/设计/实现）
@@ -600,37 +581,6 @@ def coalesce_broken_lines(lines: list[str]) -> list[str]:
         out.append(ln)
         i += 1
     return out
-
-
-def extract_inline_modules(text: str, limit: int = 20) -> list[str]:
-    """全文找「××模块」，不要求独占一行。"""
-    body = _collapse_ws(strip_non_dev_sections(text or ""))
-    out: list[str] = []
-    seen: set[str] = set()
-    for m in _INLINE_MODULE.finditer(body):
-        name = (m.group(1) or "").strip()
-        name = re.sub(r"^[\d\.、)）（\s]+", "", name)
-        if not name or name in _SKIP_MODULE_NAMES or len(name) < 4:
-            continue
-        if name[0] in "各等其该本每此0123456789":
-            continue
-        if re.search(
-            r"(?:分为|包含|其中|以及|定制|使得|采用|集成|自身|代码|更加|便于|分明)",
-            name,
-        ):
-            continue
-        if re.search(r"[在的上等]|各类|[a-z]", name):
-            continue
-        if re.search(r"(?:核心)?功能模块$", name):
-            continue
-        if "、" in name or "，" in name or len(name) > 14:
-            continue
-        if name not in seen:
-            seen.add(name)
-            out.append(name)
-        if len(out) >= limit:
-            break
-    return out[:limit]
 
 
 def _classify_heading(heading: str) -> str:

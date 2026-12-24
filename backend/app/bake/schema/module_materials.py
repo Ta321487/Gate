@@ -811,7 +811,9 @@ def _colon_body_is_module_list(body: str, mods: list[tuple[str, list[str]]]) -> 
     return all(len(name) <= 8 for name, _details in mods)
 
 
-def _identity_spans(flat_one: str) -> list[tuple[int, int, str]]:
+def _identity_spans(
+    flat_one: str, *, allow_colon: bool = True
+) -> list[tuple[int, int, str]]:
     """(body_start, next_head_start, label)。两种句式按出现顺序。"""
     spans: list[tuple[int, int, int, str, str]] = []
     for m in _IDENTITY_SECTION_RE.finditer(flat_one):
@@ -824,7 +826,11 @@ def _identity_spans(flat_one: str) -> list[tuple[int, int, str]]:
             continue
         spans.append((m.start(), m.end(), m.end(), head, "section"))
     occupied = [(a, b) for a, b, _, _, _ in spans]
-    for m in _COLON_IDENTITY_RE.finditer(flat_one):
+    if not allow_colon:
+        colon_iter: list = []
+    else:
+        colon_iter = list(_COLON_IDENTITY_RE.finditer(flat_one))
+    for m in colon_iter:
         head = _strip_identity_head(m.group("label") or "")
         if not _colon_label_ok(head):
             continue
@@ -848,17 +854,19 @@ def parse_identity_modules(
     text: str,
     *,
     schema: dict[str, Any] | None = None,
+    allow_colon: bool = True,
 ) -> list[dict[str, Any]]:
     """从材料正文抽「身份 → 一级模块」；身份名不写死业务词表。
 
     「功能模块划分为」和「患者：…」抽完是同一份结构。抽不到就返回空列表。
+    开题摘要用 allow_colon=False，避免「开题年份：」冒号句灌进功能行。
     """
     raw = (text or "").replace("\r\n", "\n").replace("\r", "\n")
     if not raw.strip():
         return []
     flat = re.sub(r"[ \t]+", "", raw)
     flat_one = re.sub(r"\n+", "", flat)
-    spans = _identity_spans(flat_one)
+    spans = _identity_spans(flat_one, allow_colon=allow_colon)
     if not spans:
         return []
 

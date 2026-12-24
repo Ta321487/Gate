@@ -74,6 +74,44 @@ _LEAVE_FEAT = re.compile(
     r"^(?:\d+\.\d+\s*)?(?:拟解决|关键问题|系统测试|测试计划|进度|预期成果|"
     r"研究方法|技术路线|重点研究|非功能)"
 )
+# 开题功能行上限：身份划分清单常超过 20；与吸收 finalize 32 对齐
+FEATURE_LINE_LIMIT = 32
+_INLINE_MODULE = re.compile(r"([\u4e00-\u9fffA-Za-z0-9/与及]{2,12}模块)")
+_SKIP_MODULE_NAMES = frozenset(
+    {
+        "功能模块",
+        "系统模块",
+        "业务模块",
+        "各个模块",
+        "相关模块",
+        "主要模块",
+        "以下模块",
+        "上述模块",
+        "本模块",
+        "子模块",
+        "各模块",
+        "等模块",
+        "模块",
+        "关键模块",
+        "核心模块",
+    }
+)
+_PROSE_FEAT_LEAD = re.compile(
+    r"(?:本系统|本课题|系统)?"
+    r"(?:将)?(?:主要)?"
+    r"(?:实现了|拟实现(?:以下|下列)?功能|实现下列功能|实现以下功能|"
+    r"功能包括|主要包括|主要功能包括)"
+    r"(?:的)?(?:功能)?[：:]?"
+    r"([^\n。；;]{6,240})"
+)
+_FEAT_LEAD_STRIP = re.compile(
+    r"^(?:本系统|本课题|系统)?(?:将)?(?:主要)?"
+    r"(?:实现了|拟实现|实现下列功能|实现以下功能|功能包括|主要包括)(?:的)?(?:功能)?[：:]?"
+)
+_OPENING_FEAT_JUNK = re.compile(
+    r"(?:研究|本文|本系统|本课题|采用|使得|进行|可以|设计并|"
+    r"Spring|Vue|MySQL|基于)"
+)
 
 
 def _read_docx(path: Path) -> str:
@@ -290,7 +328,7 @@ def strip_non_dev_sections(text: str) -> str:
     return raw
 
 
-def extract_module_lines(text: str, limit: int = 20) -> list[str]:
+def extract_module_lines(text: str, limit: int = FEATURE_LINE_LIMIT) -> list[str]:
     """捞「XXX模块」行——不依赖固定章节标题。"""
     body = strip_non_dev_sections(text)
     out: list[str] = []
@@ -490,7 +528,127 @@ def extract_role_labels(
     return trimmed[:limit]
 
 
-def extract_table_features(text: str, limit: int = 20) -> list[str]:
+def extract_inline_modules(text: str, limit: int = FEATURE_LINE_LIMIT) -> list[str]:
+    """全文找「××模块」，不要求独占一行（开题划分句 / 终稿吸收共用）。"""
+    body = re.sub(r"\s+", "", strip_non_dev_sections(text or ""))
+    out: list[str] = []
+    seen: set[str] = set()
+    for m in _INLINE_MODULE.finditer(body):
+        name = (m.group(1) or "").strip()
+        name = re.sub(r"^[\d\.、)）（\s]+", "", name)
+        if not name or name in _SKIP_MODULE_NAMES or len(name) < 4:
+            continue
+        if name[0] in "各等其该本每此0123456789":
+            continue
+        if re.search(
+            r"(?:分为|包含|其中|以及|定制|使得|采用|集成|自身|代码|更加|便于|分明)",
+            name,
+        ):
+            continue
+        if re.search(r"[在的上等]|各类|[a-z]", name):
+            continue
+        if re.search(r"(?:核心)?功能模块$", name):
+            continue
+        if "、" in name or "，" in name or len(name) > 14:
+            continue
+        if name not in seen:
+            seen.add(name)
+            out.append(name)
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
+def extract_identity_feature_lines(
+    text: str, *, limit: int = FEATURE_LINE_LIMIT
+) -> list[str]:
+    """身份「功能模块划分为」清单——与功能图 parse_identity_modules 同一真源。"""
+    from app.bake.schema.module_materials import parse_identity_modules
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for sec in parse_identity_modules(text or "", allow_colon=False):
+        for mod in sec.get("modules") or []:
+            name = str(mod.get("label") or "").strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            out.append(name)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def _split_opening_enum_chunk(chunk: str) -> list[str]:
+    s = (chunk or "").strip()
+    if not s:
+        return []
+    s = re.sub(r"等(?:核心)?(?:功能|模块)?.*$", "", s)
+    s = re.sub(r"以及", "、", s)
+    s = re.sub(r"(?<=管理)(?:及|和)(?=[\u4e00-\u9fff]{2,12}管理)", "、", s)
+    out: list[str] = []
+    for part in re.split(r"[、，,/]", s):
+        item = re.sub(r"^等+|等+$", "", (part or "").strip()).strip()
+        item = re.sub(r"^(?:以及|及|和)", "", item).strip()
+        if item:
+            out.append(item)
+    return out
+
+
+def _accept_opening_feat_item(item: str) -> str | None:
+    s = re.sub(r"\s+", "", (item or "").strip()).rstrip("。；;")
+    s = re.sub(r"^(?:包括|包含|有)", "", s)
+    if not s or s in _SKIP_MODULE_NAMES or s in ("功能", "系统", "管理"):
+        return None
+    if re.search(r"\d", s) and len(re.sub(r"[\d年月日周]", "", s)) < 2:
+        return None
+    if len(s) < 2 or len(s) > 16:
+        return None
+    if _OPENING_FEAT_JUNK.search(s):
+        return None
+    if re.search(r"(?:其中|分为|划分|本文|进行)", s):
+        return None
+    return s
+
+
+def extract_prose_feature_items(
+    text: str, *, limit: int = FEATURE_LINE_LIMIT
+) -> list[str]:
+    """散文「实现了 A、B、C」——至少两项顿号枚举才收，避免题名句。"""
+    body = strip_non_dev_sections(text or "")
+    out: list[str] = []
+    seen: set[str] = set()
+    for m in _PROSE_FEAT_LEAD.finditer(body):
+        parts = _split_opening_enum_chunk(m.group(1) or "")
+        if len(parts) < 2:
+            continue
+        for part in parts:
+            item = _accept_opening_feat_item(part)
+            if not item or item in seen:
+                continue
+            seen.add(item)
+            out.append(item)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def _merge_feature_sources(*groups: list[str], limit: int = FEATURE_LINE_LIMIT) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for group in groups:
+        for raw in group or []:
+            s = re.sub(r"\s+", "", str(raw or "").strip())
+            if not s or s in seen:
+                continue
+            seen.add(s)
+            out.append(s)
+            if len(out) >= limit:
+                return out
+    return out
+
+
+def extract_table_features(text: str, limit: int = FEATURE_LINE_LIMIT) -> list[str]:
     """Markdown/Wiki 表格式功能清单：| F1 | 交易 | 购物车下单 |"""
     out: list[str] = []
     seen: set[str] = set()
@@ -706,6 +864,20 @@ def summarize_proposal(text: str, hits: list[str] | None = None) -> dict:
                 continue
             if "：" in cleaned and len(cleaned) > 40:
                 continue
+            enum_src = _FEAT_LEAD_STRIP.sub("", cleaned).strip()
+            enum_src = re.sub(r"[（(【].*?[）)】]", "", enum_src)
+            parts = _split_opening_enum_chunk(enum_src)
+            # 编号条目常是一条功能里带顿号细节，不拆；「实现了 A、B」或全是模块/管理才拆
+            lead_enum = bool(_FEAT_LEAD_STRIP.search(cleaned))
+            module_enum = bool(parts) and all(
+                p.endswith("模块") or p.endswith("管理") for p in parts
+            )
+            if "、" in enum_src and len(parts) >= 2 and (lead_enum or module_enum):
+                for part in parts:
+                    item = _accept_opening_feat_item(part)
+                    if item:
+                        feature_lines.append(item)
+                continue
             if cleaned and 4 <= len(cleaned) <= 80:
                 if re.match(r"^[（(][一二三四五六七八九十\d]+[)）]", cleaned) and len(cleaned) <= 12:
                     continue
@@ -720,18 +892,28 @@ def summarize_proposal(text: str, hits: list[str] | None = None) -> dict:
 
     flush_section()
 
+    identity = extract_identity_feature_lines(body)
+    inline = extract_inline_modules(body)
     modules = extract_module_lines(body)
     table_feats = extract_table_features(body)
-    if len(modules) >= 3:
-        feature_lines = modules
+    prose = extract_prose_feature_items(body)
+    # 结构化清单优先：身份划分 / 功能段条目 / 表 / 行内模块；散文只补缺
+    if len(identity) >= 3:
+        feature_lines = _merge_feature_sources(
+            identity, feature_lines, inline, modules, table_feats
+        )
+    elif len(feature_lines) >= 3:
+        feature_lines = _merge_feature_sources(
+            feature_lines, identity, table_feats, inline, modules
+        )
     elif len(table_feats) >= 3:
-        feature_lines = table_feats
+        feature_lines = _merge_feature_sources(
+            table_feats, identity, inline, modules, feature_lines, prose
+        )
     else:
-        merged: list[str] = []
-        for x in modules + table_feats + feature_lines:
-            if x not in merged:
-                merged.append(x)
-        feature_lines = merged
+        feature_lines = _merge_feature_sources(
+            identity, inline, modules, table_feats, feature_lines, prose
+        )
 
     background = ""
     for sec in sections:
@@ -747,14 +929,16 @@ def summarize_proposal(text: str, hits: list[str] | None = None) -> dict:
     return {
         "title": title,
         "background": background[:240],
-        "feature_lines": feature_lines[:20],
+        "feature_lines": feature_lines[:FEATURE_LINE_LIMIT],
         "out_scope_lines": dedupe_out_scope_vs_features(
-            feature_lines[:20], out_lines, limit=12
+            feature_lines[:FEATURE_LINE_LIMIT], out_lines, limit=12
         ),
         "sections": sections[:8],
         "hits": list(hits or []),
         "excerpt": raw[:2000],
         "char_count": len(raw),
         # 与终稿吸收共用：结构扫角色（模块词干 / 列举句 / 端·登录壳）
-        "role_hints": extract_role_labels(body, module_names=modules),
+        "role_hints": extract_role_labels(
+            body, module_names=identity + modules + inline
+        ),
     }
