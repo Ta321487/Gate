@@ -10,6 +10,38 @@
 
 ## 当前主线
 
+### 本会话（2026-12-24）· 域/皮/能力阅读入口
+
+- **做了什么**：新增 [`docs/concept-map.md`](docs/concept-map.md)，并补上第四套字母（挂载档 A 壳底 / B 扫词 / C 加深）。`invariants.md` 的论文图从 3NF 长条拆成小节。话术层文首改为「批已落地，现网在 `ticket_copy_text`」。
+- **你这边**：看不懂划分时先开概念地图。论文图画法查 `invariants.md` 的「论文图」节。
+
+### 本会话（2026-12-24）· 开题功能清单加厚
+
+- **站队**：修工厂。加强 `summarize_proposal`，不上 RAG。
+- **病**：开题摘要只认独占一行的「××模块」、满 3 条就丢掉功能段、硬切 20 行；散文「实现了 A、B、C」收成一条长句。匹配仍看全文，图/摘要偏瘦。
+- **改**：划分清单走功能图已有 `parse_identity_modules`（开题摘要关冒号句，避免「开题年份：」灌行）；行内「××模块」收到 `proposal.extract_inline_modules`（吸收共用）；散文顿号枚举拆短项；上限 32。编号功能条里的顿号细节不拆。
+- **测**：`test_summarize_proposal`、corpus `test_proposal_diff` 相关绿。
+- **你这边**：新上传开题才会用新摘要；已建项要重读材料或再保存。
+- **余**：已按主题提交。`test_all_anchor_packs_ok` / 吸收页 `filterMode` 字面 / `AI_ASSISTANT_HINTS` 与本片无关。
+
+### 本会话（2026-12-24）· 交易 Binder 重写后注记回潮
+
+- **站队**：修工厂。不是新闸。
+- **病**：`scrub_pack_surfaces` 先抹注记，`lean_policy_surface` 再整文件重写 `DomainRuntimeBinder`，注释「空串表示未启用」被写回去，ZIP 最终确认 `p3lean` 红在 `java:config/DomainRuntimeBinder.java`。
+- **改**：生成注释改成学生句。`scrub_pack_surfaces` 与 `close_student_pack_before_gates` 的最后一次写盘都是 `scrub_pack_hygiene`。`appDelivered.js` 文件头不再写「课题交付配置」。
+- **测**：`test_trade_binder_rewrite_is_not_a_factory_note`、`test_generated_policy_comments_are_not_factory_notes` 绿。AppPolicy / TicketPolicy / Binder 生成稿本身不得再含注记。
+- **你这边**：再出一次包。已失败的那次 ZIP 仍是旧注释。失败页头按检查名（出包收口 / 布局 / 控件 / 库表 / 构建），不再一律「生成失败」。当前这题走全部已有检查，不用请假题代替。
+- **余**：已按主题提交。
+
+### 本会话（2026-12-23）· 演艺选座一张订单态
+
+- **站队**：修工厂。不改张香柠当面包。要在学生机上看见，须重出 `DOM-CINEMA` 包。
+- **改**：演艺/影院同一套座位壳。占座沿用第一次 `hold_until`；多主办方确认购票仍是他人已选，付款成功才已售并写出取票码。详情不再叠库存/分类，标题下不重复简介。封面走同一 `coverUrl`。主办方手填取票号核销。退票原因下拉（行程有变、选错场次、重复购票、其他）；未付款只可取消，待取票/已出票只可退票，已观演不可退。前/中/后区票价可改，有高低时演艺货架才显示「起」。
+- **测**：`test_trade_thicken_features` 40 passed；`test_layout_contract` 绿；`test_order_extras`、`test_cinema_c15` 一并绿。
+- **你这边**：工厂改动已擦进 `perf-ticket-seat-app`（jdbc，`mvn -DskipTests compile` 绿）。库 `perf_ticket_seat.cinema_show` 已加 `price_front/mid/back`。20 场 `cover_url` 都有值，海报文件在 `backend/uploads/demo/show-*.jpg`。重启学生后端并刷新页面后再看。单店影院没有待付款，确认购票仍直接出码。
+- **材料**：潮汐 `gf-20261207-111145` 已保存 schema 改成演艺口径（退票原因、观演须知、前中后区票价、余座）。图缓存 `_CACHE_VER=48`，重启工厂后端再打开材料图。
+- **余**：已按主题提交。
+
 ### 本会话（2026-12-23）· 论文图按老师批注收口
 
 - **站队**：修工厂。没有新模块。潮汐 / 超新 / 方木都看工厂图，不改学生 Word，不重关方木。
