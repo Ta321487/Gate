@@ -580,11 +580,11 @@ public class DomainRuntimeBinder implements ApplicationRunner {{
     @Value("${{thesis.after-sale-days:0}}")
     private int afterSaleDays;
 
-    /** 多维分类：开 multi_category 时 yml 为 true，须绑关联表否则 categoryIds 筛会被静默忽略 */
+    /** 是否按多个分类筛选 */
     @Value("${{thesis.multi-category-enabled:false}}")
     private boolean multiCategoryEnabled;
 
-    /** 商品-分类关联表（如 product_category）；空串表示未启用多维 */
+    /** 资料与分类的关联表；不填则不做多分类 */
     @Value("${{thesis.archive-item-category-table:}}")
     private String archiveItemCategoryTable;
 {browse_field}

@@ -299,7 +299,7 @@ def _write_factory_delivered(
         legacy.unlink()
     delivered.write_text(
         "/**\n"
-        " * 课题交付配置（文案 / 菜单 / 能力）。按本课题生成，一般无需手改。\n"
+        " * 本系统的文案、菜单和开关。一般不用改这个文件。\n"
         " */\n"
         f"export const APP_DELIVERED = {json.dumps(payload, ensure_ascii=False, indent=2)}\n",
         encoding="utf-8",

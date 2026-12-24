@@ -1055,9 +1055,12 @@ def scrub_pack_surfaces(
     notes.extend(scrub_pack_themes(workspace, spec))
 
     # AppPolicy / DomainRuntimeBinder：只留本题常量与挂载字段（老师翻 ZIP 问穿）
+    # lean 会整文件重写 Binder，必须在那之后再抹注记，否则「空串表示未启用」一类句子重新进包。
     from app.bake.policy_lean import lean_policy_surface
 
     notes.extend(lean_policy_surface(workspace, spec))
+    # 本函数最后一步必须是洁净抹除。lean 及以后禁止再写学生源码。
+    notes.extend(scrub_pack_hygiene(workspace, spec))
     return notes
 
 
@@ -1113,6 +1116,9 @@ def close_student_pack_before_gates(
 
     for rel in restamp_gov_portal_captions(Path(workspace), spec):
         reseal.setdefault("surface_notes", []).append(f"portal-caption:{rel}")
+    # 断引用、字幕都写完之后再抹一次。这是进 p3lean 前的最后一次写学生源码。
+    for rel in scrub_pack_hygiene(Path(workspace), spec):
+        reseal.setdefault("surface_notes", []).append(f"hygiene-last:{rel}")
     out = dict(prune_stats)
     out["reseal"] = reseal
     # 表面再剪记入 deleted，便于日志

@@ -1166,6 +1166,55 @@ public final class AiBizContext {
             self.assertFalse((fe / "components/PortalSideRail.vue").is_file())
             self.assertEqual(scan_factory_notes_leaks(dest), [])
 
+    def test_trade_binder_rewrite_is_not_a_factory_note(self) -> None:
+        """lean 在注记抹除之后整文件重写 Binder，生成注释不得再触发 p3lean。"""
+        from app.bake.policy_lean import render_trade_domain_binder
+
+        text = render_trade_domain_binder(
+            "com.campus.perf_ticket_seat.config", seat_select=True
+        )
+        self.assertNotIn("空串表示未启用", text)
+        self.assertEqual(scrub_factory_notes_from_source(text), text)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ws"
+            java = dest / "backend/src/main/java/com/campus/perf_ticket_seat/config"
+            java.mkdir(parents=True)
+            (java / "DomainRuntimeBinder.java").write_text(
+                "/** 商品-分类关联表；空串表示未启用多维 */\n"
+                "public class DomainRuntimeBinder {}\n",
+                encoding="utf-8",
+            )
+            (dest / "frontend/src/router").mkdir(parents=True)
+            (dest / "frontend/src/router/index.js").write_text(
+                "export default []\n", encoding="utf-8"
+            )
+            spec = {
+                "domain": "DOM-CINEMA",
+                "capabilities": ["archive", "order_lines", "seat_select"],
+                "schema": {"menus": {"admin": [], "user": []}},
+            }
+            scrub_pack_surfaces(dest, spec)
+            binder = (java / "DomainRuntimeBinder.java").read_text(encoding="utf-8")
+            self.assertIn("SeatStore", binder)
+            self.assertNotIn("空串表示未启用", binder)
+            self.assertEqual(scan_factory_notes_leaks(dest), [])
+
+    def test_generated_policy_comments_are_not_factory_notes(self) -> None:
+        """生成进学生包的类头/字段注释，写出来就不能再靠后补抹除。"""
+        from app.bake.policy_lean import render_trade_domain_binder
+        from app.bake.runtime_policy import render as render_app_policy
+        from app.bake.ticket_policy import render as render_ticket_policy
+
+        samples = (
+            render_app_policy(lean=False),
+            render_ticket_policy(),
+            render_trade_domain_binder(
+                "com.campus.perf_ticket_seat.config", seat_select=True
+            ),
+        )
+        for text in samples:
+            self.assertEqual(scrub_factory_notes_from_source(text), text, text[:240])
+
     def test_lean_gate_summary_counts_full_lists_in_detail(self) -> None:
         """产品化：desc 只报件数；完整路径只在 detail（查看全文弹层）。"""
         with tempfile.TemporaryDirectory() as tmp:
