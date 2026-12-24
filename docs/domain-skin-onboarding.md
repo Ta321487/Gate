@@ -3,7 +3,7 @@
 > **本文只负责**：新增 / 修改 **具名域（`DOM-*`）** 与 **同壳皮（kind / niche / deep skin）** 时，必须同步改到的落点与验收；同一套工序，域是域、皮是皮。  
 > **不负责**：域默认能力表正文（[`domains.md`](./domains.md)）；换皮 ID 进度册（[`domain-skin-gap-analysis.md`](./domain-skin-gap-analysis.md)）；怎么审交付（[`delivery-audit-rules.md`](./delivery-audit-rules.md)）；cap 挂载细则（[`capabilities.md`](./capabilities.md)）。  
 > **纪律**：改工厂登记表与 bake，**禁止**只擦当面学生 ZIP。  
-> **索引**：[README.md](./README.md) · [`domains.md`](./domains.md) 换皮纪律 A/B/C · [`delivery-audit-rules.md`](./delivery-audit-rules.md) §5。
+> **索引**：[README.md](./README.md) · **词分不清**：[concept-map.md](./concept-map.md) · [`domains.md`](./domains.md) 换皮纪律 A/B/C · [`delivery-audit-rules.md`](./delivery-audit-rules.md) §5。
 
 ---
 

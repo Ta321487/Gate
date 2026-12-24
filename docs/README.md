@@ -3,8 +3,9 @@
 > **本文只负责**：专题导航（一文一事）。  
 > **产品总览 / 启动**：[../README.md](../README.md) · **新对话交接**：[../HANDOFF.md](../HANDOFF.md)
 
-每个专题只承载一种叙事；不要把能力表、审计红灯、开题对照写进同一文件。  
-**薄壳**（不另起厚 DOM 包）≠ **功能稀薄**（密功能看地图与 thicken）；术语见 [`domains.md`](./domains.md)。
+看不懂域、皮、能力、功能，或分不清三套「A/B/C」：先读 [**概念地图**](./concept-map.md)。下面是按专题排列的账本。
+
+每个专题只承载一种叙事；不要把能力表、审计红灯、开题对照写进同一文件。
 
 ---
 
@@ -12,6 +13,7 @@
 
 | 文档 | 何时读 | 状态 |
 |------|--------|------|
+| [concept-map.md](./concept-map.md) | **域 / 皮 / 能力 / 功能**怎么分，三套编号各指什么，下一本打开哪份 | 入口 |
 | [product-form-maturity.md](./product-form-maturity.md) | **内部工具 → 软件公司级产品**：成熟度；**整厂**产品形态 §2.4.5（W1～W15）；构图 §2.5；§4·P；用语 O | 活表 · 形态 `整厂产品形态` · 构图 `收卡片墙` |
 | [console-product-surface.md](./console-product-surface.md) | **运营台构图 / 收卡片墙**：S1～S7、V1～V8；与 §2.4 交互层分离 | 手册已齐 · UI 待令 |
 | [glossary.md](./glossary.md) | 旧绰号 → 标准名（O1） | 控制台主路径已跟 |
@@ -19,7 +21,7 @@
 | [capabilities.md](./capabilities.md) | 查 **cap id** 与挂载口径（域默认 / 开题才挂 / 壳附带） | 活表 |
 | [domains.md](./domains.md) | 查 `DOM-*` 分组（**A～F 具名 → G 真交叉 → H 兜底**）与**域默认**能力组合、GENERIC/ARCH、Path B | 活表 |
 | [difficulty-tiers.md](./difficulty-tiers.md) | 开题可写到哪一层（L0–L3）、加价边界 | 活表 |
-| [invariants.md](./invariants.md) | 库表 6–15、总管/子管/员工槽位、学生端持久化 | 活表 |
+| [invariants.md](./invariants.md) | 库表 6–15、3NF、论文图口径、总管/子管/员工槽位、学生端持久化 | 活表 |
 | [tech-stack-delivery.md](./tech-stack-delivery.md) | 技术栈轴出包契约（jdbc/mybatis/jpa、Security 等） | 细则档案 |
 | [redis-delivery.md](./redis-delivery.md) | 学生包 **Redis** 接入落点（Session 交齐；全域横切；扫词/叠层/门禁） | 规划册 · 未落地 |
 | [ai-assistant-delivery.md](./ai-assistant-delivery.md) | 学生包 AI 助手岛交付契约 | 细则档案 |
@@ -53,7 +55,7 @@
 | [soft-fail-scan.md](./soft-fail-scan.md) | 静默失败 /「不对接＝免做」扫描 | 已收口清单 |
 | [staff-posts-cross-domain.md](./staff-posts-cross-domain.md) | 跨域通用岗位 · 岗↔界面审计 | 梳理表 |
 | [immersion-corners.md](./immersion-corners.md) | 沉浸感边角（毕设加分，非门禁） | 非强制清单 |
-| [surface-lexicon-design.md](./surface-lexicon-design.md) | 话术层（Surface Lexicon）设计与批次 | 设计稿；批 A/B/C 已落地见 HANDOFF |
+| [surface-lexicon-design.md](./surface-lexicon-design.md) | 话术层设计记录（现网 `ticket_copy_text` + `schema["lex"]`） | 批 A/B/C 已落地；下文是设计过程 |
 | [factory-asset-catalogs.md](./factory-asset-catalogs.md) | **工厂可维护资产台**（词表同构：状态话术/字典/演示剧本等） | 方向册 · 未开工 · parked **q** |
 | [role-boundary-copy-batch.md](./role-boundary-copy-batch.md) | **换开题抗性诚实账** + **角色边界（L4）**按域族收成结构闸 | 批次册 · §0 常读；`trade`～`fallback` **十组已齐**；L2/L5 仍是长尾 |
 | [pack-overrides.md](./pack-overrides.md) | **出包微调（Overrides）**：八张材料手调、重 bake 重放、UI 定稿、闸与现网统一 | **P0～P3 已推送**；手调类图重叠去簇不回写盘（P0 验收） |

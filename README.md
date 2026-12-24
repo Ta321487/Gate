@@ -17,7 +17,7 @@
 
 **产品定位**：Single-operator——本机单人/双人使用；不承诺多路预览与多租户。推荐最多 **3 路**学生包预览同时运行（`GF_PREVIEW_MAX_RUNNING`，超限拒绝并说明）。
 
-成熟度与用语：[`docs/product-form-maturity.md`](./docs/product-form-maturity.md) · [`docs/glossary.md`](./docs/glossary.md) · [`docs/release-checklist.md`](./docs/release-checklist.md)。
+成熟度与用语：[`docs/product-form-maturity.md`](./docs/product-form-maturity.md) · [`docs/glossary.md`](./docs/glossary.md) · [`docs/release-checklist.md`](./docs/release-checklist.md)。域、皮、能力、功能怎么分：[`docs/concept-map.md`](./docs/concept-map.md)。
 
 ### 对外能力目录（三态 · 摘要）
 

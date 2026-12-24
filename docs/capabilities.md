@@ -2,7 +2,7 @@
 
 > **本文只负责**：接题可认的 **cap id**、挂载口径（域默认 / 开题才挂 / 壳附带）与壳/附加能力表；对齐 `capabilities.py`。  
 > **不负责**：按域罗列开题密功能与待补（[`opening-feature-delivery-map.md`](./opening-feature-delivery-map.md)）；DOM 分组（[`domains.md`](./domains.md)）。  
-> **交接**：[HANDOFF.md](../HANDOFF.md) · **总览**：[README.md](../README.md) · **索引**：[README.md](./README.md)
+> **交接**：[HANDOFF.md](../HANDOFF.md) · **总览**：[README.md](../README.md) · **索引**：[README.md](./README.md) · **词分不清**：[concept-map.md](./concept-map.md)
 
 ---
 

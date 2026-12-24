@@ -1,6 +1,7 @@
 # 开题对齐门禁（登记开关双向对上）
 
 > **本文只负责**：壳底白名单 + B 扫词对照 + C cap 对照；门禁口径。  
+> **字母**：这里的 A/B/C 是挂载档，见 [`concept-map.md`](./concept-map.md)。不是目录组，也不是换皮分层。  
 > **不负责**：开题全文 vs 页面全文匹配；既有模块缺口闸（[`opening_align.py`](../backend/app/bake/features/opening_align.py)）。  
 > **状态**：交易族 + **借用** + **跟进** + **报修** + **报名** + **审批** + **预约** + **内容** + **互动** A 白名单 · **B+C 门禁已齐**（#3+#4 全族收口）。  
 > **索引**：[parked-work.md](./parked-work.md) · [`trade-thicken-batch.md`](./trade-thicken-batch.md) §0.3 · 各组 `*_thicken.py`

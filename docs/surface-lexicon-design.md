@@ -1,9 +1,8 @@
-# 话术层（Surface Lexicon）设计方案
+# 话术层（Surface Lexicon）设计记录
 
-> **状态：设计稿，待评审**（本次未改任何代码）
-> 触发事件：`gate_e2e` 交付质量摘要连续两轮 fail
-> 关联：`docs/delivery-audit-rules.md`、`docs/domain-skin-gap-analysis.md`、`docs/domains.md`
-> 实现位置（现网）：`backend/app/services/delivery_review.py`
+> **现在以代码为准。** 批 A/B/C 已落地（搁置台账碎另案 **e**）。下文仍是当时的设计过程，开头曾经写「待评审、本次未改代码」，那句已过时。  
+> **现网**：话术槽位在 `backend/app/bake/ticket_copy_text.py`（`schema["lex"]`，由 `followup_domain_schema()` 写入）。跨域词门禁在 `backend/app/bake/domain_vocab.py`。没有单独的 `surface_lexicon.py`。  
+> 触发事件：`gate_e2e` 交付质量摘要连续两轮 fail。关联：[`delivery-audit-rules.md`](./delivery-audit-rules.md)、[`domain-skin-gap-analysis.md`](./domain-skin-gap-analysis.md)、[`domains.md`](./domains.md)。
 
 ---
 

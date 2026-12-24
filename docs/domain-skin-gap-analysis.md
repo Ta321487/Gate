@@ -6,7 +6,7 @@
 > **开题密功能对照**：[`opening-feature-delivery-map.md`](./opening-feature-delivery-map.md)。  
 > **领域组表**：[`domains.md`](./domains.md)。  
 > 对照：`domains_catalog/`、`scene_scan.py`；交接见 [../HANDOFF.md](../HANDOFF.md)。  
-> **索引**：[README.md](./README.md)。  
+> **索引**：[README.md](./README.md) · **词分不清**：[concept-map.md](./concept-map.md)。  
 > 文档日期：2026-09-07（§9 回写 M-23/S-75～81/P-31～32；P-01～P-08 复审已齐）。
 
 ---

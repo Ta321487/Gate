@@ -3,7 +3,7 @@
 > **本文只负责**：具名 `DOM-*` 分组（bake 目录 A–H）、各域**默认**能力组合、GENERIC/ARCH 兜底绑壳（**仅** H；真交叉落点见 G）、Path B 白名单与答辩口径。  
 > **不负责**：开题密功能全表 / 待补清单（[`opening-feature-delivery-map.md`](./opening-feature-delivery-map.md)）；cap 挂载细则（[`capabilities.md`](./capabilities.md)）；换皮 ID 册（[`domain-skin-gap-analysis.md`](./domain-skin-gap-analysis.md)）；**新增/修改域或皮改哪些文件**（[`domain-skin-onboarding.md`](./domain-skin-onboarding.md)）；组 UI 表面选型（[`domain-group-ui-styles.md`](./domain-group-ui-styles.md)）；UI 观感加厚进度（[`ui-look-thicken-batch.md`](./ui-look-thicken-batch.md)）。  
 > **口径**：具名域 bake 真源 = 能力矩阵；`ARCH-*` 不替代 `DOM-*`，也不表达技术栈 spine。  
-> **交接**：[HANDOFF.md](../HANDOFF.md) · **总览**：[README.md](../README.md) · **索引**：[README.md](./README.md)
+> **交接**：[HANDOFF.md](../HANDOFF.md) · **总览**：[README.md](../README.md) · **索引**：[README.md](./README.md) · **词分不清**：[concept-map.md](./concept-map.md)
 
 ---
 

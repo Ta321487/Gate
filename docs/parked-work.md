@@ -26,7 +26,9 @@
 | **可交互控件** | 全包选型；下拉可筛选、禁造库外值；无免检区 | [`form-controls.md`](./form-controls.md) | **C0～C5 已齐**；`BASELINE_KNOWN_CONTROLS` 空 |
 | **全域 UI 诊断** | 68 域 × `L`布局/`C`控件 勾选台账；不写细则正文 | [`ui-domain-diagnosis.md`](./ui-domain-diagnosis.md) | **68 双 OK**（共享 L 消红已入账） |
 
-### #3 / #4 与 ABC（要扩展到全族）
+### #3 / #4 与 ABC（挂载档，全族已收口）
+
+这套 A/B/C 是**挂载档**（壳底 / 扫词开 / 能力加深），不是 [`domains.md`](./domains.md) 的目录字母，也不是换皮分层。对照见 [`concept-map.md`](./concept-map.md)。
 
 | 档 | 含义 | #3 迁档 | #4 门禁 |
 |----|------|---------|---------|
