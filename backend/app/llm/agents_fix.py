@@ -167,7 +167,7 @@ async def run_fix_agent(
         return False, "骨架不完整"
 
     await _status("正在编译后端，大约需要 1～3 分钟…")
-    # mvn compile 可长达数分钟，必须进线程，否则工厂 API 整体假死
+    # mvn 是子进程，线程里等即可（不占 GIL）。纯 Python 重活走 run_cpu。
     compile_ok, log = await asyncio.to_thread(_mvn_compile, workspace)
     if not (rt.stage_on("auto_fix") and rt.configured):
         if compile_ok:
@@ -228,10 +228,12 @@ async def run_fix_agent(
             f"fix#{i+1} ok={res.ok} {format_usage_detail(res)}",
         )
         # 仅重放交付配置，不写业务源码
+        from app.services.cpu_offload import run_cpu
+
         try:
-            await asyncio.to_thread(emit_schema_to_workspace, workspace, spec)
+            await run_cpu(emit_schema_to_workspace, workspace, spec)
         except Exception:  # noqa: BLE001
-            await asyncio.to_thread(llm_fill_islands, workspace, spec, True)
+            await run_cpu(llm_fill_islands, workspace, spec, True)
         await _status(f"正在重新编译（第 {i + 1} 轮）…")
         compile_ok, last = await asyncio.to_thread(_mvn_compile, workspace)
         if compile_ok:

@@ -715,6 +715,10 @@ def write_thesis_diagram_audit(workspace: Path, report: dict[str, Any]) -> Path:
     return path
 
 
+def _audit_sync(workspace: Path) -> tuple[list, dict]:
+    return collect_deterministic_findings(workspace), build_thesis_diagram_evidence(workspace)
+
+
 async def run_thesis_diagram_audit(
     db: AsyncSession,
     rt: LlmRuntime,
@@ -723,8 +727,10 @@ async def run_thesis_diagram_audit(
     workspace: Path,
 ) -> dict[str, Any]:
     """手动对账：确定性 + 可选 LLM；不改 model。"""
-    det = collect_deterministic_findings(workspace)
-    evidence = build_thesis_diagram_evidence(workspace)
+    from app.services.cpu_offload import run_cpu
+
+    await db.commit()
+    det, evidence = await run_cpu(_audit_sync, workspace)
 
     llm_skip = ""
     if not rt.configured:

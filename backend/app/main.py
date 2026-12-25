@@ -121,6 +121,9 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         await stop_runtime_reconcile()
+        from app.services.cpu_offload import shutdown_cpu_offload
+
+        shutdown_cpu_offload()
 
 
 # Swagger 分组顺序；tags 真挂在各 APIRouter 上（禁止 OpenAPI 事后改写）

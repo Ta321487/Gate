@@ -684,18 +684,24 @@ def verify_round(
     }
 
 
-def finalize_pack(
-    project: Project,
-    workspace: Path,
-    zip_path: Path,
-    *,
-    is_repack: bool = False,
-) -> dict[str, Any]:
-    """打 ZIP 并记 workspace 指纹；首包与合卷共用。"""
+def finalize_pack_files(workspace: Path, zip_path: Path) -> str:
+    """打 ZIP 并算指纹。不碰 ORM，可放进子进程。"""
     from app.services.jobs import pack_zip
 
     pack_zip(workspace, zip_path)
-    ws_hash = workspace_delivery_hash(workspace)
+    return workspace_delivery_hash(workspace)
+
+
+def apply_finalized_pack(
+    project: Project,
+    workspace: Path,
+    zip_path: Path,
+    ws_hash: str,
+    *,
+    is_repack: bool = False,
+) -> dict[str, Any]:
+    """ZIP 已落盘后，把指纹写回复审状态。"""
+    _ = workspace
     if is_repack:
         record_repack(project)
     else:
@@ -715,6 +721,20 @@ def finalize_pack(
     except Exception:  # noqa: BLE001
         pass
     return {"workspace_hash": ws_hash, "zip_path": str(zip_path)}
+
+
+def finalize_pack(
+    project: Project,
+    workspace: Path,
+    zip_path: Path,
+    *,
+    is_repack: bool = False,
+) -> dict[str, Any]:
+    """打 ZIP 并记 workspace 指纹；首包与合卷共用。"""
+    ws_hash = finalize_pack_files(workspace, zip_path)
+    return apply_finalized_pack(
+        project, workspace, zip_path, ws_hash, is_repack=is_repack
+    )
 
 
 def repack_project(project: Project, workspace: Path, zip_path: Path) -> dict[str, Any]:

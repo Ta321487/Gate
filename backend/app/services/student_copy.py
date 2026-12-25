@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 from typing import Any
 
 from app.bake.domain_schema import (
@@ -17,16 +18,12 @@ from app.models import Project
 from app.services import projects as project_svc
 
 
-def scrub_project_student_copy(project: Project) -> dict[str, Any]:
-    """emit（schema scrub）+ Vue 清洗 + 抹工厂注记 + 补裁壳件；重算门禁。
+def prepare_student_copy_scrub(ws: Path, spec: dict[str, Any]) -> dict[str, Any]:
+    """洗盘并重算门禁。不碰 ORM，可放进子进程。"""
+    from pathlib import Path as _Path
 
-    点按钮后须能过 p3copy / p3lean（注记与 PortalSideRail 壳件），不必为此重 bake。
-    """
-    ws, reason = project_svc.workspace_or_reason(project)
-    if reason or ws is None:
-        raise ValueError(reason or "无工作区")
-
-    spec = dict(project.spec or {})
+    ws = _Path(ws)
+    spec = dict(spec or {})
     # 壳件裁剪认 shell_nav_style；工作区 spec.json 常比 ORM 更全
     disk_spec = ws / "spec.json"
     if disk_spec.is_file():
@@ -64,23 +61,17 @@ def scrub_project_student_copy(project: Project) -> dict[str, Any]:
     cleaned = json.loads(disk.read_text(encoding="utf-8")) if disk.is_file() else dict(
         spec.get("schema") or {}
     )
-    project.spec = {**spec, "schema": copy.deepcopy(cleaned)}
-    project_svc.touch_json_fields(project, "spec")
-
+    new_spec = {**spec, "schema": copy.deepcopy(cleaned)}
     # 以洗后实盘为准重算；不要沿用旧 gates 详情
-    fresh = evaluate_domain_gates(ws, project.spec if isinstance(project.spec, dict) else {})
-    project.checklist = list(fresh.get("checklist") or [])
-    project.gates = {k: copy.deepcopy(v) for k, v in fresh.items() if k != "checklist"}
-    project_svc.touch_json_fields(project, "checklist", "gates")
-
-    if project.zip_path:
-        project.zip_ready = False
-
-    downloadable = project_svc.gates_allow_delivery(project.gates)
-    copy_gate = (project.gates or {}).get("p3copy") or {}
-    sem_gate = (project.gates or {}).get("p3s") or {}
-    lean_gate = (project.gates or {}).get("p3lean") or {}
+    fresh = evaluate_domain_gates(ws, new_spec)
+    gates = {k: copy.deepcopy(v) for k, v in fresh.items() if k != "checklist"}
+    copy_gate = gates.get("p3copy") or {}
+    sem_gate = gates.get("p3s") or {}
+    lean_gate = gates.get("p3lean") or {}
     return {
+        "spec": new_spec,
+        "checklist": list(fresh.get("checklist") or []),
+        "gates": gates,
         "written": written[:40],
         "copy_ok": bool(copy_gate.get("ok")),
         "copy_desc": str(copy_gate.get("desc") or ""),
@@ -92,6 +83,32 @@ def scrub_project_student_copy(project: Project) -> dict[str, Any]:
         "lean_desc": str(lean_gate.get("desc") or ""),
         "notes_scrubbed": notes[:20],
         "chrome_pruned": chrome[:10],
-        "zip_ready": bool(project.zip_ready and downloadable),
-        "download_blocked_reason": project_svc.delivery_block_reason(project),
     }
+
+
+def apply_student_copy_scrub(project: Project, prepared: dict[str, Any]) -> dict[str, Any]:
+    """把子进程洗完的 spec/门禁写回项目行。"""
+    project.spec = prepared.get("spec") if isinstance(prepared.get("spec"), dict) else {}
+    project_svc.touch_json_fields(project, "spec")
+    project.checklist = list(prepared.get("checklist") or [])
+    project.gates = prepared.get("gates") if isinstance(prepared.get("gates"), dict) else {}
+    project_svc.touch_json_fields(project, "checklist", "gates")
+    if project.zip_path:
+        project.zip_ready = False
+    downloadable = project_svc.gates_allow_delivery(project.gates)
+    out = {k: v for k, v in prepared.items() if k not in ("spec", "checklist", "gates")}
+    out["zip_ready"] = bool(project.zip_ready and downloadable)
+    out["download_blocked_reason"] = project_svc.delivery_block_reason(project)
+    return out
+
+
+def scrub_project_student_copy(project: Project) -> dict[str, Any]:
+    """emit（schema scrub）+ Vue 清洗 + 抹工厂注记 + 补裁壳件；重算门禁。
+
+    点按钮后须能过 p3copy / p3lean（注记与 PortalSideRail 壳件），不必为此重 bake。
+    """
+    ws, reason = project_svc.workspace_or_reason(project)
+    if reason or ws is None:
+        raise ValueError(reason or "无工作区")
+    prepared = prepare_student_copy_scrub(ws, dict(project.spec or {}))
+    return apply_student_copy_scrub(project, prepared)

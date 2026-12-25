@@ -13,6 +13,7 @@ from app.llm.unit_flow.merge import FillMergeResult, apply_unit_results_to_works
 from app.llm.unit_flow.models import DeliveryPlan, FlowRunSummary, UnitStatus
 from app.llm.unit_flow.planner import build_delivery_plan
 from app.llm.unit_flow.runner import _emit, run_plan_units, save_plan_artifact, save_run_artifact
+from app.services.cpu_offload import run_cpu
 from app.services.proposal import load_merged_proposal_text
 
 EventCallback = Callable[[dict[str, Any]], Awaitable[None] | None]
@@ -55,6 +56,36 @@ def format_fill_step_meta(summary: FlowRunSummary, *, accept: Any = None) -> str
     return " · ".join(parts)
 
 
+def _sync_prepare_plan(
+    workspace: Path,
+    spec: dict[str, Any],
+    source_path: str | None,
+) -> tuple[str, DeliveryPlan]:
+    proposal_text = ""
+    if source_path:
+        try:
+            proposal_text = load_merged_proposal_text(source_path)
+        except Exception:  # noqa: BLE001
+            proposal_text = ""
+    plan = build_delivery_plan(workspace, spec, proposal_text)
+    save_plan_artifact(workspace, plan)
+    return proposal_text, plan
+
+
+def _sync_merge_fill(
+    workspace: Path,
+    spec: dict[str, Any],
+    results: list,
+    llm_enabled: bool,
+) -> FillMergeResult:
+    return apply_unit_results_to_workspace(
+        workspace,
+        spec,
+        results,
+        llm_enabled=llm_enabled,
+    )
+
+
 async def run_fill_pipeline(
     db: AsyncSession,
     *,
@@ -69,15 +100,10 @@ async def run_fill_pipeline(
     llm_rt: LlmRuntime | None = None,
 ) -> FlowRunSummary:
     """一键生成 step「业务配置填充」唯一实现。"""
-    proposal_text = ""
-    if source_path:
-        try:
-            proposal_text = load_merged_proposal_text(source_path)
-        except Exception:  # noqa: BLE001
-            proposal_text = ""
-
-    plan = build_delivery_plan(workspace, spec, proposal_text)
-    save_plan_artifact(workspace, plan)
+    await db.commit()
+    _proposal_text, plan = await run_cpu(
+        _sync_prepare_plan, workspace, spec, source_path
+    )
     await _emit(
         on_event,
         {
@@ -109,11 +135,13 @@ async def run_fill_pipeline(
 
     merge_result: FillMergeResult | None = None
     if merge:
-        merge_result = apply_unit_results_to_workspace(
+        await db.commit()
+        merge_result = await run_cpu(
+            _sync_merge_fill,
             workspace,
             spec,
             summary.results,
-            llm_enabled=llm_enabled,
+            llm_enabled,
         )
         summary.merged = merge_result.ok
         summary.merge_result = merge_result

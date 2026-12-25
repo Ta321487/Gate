@@ -185,7 +185,9 @@ async def system_layout_gate():
     """基线台账对账与结构契约摘要。全表视觉检测不在本接口执行，见返回字段 smoke。"""
     from app.bake.layout_gate_status import layout_gate_snapshot
 
-    data = await asyncio.to_thread(layout_gate_snapshot)
+    from app.services.cpu_offload import run_cpu
+
+    data = await run_cpu(layout_gate_snapshot)
     return ApiOk(ok=bool(data.get("ok")), message=str(data.get("summary") or ""), data=data)
 
 
@@ -199,7 +201,9 @@ async def system_form_controls_gate():
     """基线 C1～C3 控件契约摘要。出包另挂 p3controls，见返回字段 bake。"""
     from app.bake.form_controls_gate_status import form_controls_gate_snapshot
 
-    data = await asyncio.to_thread(form_controls_gate_snapshot)
+    from app.services.cpu_offload import run_cpu
+
+    data = await run_cpu(form_controls_gate_snapshot)
     return ApiOk(ok=bool(data.get("ok")), message=str(data.get("summary") or ""), data=data)
 
 

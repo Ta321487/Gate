@@ -67,35 +67,43 @@ def _ensure_diagram_export_ok(model: dict | None) -> None:
         raise HTTPException(400, str(e)) from e
 
 
+def _schema_api_payload(ws: Path, db_name: str) -> dict:
+    """库表结构载荷。不碰 ORM，可放进子进程。"""
+    from app.bake.schema.er import collect_english_gaps, count_er_gaps, load_schema_model
+    from app.bake.schema.schema_thesis_export import schema_table_summary
+
+    model = load_schema_model(ws)
+    if not model:
+        return {}
+    return {
+        "db_name": db_name,
+        "path": "sql/schema.sql",
+        **model,
+        "table_summary": schema_table_summary(model),
+        "er_gap_count": count_er_gaps(collect_english_gaps(model)),
+    }
+
+
+async def _away(db: AsyncSession, fn, /, *args, **kwargs):
+    """重计算放子进程，并先结束本请求读事务，免得占住库把别的页面拖死。"""
+    from app.services.cpu_offload import run_cpu
+    from app.services.project_projection import release_read_transaction
+
+    await release_read_transaction(db)
+    return await run_cpu(fn, *args, **kwargs)
+
+
 @router.get("/{project_id}/schema", summary="库表结构")
 async def get_schema(project_id: str, db: AsyncSession = Depends(get_db)):
     """表结构 + 推断联系（供产物页展示）。"""
-    from app.bake.schema.er import collect_english_gaps, count_er_gaps, load_schema_model
-    from app.bake.schema.schema_thesis_export import schema_table_summary
-    from app.services.project_projection import release_read_transaction
-
     t0 = time.perf_counter()
     p = await db.get(Project, project_id)
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
     db_name = p.db_name
-    # P10：放读事务再扫盘；to_thread 免与 modules/PPT 并行时堵事件循环
-    await release_read_transaction(db)
-
-    def _load() -> dict:
-        model = load_schema_model(ws)
-        if not model:
-            return {}
-        return {
-            "db_name": db_name,
-            "path": "sql/schema.sql",
-            **model,
-            "table_summary": schema_table_summary(model),
-            "er_gap_count": count_er_gaps(collect_english_gaps(model)),
-        }
-
-    out = await asyncio.to_thread(_load)
+    # 扫盘与拼摘要进子进程，不占事件循环
+    out = await _away(db, _schema_api_payload, ws, db_name or "")
     if not out:
         raise HTTPException(404, "未找到 sql/schema.sql")
     logger.info(
@@ -126,14 +134,14 @@ async def get_thesis_db_export(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = load_schema_model(ws)
+    model = await _away(db, load_schema_model, ws)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
     model = dict(model)
     model["title"] = p.title or ""
     sql_path = ws / "sql" / "schema.sql"
     sql = sql_path.read_text(encoding="utf-8", errors="ignore") if sql_path.is_file() else ""
-    payload = render_thesis_db_export(
+    payload = await _away(db, render_thesis_db_export, 
         model, db_name=str(p.db_name or ""), type_paren=bool(type_paren)
     )
     try:
@@ -169,7 +177,7 @@ async def get_thesis_db_export_docx(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = load_schema_model(ws)
+    model = await _away(db, load_schema_model, ws)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
     model = dict(model)
@@ -177,12 +185,12 @@ async def get_thesis_db_export_docx(
     sql_path = ws / "sql" / "schema.sql"
     sql = sql_path.read_text(encoding="utf-8", errors="ignore") if sql_path.is_file() else ""
     # 同源闸仍走 JSON 导出的表名清单
-    payload = render_thesis_db_export(model, db_name=str(p.db_name or ""))
+    payload = await _away(db, render_thesis_db_export, model, db_name=str(p.db_name or ""))
     try:
         assert_export_homology(payload, sql=sql)
     except AssertionError as e:
         raise HTTPException(500, f"库表论文导出同源失败：{e}") from e
-    data = render_physical_design_docx(model, db_name=str(p.db_name or ""))
+    data = await _away(db, render_physical_design_docx, model, db_name=str(p.db_name or ""))
     fname = f"{project_id}-物理设计表.docx"
     return Response(
         content=data,
@@ -216,7 +224,7 @@ async def get_er(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_er(ws, mode=mode, entity=entity, display=display)
+    model = await _away(db, pack_er, ws, mode=mode, entity=entity, display=display)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
     return {
@@ -254,7 +262,7 @@ async def put_er_view(
         from app.bake.schema.diagram_geom_health import audit_er_svg_geom
         from app.bake.schema.er import apply_er_display_mode, load_schema_model, normalize_er_display
 
-        model = load_schema_model(ws)
+        model = await _away(db, load_schema_model, ws)
         if not model:
             raise HTTPException(404, "未找到 sql/schema.sql")
         model = apply_er_display_mode(model, normalize_er_display(display))
@@ -262,7 +270,7 @@ async def put_er_view(
         if not svg_in:
             raise HTTPException(400, "没有可整理的图，请先打开总图")
         try:
-            new_svg = reroute_er_from_svg(model, svg_in, mode=mode, entity=entity)
+            new_svg = await _away(db, reroute_er_from_svg, model, svg_in, mode=mode, entity=entity)
             saved = save_user_svg(ws, mode, entity, new_svg, display=display)
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
@@ -416,7 +424,7 @@ async def download_er_svg(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_er(ws, mode=mode, entity=entity, display=display)
+    model = await _away(db, pack_er, ws, mode=mode, entity=entity, display=display)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
     _ensure_diagram_export_ok(model)
@@ -452,7 +460,7 @@ async def download_er_drawio(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_er(ws, mode=mode, entity=entity, display=display)
+    model = await _away(db, pack_er, ws, mode=mode, entity=entity, display=display)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
     _ensure_diagram_export_ok(model)
@@ -489,7 +497,7 @@ async def download_er_parts_drawio(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    seed = pack_er(ws, mode="total", display=display)
+    seed = await _away(db, pack_er, ws, mode="total", display=display)
     if not seed:
         raise HTTPException(404, "未找到 sql/schema.sql")
     _ensure_diagram_export_ok(seed)
@@ -512,7 +520,7 @@ async def download_er_parts_drawio(
         raise HTTPException(404, "没有可导出的概念实体")
     models: list[dict] = []
     for ent in entities:
-        model = pack_er(ws, mode="part", entity=ent, display=display)
+        model = await _away(db, pack_er, ws, mode="part", entity=ent, display=display)
         if not model:
             continue
         _ensure_diagram_export_ok(model)
@@ -550,7 +558,7 @@ async def download_er_mmd(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_er(ws, mode=mode, entity=entity, display=display)
+    model = await _away(db, pack_er, ws, mode=mode, entity=entity, display=display)
     if not model:
         raise HTTPException(404, "未找到 sql/schema.sql")
     _ensure_diagram_export_ok(model)
@@ -631,7 +639,6 @@ async def get_modules(
     """按身份（材料优先）或按业务推导功能模块树；响应含 ``svg``（单请求）。"""
     from app.bake.schema.diagram_pack import pack_modules
     from app.llm.function_list_align import align_cache_fresh
-    from app.services.project_projection import release_read_transaction
     from app.services.proposal import load_merged_proposal_text
 
     t0 = time.perf_counter()
@@ -642,15 +649,15 @@ async def get_modules(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     # 对照缓存命中则跳过 LLM 入口（省 load_llm_runtime 占连接）；未命中/force 再对齐
     need_align = force or not align_cache_fresh(ws, prop or "")
     if need_align:
         await _ensure_function_align(db, p, ws, prop)
-    await release_read_transaction(db)
-    model = await asyncio.to_thread(
+    model = await _away(
+        db,
         pack_modules,
         ws,
         layout=layout,
@@ -735,13 +742,13 @@ async def get_impl_shots(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     # 仅 force 时对齐/重算；轮询齐度不得每次打 LLM/写工作区，否则 Vite 预览会反复热更
     if force:
         await _ensure_function_align(db, p, ws, prop)
-    model = pack_modules(
+    model = await _away(db, pack_modules, 
         ws,
         layout=layout,
         expand_details=expand_details,
@@ -808,11 +815,11 @@ async def capture_impl_shots_api(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
-    model = pack_modules(
+    model = await _away(db, pack_modules, 
         ws,
         layout=layout,
         expand_details=expand_details,
@@ -939,12 +946,12 @@ async def download_modules_svg(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     layout_n = normalize_module_layout(layout)
-    model = pack_modules(
+    model = await _away(db, pack_modules, 
         ws,
         layout=layout_n,
         expand_details=expand_details,
@@ -988,12 +995,12 @@ async def download_modules_drawio(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     layout_n = normalize_module_layout(layout)
-    model = pack_modules(
+    model = await _away(db, pack_modules, 
         ws,
         layout=layout_n,
         expand_details=expand_details,
@@ -1037,12 +1044,12 @@ async def download_modules_mmd(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     layout_n = normalize_module_layout(layout)
-    model = pack_modules(
+    model = await _away(db, pack_modules, 
         ws,
         layout=layout_n,
         expand_details=expand_details,
@@ -1076,7 +1083,7 @@ async def get_architecture(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_architecture(ws, title_fallback=p.title or "管理系统")
+    model = await _away(db, pack_architecture, ws, title_fallback=p.title or "管理系统")
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
     return model
@@ -1095,7 +1102,7 @@ async def download_architecture_svg(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_architecture(ws, title_fallback=p.title or "管理系统")
+    model = await _away(db, pack_architecture, ws, title_fallback=p.title or "管理系统")
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
     _ensure_diagram_export_ok(model)
@@ -1125,7 +1132,7 @@ async def download_architecture_drawio(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_architecture(ws, title_fallback=p.title or "管理系统")
+    model = await _away(db, pack_architecture, ws, title_fallback=p.title or "管理系统")
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
     _ensure_diagram_export_ok(model)
@@ -1155,7 +1162,7 @@ async def download_architecture_mmd(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_architecture(ws, title_fallback=p.title or "管理系统")
+    model = await _away(db, pack_architecture, ws, title_fallback=p.title or "管理系统")
     if not model:
         raise HTTPException(404, "未找到 domain.schema.json")
     _ensure_diagram_export_ok(model)
@@ -1188,13 +1195,13 @@ async def get_activities(
     ws = _workspace_or_400(p)
     prop = ""
     try:
-        prop = load_merged_proposal_text(p.source_path) or ""
+        prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
-        model = pack_activities(
+        model = await _away(db, pack_activities, 
             ws,
             selection=selection,
             proposal_text=prop,
@@ -1226,13 +1233,13 @@ async def download_activities_svg(
     ws = _workspace_or_400(p)
     prop = ""
     try:
-        prop = load_merged_proposal_text(p.source_path) or ""
+        prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
-        model = pack_activities(
+        model = await _away(db, pack_activities, 
             ws,
             selection=selection,
             proposal_text=prop,
@@ -1278,13 +1285,13 @@ async def download_activities_mmd(
     ws = _workspace_or_400(p)
     prop = ""
     try:
-        prop = load_merged_proposal_text(p.source_path) or ""
+        prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
-        model = pack_activities(
+        model = await _away(db, pack_activities, 
             ws,
             selection=selection,
             proposal_text=prop,
@@ -1327,13 +1334,13 @@ async def get_sequences(
     ws = _workspace_or_400(p)
     prop = ""
     try:
-        prop = load_merged_proposal_text(p.source_path) or ""
+        prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
-        model = pack_sequences(
+        model = await _away(db, pack_sequences, 
             ws,
             selection=selection,
             proposal_text=prop,
@@ -1365,13 +1372,13 @@ async def download_sequences_svg(
     ws = _workspace_or_400(p)
     prop = ""
     try:
-        prop = load_merged_proposal_text(p.source_path) or ""
+        prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
-        model = pack_sequences(
+        model = await _away(db, pack_sequences, 
             ws,
             selection=selection,
             proposal_text=prop,
@@ -1417,13 +1424,13 @@ async def download_sequences_mmd(
     ws = _workspace_or_400(p)
     prop = ""
     try:
-        prop = load_merged_proposal_text(p.source_path) or ""
+        prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     try:
         selection = parse_selection_ids(ids)
-        model = pack_sequences(
+        model = await _away(db, pack_sequences, 
             ws,
             selection=selection,
             proposal_text=prop,
@@ -1467,7 +1474,7 @@ async def get_classes(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_classes(
+    model = await _away(db, pack_classes, 
         ws,
         display=display,
         title_fallback=p.title or "管理系统",
@@ -1493,7 +1500,7 @@ async def download_classes_svg(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_classes(
+    model = await _away(db, pack_classes, 
         ws,
         display=display,
         title_fallback=p.title or "管理系统",
@@ -1530,7 +1537,7 @@ async def download_classes_drawio(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_classes(
+    model = await _away(db, pack_classes, 
         ws,
         display=display,
         title_fallback=p.title or "管理系统",
@@ -1567,7 +1574,7 @@ async def download_classes_mmd(
     if not p:
         raise HTTPException(404, "项目不存在")
     ws = _workspace_or_400(p)
-    model = pack_classes(
+    model = await _away(db, pack_classes, 
         ws,
         display=display,
         title_fallback=p.title or "管理系统",
@@ -1626,7 +1633,7 @@ async def put_classes_layout(
     try:
         from app.bake.schema.class_model import load_class_model
 
-        model = load_class_model(ws, display_mode=body.display_mode)
+        model = await _away(db, load_class_model, ws, display_mode=body.display_mode)
         if isinstance(model, dict) and model.get("layout"):
             zero_left = model.get("layout_zero_cross_left")
             saved = save_class_layout_patch(
@@ -1673,7 +1680,7 @@ async def get_usecases(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
@@ -1692,7 +1699,7 @@ async def get_usecases(
         raise HTTPException(400, f"当前工程无角色 {side}")
     try:
         # 默认视图走缓存；polish 开时在缓存稿上再润色并重渲 svg（不写 polish 缓存）
-        model = pack_usecases(
+        model = await _away(db, pack_usecases, 
             ws, actor=side, proposal_text=prop, polish=False
         )
     except ValueError as e:
@@ -1739,13 +1746,13 @@ async def download_usecases_svg(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     try:
-        model = pack_usecases(ws, actor=side, proposal_text=prop, polish=False)
+        model = await _away(db, pack_usecases, ws, actor=side, proposal_text=prop, polish=False)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     if not model:
@@ -1782,7 +1789,7 @@ async def download_usecases_mdj(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
@@ -1827,13 +1834,13 @@ async def download_usecases_drawio(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     try:
-        model = pack_usecases(ws, actor=side, proposal_text=prop, polish=False)
+        model = await _away(db, pack_usecases, ws, actor=side, proposal_text=prop, polish=False)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     if not model:
@@ -1872,13 +1879,13 @@ async def download_usecases_mmd(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     await _ensure_function_align(db, p, ws, prop)
     side = _normalize_actor_id(actor or "user")
     try:
-        model = pack_usecases(ws, actor=side, proposal_text=prop, polish=False)
+        model = await _away(db, pack_usecases, ws, actor=side, proposal_text=prop, polish=False)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     if not model:
@@ -1919,12 +1926,12 @@ async def get_usecase_descriptions(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     from app.bake.schema.diagram_rubric import attach_rubric_gate
 
-    model = load_usecase_description_model(
+    model = await _away(db, load_usecase_description_model, 
         ws,
         proposal_text=prop,
         count=normalize_desc_count(count),
@@ -1958,12 +1965,12 @@ async def download_usecase_descriptions_md(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
     from app.bake.schema.diagram_rubric import attach_rubric_gate
 
-    model = load_usecase_description_model(
+    model = await _away(db, load_usecase_description_model, 
         ws,
         proposal_text=prop,
         count=normalize_desc_count(count),
@@ -2002,10 +2009,10 @@ async def get_testcases(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
-    model = load_testcase_model(
+    model = await _away(db, load_testcase_model, 
         ws, fields=normalize_testcase_fields(fields), proposal_text=prop
     )
     if not model:
@@ -2031,10 +2038,10 @@ async def download_testcases_md(
     prop = ""
     try:
         if p.source_path:
-            prop = load_merged_proposal_text(p.source_path) or ""
+            prop = await _away(db, load_merged_proposal_text, p.source_path) or ""
     except Exception:
         prop = ""
-    model = load_testcase_model(
+    model = await _away(db, load_testcase_model, 
         ws, fields=normalize_testcase_fields(fields), proposal_text=prop
     )
     if not model:

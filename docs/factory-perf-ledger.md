@@ -27,6 +27,7 @@
 | P8 | 一处连刷接口，其它页进不去（MySQL 池被钉） | SSE 短会话后流；`/runtime?probe=`；监视轮询 `probe=false`；lite `listJobsPoll(projectId)`；验圈 `verify_round` `to_thread` | SSE 源码无流期 `Depends(get_db)`；runtime 有 `probe`；FE watch 传 `probe: false`；`listJobsPoll` 带 `project_id` | **已修** |
 | P9 | 生成中点进详情卡一会儿 | `_detail` 生成中 `verify_stale=False` + `build_review_payload(ws=None)`；`get_project` 跳过 runtime 探活；FE `reload` 先 `/poll` 出壳 | 契约 `test_p9_generating_detail_no_disk_walk`；进生成中项目首包应是 `/poll` | **已修** |
 | P10 | 已生成/运行中开「论文材料」墙钟 ~20s+ | `get_project` `checklist=False` + 无端口不 `probe_http`；`_detail` `verify_stale=False` + `build_review_payload(..., live_hash=False)`；FE `Promise.all` 并行材料/PPT；PPT `loadDeck` 才拉 deck | 契约 `test_p10_detail_read_skips_gates_hash`；详情单请求应远低于门禁全量重算；论文材料 Network 无无谓 `defense-ppt/deck` 404 | **已修** |
+| P11 | 一个耗时任务拖死整站（论文图 / 生成 / 抽取占事件循环和 GIL） | 重计算走 `cpu_offload.run_cpu`（子进程）；请求先 `release_read_transaction` | `test_cpu_offload`：图接口无裸 `pack_*`；生成步 `run_cpu(bake_project` | **已修** |
 
 ---
 

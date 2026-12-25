@@ -226,7 +226,13 @@ async def verify_delivery_review(project_id: str, db: AsyncSession = Depends(get
 @router.post("/{project_id}/delivery-review/repack", response_model=ApiOk, summary="重打包（重打学生 ZIP）")
 async def repack_delivery_review(project_id: str, db: AsyncSession = Depends(get_db)):
     from app.bake.naming import resolve_slug_from_spec, zip_storage_name
-    from app.services.delivery_review import can_repack_after_verify, repack_project, verify_round
+    from app.services.cpu_offload import run_cpu
+    from app.services.delivery_review import (
+        apply_finalized_pack,
+        can_repack_after_verify,
+        finalize_pack_files,
+        verify_round,
+    )
 
     p = await db.get(Project, project_id)
     if not p:
@@ -243,7 +249,9 @@ async def repack_delivery_review(project_id: str, db: AsyncSession = Depends(get
     settings = get_settings()
     slug = resolve_slug_from_spec(p.spec, p.domain)
     zip_path = settings.workspace_dir / zip_storage_name(p.id, slug)
-    meta = repack_project(p, ws, zip_path)
+    await db.commit()
+    ws_hash = await run_cpu(finalize_pack_files, ws, zip_path)
+    meta = apply_finalized_pack(p, ws, zip_path, ws_hash, is_repack=True)
     p.zip_path = str(zip_path)
     p.zip_ready = True
     p.status = ProjectStatus.generated.value
@@ -272,7 +280,7 @@ async def run_delivery_qa(project_id: str, db: AsyncSession = Depends(get_db)):
     st = get_review_state(p)
     st["last_qa"] = qa
     save_review_state(p, st)
-    verify_round(p, ws)
+    await asyncio.to_thread(verify_round, p, ws)
     project_svc.reset_delivery_mark(p)
     p.zip_ready = False
     await db.commit()
@@ -286,15 +294,23 @@ async def run_delivery_qa(project_id: str, db: AsyncSession = Depends(get_db)):
 @router.post("/{project_id}/scrub-student-copy", response_model=ApiOk, summary="清洗学生可见工厂腔")
 async def scrub_student_copy(project_id: str, db: AsyncSession = Depends(get_db)):
     """复用 bake 同源 scrub，回写 schema / appDelivered；不手改业务源码。"""
-    from app.services.student_copy import scrub_project_student_copy
-
     p = await db.get(Project, project_id)
     if not p:
         raise HTTPException(404, "项目不存在")
     if p.status == ProjectStatus.generating.value:
         raise HTTPException(409, "生成中 · 请稍后再清洗文案")
+    from app.services.cpu_offload import run_cpu
+    from app.services.student_copy import apply_student_copy_scrub, prepare_student_copy_scrub
+
+    ws, reason = project_svc.workspace_or_reason(p)
+    if reason or ws is None:
+        raise HTTPException(400, reason or "无工作区")
     try:
-        result = scrub_project_student_copy(p)
+        await db.commit()
+        prepared = await run_cpu(
+            prepare_student_copy_scrub, ws, dict(p.spec or {})
+        )
+        result = apply_student_copy_scrub(p, prepared)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     project_svc.reset_delivery_mark(p)

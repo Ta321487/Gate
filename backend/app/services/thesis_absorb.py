@@ -1181,6 +1181,28 @@ def _carry_prior_figure_fields(
     return out
 
 
+def extract_absorb_file(
+    path_str: str,
+    *,
+    with_figures: bool = True,
+    prior_proposal: dict[str, Any] | None = None,
+    prior_has_figure: bool = False,
+) -> tuple[str, dict[str, Any]]:
+    """读盘并抽取。不碰 ORM，可放进子进程。"""
+    path = Path(path_str)
+    raw = path.read_bytes()
+    text = read_proposal(path)
+    data = _extract_bundle(
+        text,
+        raw_bytes=raw,
+        source_path=path,
+        with_figures=with_figures,
+        prior_proposal=prior_proposal,
+        prior_has_figure=prior_has_figure,
+    )
+    return text, data
+
+
 def _extract_bundle(
     text: str,
     *,
@@ -1489,19 +1511,15 @@ async def _reextract_row_async(row: Any, *, with_figures: bool = True) -> bool:
     )
     prior_has = bool(getattr(row, "has_figure_text", False))
 
-    def _job() -> dict[str, Any]:
-        raw = path.read_bytes()
-        text = read_proposal(path)
-        return _extract_bundle(
-            text,
-            raw_bytes=raw,
-            source_path=path,
-            with_figures=with_figures,
-            prior_proposal=prior,
-            prior_has_figure=prior_has,
-        )
+    from app.services.cpu_offload import run_cpu
 
-    data = await asyncio.to_thread(_job)
+    _text, data = await run_cpu(
+        extract_absorb_file,
+        str(path),
+        with_figures=with_figures,
+        prior_proposal=prior,
+        prior_has_figure=prior_has,
+    )
     _apply_extract_data(row, data)
     return True
 
@@ -1667,21 +1685,17 @@ async def _run_absorb_extract_body(record_id: int) -> None:
 
     try:
 
-        def _job() -> tuple[str, dict[str, Any]]:
-            raw = path.read_bytes()
-            text = read_proposal(path)
-            return text, _extract_bundle(
-                text,
-                raw_bytes=raw,
-                source_path=path,
-                with_figures=not reuse_figures,
-                prior_proposal=prior_prop if reuse_figures else None,
-                prior_has_figure=reuse_figures,
-            )
+        from app.services.cpu_offload import run_cpu
 
         try:
             text, data = await asyncio.wait_for(
-                asyncio.to_thread(_job),
+                run_cpu(
+                    extract_absorb_file,
+                    str(path),
+                    with_figures=not reuse_figures,
+                    prior_proposal=prior_prop if reuse_figures else None,
+                    prior_has_figure=reuse_figures,
+                ),
                 timeout=EXTRACT_SYNC_TIMEOUT_S,
             )
         except asyncio.TimeoutError:
@@ -1691,20 +1705,14 @@ async def _run_absorb_extract_body(record_id: int) -> None:
                     f"读文/扫图超过 {int(EXTRACT_SYNC_TIMEOUT_S)} 秒"
                 ) from None
 
-            def _job_text_only() -> tuple[str, dict[str, Any]]:
-                raw = path.read_bytes()
-                text0 = read_proposal(path)
-                return text0, _extract_bundle(
-                    text0,
-                    raw_bytes=raw,
-                    source_path=path,
+            text, data = await asyncio.wait_for(
+                run_cpu(
+                    extract_absorb_file,
+                    str(path),
                     with_figures=False,
                     prior_proposal=None,
                     prior_has_figure=False,
-                )
-
-            text, data = await asyncio.wait_for(
-                asyncio.to_thread(_job_text_only),
+                ),
                 timeout=min(90.0, EXTRACT_SYNC_TIMEOUT_S),
             )
             warns = list(data.get("warnings_json") or [])

@@ -247,12 +247,12 @@ class FactoryPerfLedgerContract(unittest.TestCase):
         get_schema = schema_api.split("async def get_schema", 1)[1].split(
             "async def get_thesis_db_export", 1
         )[0]
-        self.assertIn("asyncio.to_thread", get_schema)
-        self.assertIn("release_read_transaction", get_schema)
+        self.assertIn("_away", get_schema)
+        self.assertIn("release_read_transaction", schema_api)
         get_mod = schema_api.split("async def get_modules", 1)[1].split(
             "def _impl_figures_from_modules", 1
         )[0]
-        self.assertIn("asyncio.to_thread", get_mod)
+        self.assertIn("_away", get_mod)
         self.assertIn("align_cache_fresh", get_mod)
 
 

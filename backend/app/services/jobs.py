@@ -29,10 +29,12 @@ from app.services.projects import MSG_DOWNLOAD_GATES
 from app.services.proposal import load_merged_proposal_text
 from app.services.bake_fail_classify import classify_bake_error
 from app.services.gate_report import attach_gate_report
+from app.services.cpu_offload import run_cpu
 from app.services.delivery_review import (
+    apply_finalized_pack,
     apply_qa_to_gates,
     evaluate_workspace_gates,
-    finalize_pack,
+    finalize_pack_files,
     forbid_full_rebake,
 )
 
@@ -470,7 +472,7 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                 raw = ""
                 if project.source_path:
                     # 读开题可能较慢（PDF / 多文件），勿堵事件循环
-                    raw = await asyncio.to_thread(load_merged_proposal_text, project.source_path)
+                    raw = await run_cpu(load_merged_proposal_text, project.source_path)
                 if isinstance(project.spec, dict):
                     project.spec = await run_spec_agent(
                         db, llm_rt, project_id=project.id, raw_text=raw, spec=dict(project.spec)
@@ -547,7 +549,8 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                     flag_modified(project, "spec")
                 # 快照进线程，避免 ORM 对象跨线程
                 bake_id, bake_spec, bake_db = project.id, dict(project.spec or {}), project.db_name
-                workspace = await asyncio.to_thread(bake_project, bake_id, bake_spec, bake_db)
+                await db.commit()
+                workspace = await run_cpu(bake_project, bake_id, bake_spec, bake_db)
                 project.workspace_path = str(workspace)
                 # Overrides：DB 真源叠回 islands（stash 已保留盘上文件；此处补「仅 DB 有」）
                 await _reapply_project_overrides(db, project.id, workspace)
@@ -555,7 +558,8 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                     from app.services.student_db import reset_student_schema
 
                     # 重 bake 必须洗库：INSERT IGNORE 否则会留下旧货皮/旧分类种子
-                    await asyncio.to_thread(
+                    await db.commit()
+                    await run_cpu(
                         reset_student_schema,
                         workspace,
                         project.db_name,
@@ -620,7 +624,8 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                 from app.bake.pack_prune import close_student_pack_before_gates
 
                 try:
-                    await asyncio.to_thread(
+                    await db.commit()
+                    await run_cpu(
                         close_student_pack_before_gates,
                         workspace,
                         dict(project.spec or {}),
@@ -655,7 +660,8 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
 
                 spec_heal = dict(project.spec or {})
                 try:
-                    await asyncio.to_thread(
+                    await db.commit()
+                    await run_cpu(
                         close_student_pack_before_gates, workspace, spec_heal
                     )
                 except Exception as he:  # noqa: BLE001
@@ -671,10 +677,19 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                     )
                 await set_step(4, "run", "门禁验收")
                 # 支付等脏文案先洗再评；洗失败 = 生成失败
-                from app.services.student_copy import scrub_project_student_copy
-
                 try:
-                    await asyncio.to_thread(scrub_project_student_copy, project)
+                    from app.services.student_copy import (
+                        apply_student_copy_scrub,
+                        prepare_student_copy_scrub,
+                    )
+
+                    await db.commit()
+                    prepared = await run_cpu(
+                        prepare_student_copy_scrub,
+                        workspace,
+                        dict(project.spec or {}),
+                    )
+                    apply_student_copy_scrub(project, prepared)
                     flag_modified(project, "spec")
                     flag_modified(project, "gates")
                     flag_modified(project, "checklist")
@@ -682,7 +697,8 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                     raise RuntimeError(f"出包前学生文案清洗失败：{se}") from se
 
                 gate_spec = dict(project.spec or {})
-                gates = await asyncio.to_thread(evaluate_workspace_gates, workspace, gate_spec)
+                await db.commit()
+                gates = await run_cpu(evaluate_workspace_gates, workspace, gate_spec)
                 project.gates = {k: v for k, v in gates.items() if k != "checklist"}
                 project.checklist = gates.get("checklist") or []
 
@@ -764,7 +780,11 @@ async def run_job(job_id: int, from_step: int = 0) -> None:
                     raise RuntimeError(
                         f"打包前门禁未放行，禁止 SUCCESS · {detail}"
                     )
-                await asyncio.to_thread(finalize_pack, project, workspace, zip_path, is_repack=False)
+                await db.commit()
+                ws_hash = await run_cpu(finalize_pack_files, workspace, zip_path)
+                apply_finalized_pack(
+                    project, workspace, zip_path, ws_hash, is_repack=False
+                )
                 flag_modified(project, "delivery_review")
                 project.zip_path = str(zip_path)
                 if isinstance(project.spec, dict):

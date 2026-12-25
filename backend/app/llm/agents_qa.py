@@ -1767,6 +1767,14 @@ def _merge_findings(*groups: list[dict[str, str]]) -> list[dict[str, str]]:
     return out
 
 
+def prepare_qa_sync(workspace: Path, spec: dict[str, Any]) -> dict[str, Any]:
+    """采集 + 结构闸 + 确定性底稿。不碰 ORM，可放进子进程。"""
+    ctx = _collect_qa_context(workspace, spec)
+    structural = _structural_findings(ctx)
+    fallback = _fallback_qa(ctx)
+    return {"ctx": ctx, "structural": structural, "fallback": fallback}
+
+
 async def run_qa_agent(
     db: AsyncSession,
     rt: LlmRuntime,
@@ -1775,13 +1783,17 @@ async def run_qa_agent(
     workspace: Path,
     spec: dict[str, Any],
 ) -> dict[str, Any]:
-    ctx = _collect_qa_context(workspace, spec)
+    from app.services.cpu_offload import run_cpu
+
+    await db.commit()
+    prepared = await run_cpu(prepare_qa_sync, workspace, spec)
+    ctx = prepared["ctx"]
     # 原则：确定性结构闸永远先跑；LLM 只补缺口
-    structural = _structural_findings(ctx)
+    structural = prepared["structural"]
     use_llm = rt.stage_on("qa_report") and rt.configured and await budget_ok(db, project_id, rt)
 
     if not use_llm:
-        report = _fallback_qa(ctx)
+        report = prepared["fallback"]
         await record_call(
             db,
             project_id=project_id,
