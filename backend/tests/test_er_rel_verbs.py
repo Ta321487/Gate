@@ -13,6 +13,9 @@ def test_seed_resolves_shop_trade_verbs():
     assert erv.resolve_er_rel_verb("owner_username", "product")[0] == "上架"
     assert erv.resolve_er_rel_verb("reply_username", "sys_guestbook")[0] == "回复"
     assert erv.resolve_er_rel_verb("order_id", "order_review")[0] == "评价"
+    seat_zh, seat_score = erv.resolve_er_rel_verb("username", "cinema_seat")
+    assert seat_zh == "占座"
+    assert seat_score >= erv.SPECIFIC_SCORE
     zh, score = erv.resolve_er_rel_verb("username", "cart_line")
     assert score >= erv.SPECIFIC_SCORE
     # 默认 username 低分，不压 verbs.apply

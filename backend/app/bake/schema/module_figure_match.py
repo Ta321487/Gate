@@ -332,7 +332,8 @@ def _menu_keys_for_module_text(text: str, menu_items: list[dict[str, Any]]) -> l
         elif key == "content" and any(t in blob for t in ("活动", "公告", "促销", "资讯")):
             hits.append(key)
         elif key in ("archive", "my_archive") and any(
-            t in blob for t in ("商品", "农产品", "档案", "视频", "文章", "曲目", "图书")
+            t in blob
+            for t in ("商品", "农产品", "档案", "视频", "文章", "曲目", "图书", "场次", "座位")
         ):
             hits.append(key)
         elif key == "profile" and any(t in blob for t in ("个人", "资料", "中心")):
@@ -341,7 +342,7 @@ def _menu_keys_for_module_text(text: str, menu_items: list[dict[str, Any]]) -> l
             hits.append(key)
         elif key == "favorites" and "收藏" in blob:
             hits.append(key)
-        elif key == "category" and "分类" in blob:
+        elif key == "category" and any(t in blob for t in ("分类", "类别")):
             hits.append(key)
         elif key == "users" and "用户" in blob:
             # 「商家/主办方管理」仅多商家宿主绑定，不在此冒充用户菜单已覆盖
@@ -397,7 +398,47 @@ def _menu_keys_for_module_text(text: str, menu_items: list[dict[str, Any]]) -> l
         if k not in seen:
             seen.add(k)
             out.append(k)
+    pref = _preferred_menu_key(blob, out)
+    if pref and pref in out and pref != out[0]:
+        out.remove(pref)
+        out.insert(0, pref)
     return out
+
+
+def _preferred_menu_key(blob: str, keys: list[str]) -> str:
+    """多菜单同时命中时，分类/轮播/评价/售后优先于商品、订单、公告。"""
+    if not keys:
+        return ""
+    have = set(keys)
+
+    def pick(*cands: str) -> str:
+        for c in cands:
+            if c in have:
+                return c
+        return ""
+
+    if any(t in blob for t in ("座位", "场次")) and not any(
+        t in blob for t in ("分类", "类别")
+    ):
+        hit = pick("archive", "my_archive")
+        if hit:
+            return hit
+    if any(t in blob for t in ("分类", "类别")):
+        hit = pick("category")
+        if hit:
+            return hit
+    if any(t in blob for t in ("轮播", "广告位", "广告")):
+        hit = pick("banners")
+        if hit:
+            return hit
+    if "评价" in blob:
+        hit = pick("order_reviews")
+        if hit:
+            return hit
+    tickets = [k for k in keys if str(k).startswith("ticket")]
+    if tickets and any(t in blob for t in ("售后", "退货", "退票", "工单")):
+        return tickets[0]
+    return keys[0]
 
 
 def _impl_side_menu_items(

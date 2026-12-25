@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import threading
 from datetime import datetime
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import select
@@ -247,6 +248,17 @@ def _seed_diagram_words(kind: str, face: str) -> tuple[list[str], list[str]]:
     return named or star or ([], [])
 
 
+@lru_cache(maxsize=1)
+def flow_named_leaves(rows=None) -> frozenset[str]:
+    """流程台种子里的圈名。只读种子，不查库。"""
+    names: set[str] = set()
+    for row in _rows_or_seed(rows):
+        for beat in _flow_list(row.get("beats")):
+            if beat:
+                names.add(beat)
+    return frozenset(names)
+
+
 def diagram_phrases(
     kind: str,
     *,
@@ -269,7 +281,7 @@ def diagram_phrases(
         if kind_n.startswith("archive"):
             arch = (schema.get("entities") or {}).get("archive") if isinstance(schema.get("entities"), dict) else None
             arch_lab = str(arch.get("label") or "").strip() if isinstance(arch, dict) else ""
-            if arch_lab:
+            if arch_lab and not str(entity or "").strip():
                 entity = arch_lab
     spec = resolve_flow_spec(kind_n, face=face)
     shown = (label or entity or "记录").strip()

@@ -261,6 +261,42 @@ def _side_for_identity(label: str, schema: dict[str, Any]) -> str:
     return "admin" if sa > su else "user"
 
 
+def _echo_module_leaf(details: list[str], lab: str) -> bool:
+    """材料只写了「查看＋本模块名」这种空叶子。判定与用例图同一句。"""
+    if len(details) != 1:
+        return False
+    from app.bake.schema.usecase_build import leaf_echoes_parent
+
+    return leaf_echoes_parent(str(details[0] or ""), lab)
+
+
+def _retarget_users_ops_for_merchant(lab: str, key: str, ops: list[str]) -> list[str]:
+    """用户页兼管商家时，叶子跟模块名走，不跟「用户管理」抄同一套。"""
+    if str(key or "").strip() != "users":
+        return ops
+    if not any(t in lab for t in ("主办方", "商家", "商户")):
+        return ops
+    noun = "主办方" if "主办方" in lab else "商家"
+    return [str(p).replace("用户", noun) for p in ops]
+
+
+def _bare_manage_only(details: list[str]) -> bool:
+    """材料只留了一条「管理＋名词」。以「管理」开头且流程台已定名的圈名除外。"""
+    if len(details) != 1:
+        return False
+    lab = str(details[0] or "").strip()
+    from app.services.usecase_flows import flow_named_leaves
+
+    if lab.startswith("管理") and lab in flow_named_leaves():
+        return False
+    try:
+        from app.bake.schema.usecase_build import expand_manage_operation
+    except Exception:  # noqa: BLE001
+        return lab.startswith("管理")
+    pieces = expand_manage_operation(lab)
+    return len(pieces) == 1 and pieces[0].startswith("管理")
+
+
 def _flow_operations(
     lab: str,
     *,
@@ -274,14 +310,21 @@ def _flow_operations(
     keys = _menu_keys_for_module_text(lab, menu_items) if menu_items else []
     key = keys[0] if keys else ""
     if not key:
+        bind = resolve_impl_capture_binding(name=lab, side=side, schema=schema)
+        key = str((bind or {}).get("menu_key") or "").strip()
+    if not key:
         return _fallback_figure_operation(lab, side=side)
     try:
         from app.bake.schema.usecase_descriptions import _case_kind
         from app.services.usecase_flows import diagram_phrases
     except Exception:  # noqa: BLE001
         return _fallback_figure_operation(lab, side=side)
-    kind = _case_kind(key, "user" if side == "user" else "admin")
-    ph = diagram_phrases(kind or "open", label=lab, schema=schema)
+    side_n = "user" if side == "user" else "admin"
+    kind = _case_kind(key, side_n)
+    kind, entity = _specialize_flow_for_label(lab, key, kind, side=side_n)
+    if not kind:
+        return _fallback_figure_operation(lab, side=side)
+    ph = diagram_phrases(kind or "open", label=lab, entity=entity, schema=schema)
     if not ph:
         return _fallback_figure_operation(lab, side=side)
     try:
@@ -294,10 +337,19 @@ def _flow_operations(
         if settle_operation_leaves
         else [str(raw) for raw in (ph.get("includes") or [])]
     )
+    try:
+        from app.bake.schema.usecase_build import bind_leaf_to_parent
+    except Exception:  # noqa: BLE001
+        bind_leaf_to_parent = None  # type: ignore[assignment]
+    taken: set[str] = {lab}
     for part in parts:
         s = _clip_operation_label(str(part), lab)
+        if bind_leaf_to_parent:
+            s = bind_leaf_to_parent(s, lab, taken)
         if s and s not in out and s != lab:
             out.append(s)
+            taken.add(s)
+    out = _retarget_users_ops_for_merchant(lab, key, out)
     return out or _fallback_figure_operation(lab, side=side)
 
 
@@ -309,7 +361,59 @@ def _fallback_figure_operation(lab: str, *, side: str) -> list[str]:
         return [lab] if lab else []
     op = _clip_operation_label(_l1_label_from_material(lab, side=side), lab)
     op = (op or lab).strip()
+    try:
+        from app.bake.schema.usecase_build import bind_leaf_to_parent
+
+        op = bind_leaf_to_parent(op, lab, {lab}) or op
+    except Exception:  # noqa: BLE001
+        pass
     return [op] if op else []
+
+
+def _specialize_flow_for_label(
+    lab: str, key: str, kind: str, *, side: str
+) -> tuple[str, str]:
+    """菜单被旁边模块共用时，按本框名字改流程台 kind / 实体，不另起菜单。"""
+    name = str(lab or "")
+    if any(t in name for t in ("分类", "类别")):
+        noun = "类别" if ("类别" in name and "分类" not in name) else "分类"
+        return "category", noun
+    if side == "user" and any(t in name for t in ("售后", "退货", "退票")):
+        return "", ""
+    if any(t in name for t in ("售后", "退货", "退票")):
+        return "ticket_pending", "售后"
+    if (
+        any(t in name for t in ("审批", "审核", "提报"))
+        and "评价" not in name
+        and "公告" not in name
+    ):
+        return "ticket_pending", ""
+    if any(t in name for t in ("下架", "违规")):
+        return "ticket_pending", ""
+    entity = "座位" if ("座位" in name and "场次" not in name) else ""
+    return str(kind or ""), entity
+
+
+def _peel_ops_matching_label(lab: str, details: list[str]) -> list[str]:
+    """同一套流程台叶子被两框抄走时，按框名留下对得上的那几条。"""
+    themes: tuple[tuple[tuple[str, ...], tuple[str, ...]], ...] = (
+        (("详情",), ("详情",)),
+        (("检索", "搜索"), ("浏览", "检索", "搜索")),
+        (("监控",), ("查看",)),
+        (("仲裁", "监督"), ("办理", "仲裁")),
+        (("核销",), ("核销", "确认")),
+        (("下架", "违规"), ("下架", "违规", "待办")),
+        (("座位",), ("座位",)),
+        (("分类", "类别"), ("分类", "类别")),
+        (("售后", "退货", "退票"), ("售后", "退", "待办")),
+        (("审批", "审核", "提报"), ("待办", "审批", "审核")),
+    )
+    for lab_toks, op_toks in themes:
+        if any(t in lab for t in lab_toks):
+            hit = [d for d in details if any(t in d for t in op_toks)]
+            if hit:
+                return hit
+    return []
 
 
 def _operations_unlike_sibling(
@@ -322,35 +426,55 @@ def _operations_unlike_sibling(
     menu_items: list[dict[str, Any]],
 ) -> list[str]:
     """复合框若抄了旁边已经有的那一半（订单 vs 订单与售后退票），改画另一半。"""
-    if not details or not compound_task_needs_two_boxes(lab):
+    if not details:
         return details
-    parts = [p for p in _COMPOUND_SPLIT.split(_display_module_name(lab)) if len(p) >= 2]
+    if compound_task_needs_two_boxes(lab):
+        parts = [p for p in _COMPOUND_SPLIT.split(_display_module_name(lab)) if len(p) >= 2]
+        for sib in siblings:
+            slab = str(sib.get("label") or "").strip()
+            sdet = [str(d) for d in (sib.get("details") or []) if str(d)]
+            if not slab or slab == lab or sdet != details:
+                continue
+            if not any(
+                _same_function_name(slab, part) or part in slab or slab in part
+                for part in parts
+            ):
+                continue
+            rest = [
+                part
+                for part in parts
+                if not (
+                    _same_function_name(slab, part) or part in slab or slab in part
+                )
+            ]
+            alt: list[str] = []
+            for part in rest:
+                for op in _flow_operations(part, side=side, schema=schema, menu_items=menu_items):
+                    if op and op not in alt:
+                        alt.append(op)
+            if alt and alt != details:
+                return alt
+            fb = _fallback_figure_operation("".join(rest) or lab, side=side)
+            if fb and fb != details:
+                return fb
+    copied = False
     for sib in siblings:
         slab = str(sib.get("label") or "").strip()
         sdet = [str(d) for d in (sib.get("details") or []) if str(d)]
-        if not slab or slab == lab or sdet != details:
-            continue
-        if not any(
-            _same_function_name(slab, part) or part in slab or slab in part for part in parts
-        ):
-            continue
-        rest = [
-            part
-            for part in parts
-            if not (
-                _same_function_name(slab, part) or part in slab or slab in part
-            )
-        ]
-        alt: list[str] = []
-        for part in rest:
-            for op in _flow_operations(part, side=side, schema=schema, menu_items=menu_items):
-                if op and op not in alt:
-                    alt.append(op)
-        if alt and alt != details:
-            return alt
-        fb = _fallback_figure_operation("".join(rest) or lab, side=side)
-        if fb and fb != details:
-            return fb
+        if slab and slab != lab and sdet == details:
+            copied = True
+            break
+    if not copied:
+        return details
+    peeled = _peel_ops_matching_label(lab, details)
+    if peeled:
+        return peeled
+    alt = _flow_operations(lab, side=side, schema=schema, menu_items=menu_items)
+    if alt and alt != details:
+        return alt
+    fb = _fallback_figure_operation(lab, side=side)
+    if fb and fb != details:
+        return fb
     return details
 
 
@@ -363,6 +487,54 @@ def _operations_for_stat_module(lab: str, details: list[str], *, side: str) -> l
         return details
     fb = _fallback_figure_operation(lab, side=side)
     return fb if fb and fb != details else details
+
+
+def _staff_ops_when_copied(lab: str, schema: dict[str, Any] | None = None) -> list[str]:
+    """岗位和总管框名、叶子都一样时，岗位改成自己的动作。"""
+    name = str(lab or "")
+    if "订单" in name:
+        try:
+            from app.bake.schema.usecase_desc_cases import _cinema_skin
+
+            face = _cinema_skin(schema)
+        except Exception:  # noqa: BLE001
+            face = None
+        if face == "performance":
+            return ["查看待核销订单", "确认观演"]
+        if face == "cinema":
+            return ["查看待核销订单", "确认观影"]
+        return ["查看待发货订单", "确认发货"]
+    if "售后" in name or "退货" in name:
+        return ["审核售后", "查看售后详情"]
+    if "评价" in name:
+        return ["回复评价"]
+    if "活动" in name:
+        return ["查看活动详情", "提交活动"]
+    return []
+
+
+def _retarget_staff_copies(sections: list[dict[str, Any]], schema: dict[str, Any]) -> None:
+    """岗位写在总管前面时也要改岗位，不能只改后出现的那一栏。"""
+    groups: dict[tuple[str, tuple[str, ...]], list[tuple[str, dict[str, Any]]]] = {}
+    for sec in sections:
+        ident = str(sec.get("label") or "")
+        for mod in sec.get("modules") or []:
+            if not isinstance(mod, dict):
+                continue
+            lab = str(mod.get("label") or "").strip()
+            det = tuple(str(d) for d in (mod.get("details") or []) if str(d))
+            groups.setdefault((lab, det), []).append((ident, mod))
+    for (lab, det), rows in groups.items():
+        if len({ident for ident, _mod in rows}) < 2:
+            continue
+        if not any(not _match_staff_post(ident, schema) for ident, _mod in rows):
+            continue
+        alt = _staff_ops_when_copied(lab, schema)
+        if not alt or tuple(alt) == det:
+            continue
+        for ident, mod in rows:
+            if _match_staff_post(ident, schema):
+                mod["details"] = list(alt)
 
 
 def _menu_items_for_identity(
@@ -406,6 +578,13 @@ def _with_figure_operations(
                     if bit and bit not in expanded:
                         expanded.append(bit)
                 details = expanded
+                # 光杆「管理某某」或「查看＋模块名」仍对流程台；对不上菜单的保持一条。
+                if _bare_manage_only(details) or _echo_module_leaf(details, lab):
+                    flowed = _flow_operations(
+                        lab, side=side, schema=schema, menu_items=items
+                    )
+                    if flowed and flowed != details:
+                        details = flowed
             else:
                 details = _flow_operations(lab, side=side, schema=schema, menu_items=items)
             kept_key = str(mod.get("menu_key") or "").strip()
@@ -446,6 +625,7 @@ def _with_figure_operations(
                 "modules": _drop_identity_echo_modules(ident, mods),
             }
         )
+    _retarget_staff_copies(out, schema)
     return out
 
 
@@ -907,8 +1087,18 @@ def function_figure_sequence_picks(
     usable = [s for s in sections if biz(s)]
     picks: list[tuple[dict[str, Any], dict[str, Any]]] = []
     if len(usable) >= 3:
+        seen_labs: set[str] = set()
         for sec in usable[:3]:
-            picks.append((sec, biz(sec)[0]))
+            chosen = None
+            for mod in biz(sec):
+                lab = str(mod.get("label") or "")
+                if lab and lab not in seen_labs:
+                    chosen = mod
+                    break
+            if chosen is None:
+                chosen = biz(sec)[0]
+            seen_labs.add(str(chosen.get("label") or ""))
+            picks.append((sec, chosen))
     else:
         for sec in usable:
             picks.append((sec, biz(sec)[0]))

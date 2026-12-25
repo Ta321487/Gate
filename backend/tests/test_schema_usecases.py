@@ -28,6 +28,26 @@ def _has_extend(model: dict) -> bool:
 
 
 class UsecaseContractTests(unittest.TestCase):
+    def test_expand_manage_operation_golden(self) -> None:
+        from app.bake.schema.usecase_build import expand_manage_operation
+
+        expected = {
+            "管理评价": ["管理评价"],
+            "管理评价列表": ["管理评价列表"],
+            "管理轮播图": ["管理轮播图"],
+            "新增或编辑轮播图": ["添加轮播图", "修改轮播图"],
+            "新增或编辑知识条目": ["添加知识条目", "修改知识条目"],
+            "通过或驳回": ["通过或驳回"],
+            "编辑或下架": ["编辑或下架"],
+            "确认或拒绝": ["确认或拒绝"],
+            "新增或编辑": ["添加", "修改"],
+            "管理查看": ["查看"],
+            "管理发送消息": ["发送消息"],
+            "管理订单": ["管理订单"],
+        }
+        for label, want in expected.items():
+            self.assertEqual(expand_manage_operation(label), want, label)
+
     def test_shop_user_five_l1_and_extend(self) -> None:
         schema = build_domain_schema("农产品电商系统", "DOM-SHOP")
         model = usecase_model(schema, actor="user", title_fallback="农产品电商")
@@ -476,6 +496,32 @@ class UsecaseContractTests(unittest.TestCase):
         self.assertLessEqual(len(review_detail), 1, review_detail)
         assert_usecase_invariants(model, schema=schema, actor="user")
 
+    def test_cinema_admin_bare_manage_splits_from_flow(self) -> None:
+        """有菜单的光杆「管理」按流程台拆；演出审核无页面保持一条。"""
+        opening = (
+            "用户功能模块划分为：登录注册模块、购物车模块；"
+            "平台管理员后台功能模块划分为：演艺类别管理模块、主办方商家管理模块、"
+            "演出审核管理模块、评价内容管理模块。"
+        )
+        schema = build_domain_schema(
+            "潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text=opening
+        )
+        admin = usecase_model(
+            schema, actor="admin", proposal_text=opening, title_fallback="潮汐演艺"
+        )
+        kids = {
+            str(uc.get("label") or ""): [
+                str(k.get("label") or "") for k in uc.get("includes") or []
+            ]
+            for uc in admin["level1"]
+        }
+        cat = next((v for k, v in kids.items() if "类别" in k), None)
+        self.assertIsNotNone(cat, kids)
+        self.assertNotEqual(cat, ["管理演艺类别"])
+        self.assertGreaterEqual(len(cat or []), 2)
+        audit = next((v for k, v in kids.items() if "审核" in k), None)
+        self.assertEqual(audit, ["管理演出审核"])
+
     def test_cinema_houtai_enum_admin_not_merchant_body(self) -> None:
         """「主办方商家后台 / 平台管理员后台」并存时，管理员用例不得吃进主办方场次核销枚举。"""
         opening = (
@@ -530,6 +576,39 @@ class UsecaseContractTests(unittest.TestCase):
             any(t in mnote for t in ("主办", "商家")),
             msg=mnote,
         )
+
+    def test_cinema_admin_banner_not_hollow_merchant_not_user(self) -> None:
+        """轮播图不画「查看轮播图管理」；主办方叶子不跟用户管理抄同一套。"""
+        opening = (
+            "用户功能模块划分为：登录注册模块、购物车模块；"
+            "平台管理员后台功能模块划分为：轮播图管理模块、用户管理模块、"
+            "主办方商家管理模块、演出审核管理模块。"
+        )
+        schema = build_domain_schema(
+            "潮汐演艺票务销售网站", "DOM-CINEMA", proposal_text=opening
+        )
+        from app.bake.features.msg_crosscut import apply_msg_crosscut_to_spec
+
+        schema = apply_msg_crosscut_to_spec({"schema": schema}, opening)["schema"]
+        admin = usecase_model(
+            schema, actor="admin", proposal_text=opening, title_fallback="潮汐演艺"
+        )
+        kids = {
+            str(uc.get("label") or ""): [
+                str(k.get("label") or "") for k in uc.get("includes") or []
+            ]
+            for uc in admin["level1"]
+        }
+        banner = next((v for k, v in kids.items() if "轮播" in k), None)
+        self.assertIsNotNone(banner, kids)
+        self.assertGreaterEqual(len(banner or []), 2)
+        self.assertNotIn("查看轮播图管理", banner)
+        user = next((v for k, v in kids.items() if k == "用户管理" or k.startswith("用户")), None)
+        host = next((v for k, v in kids.items() if "主办" in k or "商家" in k), None)
+        self.assertIsNotNone(user, kids)
+        self.assertIsNotNone(host, kids)
+        self.assertNotEqual(user, host)
+        self.assertFalse(any("用户" in op for op in (host or [])))
 
     def test_materials_l1_matches_function_figure(self) -> None:
         """用例图一级与功能结构图模块名相同，不按菜单删补。"""

@@ -72,7 +72,8 @@ _VERB_PREFIX_RE = re.compile(
     r"^(查看|进行|编辑|提交|管理|选择|确认|登录|注册|充值|反馈|审核|"
     r"办理|预约|取消|支付|导出|催办|评价|驳回|通过|填写|检索|打开|结束|"
     r"切换|连接|打卡|签到|开门|补缴|申请|下单|收藏|浏览|进入|使用|参加|参与|收发|查阅|联系|发表|加入|"
-    r"添加|修改|删除|回复|新增|新建|发布|干预|选购|选座|结算|输入|维护|保存)"
+    r"添加|修改|删除|回复|新增|新建|发布|干预|选购|选座|结算|输入|维护|保存|"
+    r"发送|下架|上架|审批|仲裁|退票|核销)"
 )
 
 # 开题细节里常见的「动作尾巴」，作名词干时要剥掉
@@ -281,7 +282,7 @@ def _dedupe_verb_noun_tail(lab: str, verb: str = "") -> str:
                 return f"{v}{mid}"
     # 「管理添加促销信息」「管理编辑店铺」→ 去掉外层管理，保留内层动作
     m = re.match(
-        r"^管理(新增|添加|编辑|修改|删除|审核|查看|回复|办理|上下架)(.+)$",
+        r"^管理(新增|添加|编辑|修改|删除|审核|查看|回复|办理|发送|上下架)(.+)$",
         s,
     )
     if m:
@@ -858,6 +859,7 @@ def _as_view_if_noun_phrase(s: str) -> str | None:
             "回复",
             "审核",
             "导出",
+            "发送",
         )
     ):
         return None
@@ -1105,16 +1107,18 @@ def _mint_distinct_l2(l1_label: str, used: set[str]) -> str:
 def expand_manage_operation(label: str) -> list[str]:
     """叶子终洗：打开删掉；管理后再带动词则去掉管理；新增或编辑拆成添加和修改；保存并进修改。
 
-    管理评价保持不动。光杆「管理＋名词」不在这里拆，交给带流程台原文的调用方。
+    以「管理」开头且流程台已定名的圈名保持不动。光杆「管理＋名词」不在这里拆，交给带流程台原文的调用方。
     """
     s = re.sub(r"\s+", "", str(label or ""))
     if not s:
         return []
-    if s == "管理评价" or s.startswith("管理评价"):
+    from app.services.usecase_flows import flow_named_leaves
+
+    if s.startswith("管理") and s in flow_named_leaves():
         return [s]
     if s.startswith("打开"):
         return []
-    for verb in ("新建", "发布", "添加", "修改", "删除", "查看"):
+    for verb in ("新建", "发布", "添加", "修改", "删除", "查看", "发送"):
         if s.startswith("管理" + verb):
             return [s[len("管理") :]]
     if s.startswith("新增或编辑"):
@@ -1164,7 +1168,175 @@ def _flow_leaf_labels(menu_keys: list[Any] | None, noun: str) -> list[str]:
     if not isinstance(ph, dict):
         return []
     raws = [str(x) for x in (ph.get("includes") or []) if str(x).strip()]
-    return settle_operation_leaves(raws)
+    leaves = settle_operation_leaves(raws)
+    try:
+        from app.bake.schema.module_figure_tree import _retarget_users_ops_for_merchant
+    except Exception:  # noqa: BLE001
+        return leaves
+    return _retarget_users_ops_for_merchant(shown, key, leaves)
+
+
+_GENERIC_TICKET_LEAVES = frozenset({"查看待办列表", "办理待办"})
+_PARENT_VERBS = ("下架", "审批", "审核", "回复", "仲裁", "退票", "发布", "上架", "核销")
+
+
+def leaf_echoes_parent(leaf: str, parent: str) -> bool:
+    """「查看／管理 + 父级名」是空叶子。功能图与用例图共用这一条。"""
+    d = str(leaf or "").strip()
+    name = str(parent or "").strip()
+    if not d or not name:
+        return False
+    if d in (name, f"查看{name}", f"管理{name}"):
+        return True
+    stem = name[:-2] if name.endswith("管理") else name
+    return bool(stem) and d in (f"查看{stem}", f"管理{stem}", f"查看{stem}管理")
+
+
+def _business_object(parent: str) -> str:
+    """从一级口号里取出业务对象。口号修饰剥掉，动作尾剥掉，不把整句模块名粘进叶子。"""
+    from app.bake.schema.module_figure_match import _LEAF_HEAD_NOISE
+
+    s = _noun_stem(parent)
+    decor = tuple(_LEAF_HEAD_NOISE) + (
+        "最高",
+        "强制",
+        "双向",
+        "双维度",
+        "双维",
+        "多维",
+        "实时",
+        "在线",
+        "模拟",
+        "违规",
+        "动态",
+    )
+    tails = _PARENT_VERBS + (
+        "处理",
+        "维护",
+        "管控",
+        "监管",
+        "监督",
+        "监控",
+        "跟踪",
+        "统计",
+        "浏览",
+        "检索",
+        "筛选",
+        "查看",
+        "咨询",
+        "接待",
+        "申请",
+        "互动",
+        "预警",
+        "图表",
+        "详情",
+        "信息",
+        "提报",
+        "商品",
+    )
+    for _ in range(8):
+        hit = False
+        for noise in sorted(decor, key=len, reverse=True):
+            if noise and noise in s and len(s) - len(noise) >= 2:
+                s = s.replace(noise, "", 1)
+                hit = True
+                break
+        if hit:
+            continue
+        for tail in sorted(tails, key=len, reverse=True):
+            if tail and s.endswith(tail) and len(s) - len(tail) >= 2:
+                s = s[: -len(tail)]
+                hit = True
+                break
+        if not hit:
+            break
+    s = s.strip("的与和及")
+    return s or _noun_stem(parent)
+
+
+def _content_leaf(parent: str, used: set[str]) -> str:
+    """叶子写父级的业务对象，不写待办壳，也不写「查看＋父级全名」。"""
+    stem = _business_object(parent)
+    honest = honest_shop_promo_material_text(parent)
+    if honest in ("活动内容", "活动价窗口"):
+        # 开题写审批/提报，交付只有活动内容或活动价窗口。
+        stem = honest
+        verb = ""
+    else:
+        verb = next((v for v in _PARENT_VERBS if v in str(parent or "")), "")
+    parent_s = str(parent or "").strip()
+    candidates = []
+    # 购物车的下一步已是结算。空叶子「查看购物车」写成加入，不再铸「查看购物车详情」。
+    if "购物车" in parent_s:
+        candidates.append("加入购物车")
+    if parent_s == "支付" or (stem == "支付" and "票" not in parent_s):
+        candidates.append("进行支付")
+    if verb and stem and verb not in stem:
+        candidates.append(f"{verb}{stem}")
+    if stem:
+        candidates.extend((f"查看{stem}详情", f"办理{stem}", f"浏览{stem}列表"))
+    for lab in candidates:
+        if (
+            lab
+            and lab not in used
+            and lab != parent
+            and lab not in (f"查看{parent_s}", f"浏览{parent_s}")
+            and not ("购物车" in parent_s and lab == "查看购物车详情")
+            and not leaf_echoes_parent(lab, parent)
+            and lab not in _GENERIC_TICKET_LEAVES
+        ):
+            return lab
+    return _mint_distinct_l2(parent, used)
+
+
+def _view_copies_parent(leaf: str, parent: str) -> bool:
+    """叶子把父级整句再念一遍。长短模块名同一条。光杆「管理＋名词」不在这里改。"""
+    d = str(leaf or "").strip()
+    name = str(parent or "").strip()
+    if not d or not name:
+        return False
+    if d in (f"查看{name}", f"浏览{name}"):
+        return True
+    if name.endswith("管理") and d == f"查看{name[:-2]}管理":
+        return True
+    return False
+
+
+def bind_leaf_to_parent(leaf: str, parent: str, used: set[str] | None = None) -> str:
+    """待办壳、或「查看＋父级全名」，改写成父级业务上的动宾。"""
+    lab = str(leaf or "").strip()
+    parent_s = str(parent or "").strip()
+    taken = set(used or ())
+    taken.add(parent_s)
+    if not lab:
+        return lab
+    if lab in _GENERIC_TICKET_LEAVES or _view_copies_parent(lab, parent_s):
+        return _content_leaf(parent_s, taken)
+    return lab
+
+
+def unbind_shared_leaves(level1: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """同一张图里，一个叶子名只属于一个一级。"""
+    seen: dict[str, str] = {}
+    for l1 in level1:
+        if not isinstance(l1, dict):
+            continue
+        parent = str(l1.get("label") or "").strip()
+        used = {parent}
+        kids = [k for k in (l1.get("includes") or []) if isinstance(k, dict)]
+        for kid in kids:
+            used.add(str(kid.get("label") or "").strip())
+        for kid in kids:
+            lab = str(kid.get("label") or "").strip()
+            if not lab:
+                continue
+            prev = seen.get(lab)
+            if prev and prev != parent:
+                lab = _content_leaf(parent, used)
+                kid["label"] = lab
+            seen[lab] = parent
+            used.add(lab)
+    return level1
 
 
 def _finalize_includes(l1_label: str, kids: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1199,8 +1371,11 @@ def _finalize_includes(l1_label: str, kids: list[dict[str, Any]]) -> list[dict[s
             lab = nounish
         if not lab or lab in used:
             lab = _mint_distinct_l2(l1_label, used)
+        lab = bind_leaf_to_parent(lab, l1_label, used)
         if not _VERB_PREFIX_RE.match(lab):
             lab = ensure_verb_prefix(lab, default_verb="查看")
+        if lab in _GENERIC_TICKET_LEAVES or _view_copies_parent(lab, l1_label):
+            lab = _content_leaf(l1_label, used)
         if lab in used or lab == l1_label:
             lab = _mint_distinct_l2(l1_label, used)
         lab = _polish_usecase_label(lab)

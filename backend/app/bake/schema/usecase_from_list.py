@@ -14,6 +14,7 @@ from app.bake.schema.usecase_build import (
     _dedupe_verb_noun_tail,
     _description_paragraph,
     _finalize_includes,
+    unbind_shared_leaves,
     _infer_biz_from_module_name,
     _l1_label_for_biz,
     _label_from_material_seed,
@@ -857,7 +858,7 @@ def usecase_model(
 
     if level1 is not None:
         # 材料路径与菜单回落同一条：同名一级合并 include（支付并名购物车/订单等）
-        level1 = _dedupe_level1(level1)
+        level1 = unbind_shared_leaves(_dedupe_level1(level1))
         labels = schema.get("labels") if isinstance(schema.get("labels"), dict) else {}
         title = str(labels.get("appName") or "").strip() or title_fallback
         model = {
@@ -992,7 +993,7 @@ def usecase_model(
 
     labels = schema.get("labels") if isinstance(schema.get("labels"), dict) else {}
     title = str(labels.get("appName") or "").strip() or title_fallback
-    level1 = _dedupe_level1(level1)
+    level1 = unbind_shared_leaves(_dedupe_level1(level1))
     desc = _description_paragraph(actor_lab, level1)
     model = {
         "title": title,

@@ -432,6 +432,29 @@
     ]
   },
   {
+    "flow_kind": "banners",
+    "face": "*",
+    "name_tpl": "{actor}维护轮播图",
+    "summary_tpl": "{actor}在「{label}」中新增或编辑轮播图。",
+    "flow": [
+      "{actor}登录成功后进入管理端，点击「{label}」",
+      "系统转至轮播图列表界面",
+      "{actor}新增或编辑轮播图并填写标题与图片",
+      "{actor}点击保存",
+      "系统保存轮播图，门户可展示"
+    ],
+    "sort": 195,
+    "source": "migrated",
+    "beats": [
+      "新增或编辑轮播图",
+      "保存轮播图"
+    ],
+    "read": [
+      "查询轮播图",
+      "返回轮播图列表"
+    ]
+  },
+  {
     "flow_kind": "category",
     "face": "*",
     "name_tpl": "{actor}维护{label}",

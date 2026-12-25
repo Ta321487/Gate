@@ -20,6 +20,7 @@ class UsecaseFlowsUnit(unittest.TestCase):
         rows = uf._seed_payload()
         kinds = {r["flow_kind"] for r in rows if r.get("face") == "*"}
         self.assertIn("seat_shows", kinds)
+        self.assertIn("banners", kinds)
         self.assertIn("orders", kinds)
         self.assertIn("my_archive", kinds)
         self.assertIn("peer_tickets", kinds)
@@ -67,6 +68,14 @@ class UsecaseFlowsUnit(unittest.TestCase):
         self.assertIn("{actor}", tokens)
         self.assertIn("{ticket_stem}", tokens)
         self.assertTrue(all(p.get("zh") for p in uf.PLACEHOLDERS))
+
+    def test_flow_named_leaves_manage_prefix(self) -> None:
+        named = uf.flow_named_leaves()
+        self.assertIn("管理评价", named)
+        self.assertEqual(
+            [b for b in named if str(b).startswith("管理")],
+            ["管理评价"],
+        )
 
     def test_no_hardcoded_put_in_service(self) -> None:
         src = Path(uf.__file__).read_text(encoding="utf-8")

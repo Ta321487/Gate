@@ -374,6 +374,7 @@ def selection_from_function_figure(
     extra: list[dict[str, Any]] = []
     selected: list[str] = []
     titles: dict[str, str] = {}
+    used_ids: set[str] = set()
     for i, pick in enumerate(picks):
         lab = str(pick.get("label") or "").strip()
         if not lab:
@@ -383,10 +384,17 @@ def selection_from_function_figure(
                 c
                 for c in candidates
                 if isinstance(c, dict)
+                and str(c.get("id") or "") not in used_ids
                 and _same_function_name(str(c.get("label") or c.get("name") or ""), lab)
             ),
             None,
         )
+        mid = str((match or {}).get("id") or "")
+        if mid:
+            used_ids.add(mid)
+            selected.append(mid)
+            titles[mid] = lab
+            continue
         cid = f"figure:{i}"
         row = {
             "id": cid,

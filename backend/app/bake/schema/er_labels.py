@@ -642,6 +642,8 @@ def _rel_zh(
         cat_zh, cat_score = resolve_er_rel_verb(via, right, left)
         if cat_zh and cat_score >= SPECIFIC_SCORE:
             return cat_zh
+        if right == "cinema_seat":
+            return "占座"
         if right in rzh:
             verb = _apply_verb_label(str(rzh[right] or ""), right_lab)
             if verb:

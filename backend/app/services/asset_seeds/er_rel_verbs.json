@@ -63,6 +63,7 @@
   {"via": "username", "right": "cart_line", "verb_zh": "拥有", "priority": 100, "source": "migrated"},
   {"via": "username", "right": "user_favorite", "verb_zh": "收藏", "priority": 100, "source": "migrated"},
   {"via": "username", "right": "user_address", "verb_zh": "拥有", "priority": 100, "source": "migrated"},
+  {"via": "username", "right": "cinema_seat", "verb_zh": "占座", "priority": 100, "source": "migrated"},
   {"via": "username", "verb_zh": "归属", "priority": 15, "source": "migrated"},
 
   {"via": "item_id", "right": "cart_line", "verb_zh": "加入", "priority": 100, "source": "migrated"},

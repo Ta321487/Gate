@@ -441,6 +441,20 @@ def _trade_flow_notes(schema: dict[str, Any], kind: str) -> list[str]:
     return notes
 
 
+def _unstick_stacked_manage(name: str, label: str) -> str:
+    """「维护场馆类型管理」里菜单名已经带管理，说明标题去掉这层。"""
+    lab = str(label or "").strip()
+    titled = str(name or "")
+    if not lab.endswith("管理") or lab not in titled:
+        return titled
+    stem = lab[: -len("管理")].strip()
+    if len(stem) < 2:
+        return titled
+    if "维护" not in titled and titled.count("管理") < 2:
+        return titled
+    return titled.replace(lab, stem, 1)
+
+
 def _build_case(
     *,
     schema: dict[str, Any],
@@ -459,7 +473,7 @@ def _build_case(
         menu_item=menu_item,
     )
     spec = _flow_spec(kind, schema)
-    name = _fmt(str(spec["name"]), ctx)
+    name = _unstick_stacked_manage(_fmt(str(spec["name"]), ctx), label)
     summary = _fmt(str(spec["summary"]), ctx)
     flow = [_fmt(str(step), ctx) for step in (spec.get("flow") or [])]
     flow.extend(_trade_flow_notes(schema, kind))
@@ -584,6 +598,11 @@ def select_usecase_descriptions(
     used_names: set[str] = set()
     used_keys: set[tuple[str, str]] = set()
 
+    def _is_login_case(c: dict[str, Any]) -> bool:
+        kind = str(c.get("kind") or "")
+        key = str(c.get("menu_key") or "")
+        return kind.startswith("auth") or key == "auth"
+
     def _try_add(c: dict[str, Any]) -> bool:
         if len(picked) >= n:
             return False
@@ -599,22 +618,35 @@ def select_usecase_descriptions(
         picked.append(c)
         return True
 
-    # 每个已有角色先占一席，避免说明里只剩用户、少了管理员或主办方。
-    seen_sides: list[str] = []
-    for c in ranked:
+    # 登录不占席。各端轮流取业务用例，避免四席都落在用户端。
+    business = [c for c in ranked if not _is_login_case(c)]
+    sides: list[str] = []
+    for c in business:
         side = str(c.get("side") or "")
-        if side and side not in seen_sides:
-            seen_sides.append(side)
-    for side in seen_sides:
-        pool = [c for c in ranked if str(c.get("side") or "") == side]
-        named = [c for c in pool if side == "admin" and "管理员" in str(c.get("actor") or "")]
-        for c in named or pool:
-            if _try_add(c):
+        if side and side not in sides:
+            sides.append(side)
+    pools: dict[str, list[dict[str, Any]]] = {}
+    for side in sides:
+        rows = [c for c in business if str(c.get("side") or "") == side]
+        if side == "admin":
+            named = [c for c in rows if "管理员" in str(c.get("actor") or "") or "商家" in str(c.get("actor") or "")]
+            rows = named + [c for c in rows if c not in named]
+        pools[side] = rows
+    cursor = {side: 0 for side in sides}
+    while len(picked) < n:
+        progressed = False
+        for side in sides:
+            pool = pools[side]
+            while cursor[side] < len(pool):
+                cand = pool[cursor[side]]
+                cursor[side] += 1
+                if _try_add(cand):
+                    progressed = True
+                    break
+            if len(picked) >= n:
                 break
-    for c in ranked:
-        if len(picked) >= n:
+        if not progressed:
             break
-        _try_add(c)
     return picked
 
 

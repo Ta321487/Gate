@@ -70,8 +70,8 @@ class SchemaThesisExportTests(unittest.TestCase):
         self.assertIn("category_id", phys)
         self.assertNotIn("sys_user:user", phys)
         self.assertNotIn("fake_col", phys)
-        # 王丹丹样例八列：…自增/主外键/允许空；题注无括号
-        self.assertIn("序号\t字段\t说明\t数据类型\t长度\t自增\t主外键\t允许空", phys)
+        # 导出八列：…自增/主键/允许空；题注无括号
+        self.assertIn("序号\t字段\t说明\t数据类型\t长度\t自增\t主键\t允许空", phys)
         self.assertIn("表4.1", phys)
         self.assertIn("主键", phys)
         self.assertIn("具体内容如表", phys)
@@ -82,7 +82,8 @@ class SchemaThesisExportTests(unittest.TestCase):
         self.assertIn('border="1"', html)  # 样例全框线
         self.assertIn("0.5pt solid #000", html)
         self.assertIn("字段", html)
-        self.assertIn("主外键", html)
+        self.assertIn("主键", html)
+        self.assertNotIn("主外键", html)
         plain_html = html.replace("\u2060", "")
         self.assertIn("category_id", plain_html)
         self.assertIn("\u2060", html)
@@ -345,11 +346,11 @@ CREATE TABLE `sys_user` (
         self.assertIn("sys_auth_session", export["table_names"])
         self.assertIn("product", export["table_names"])
         self.assertNotIn("sys_auth_session", export["logical"])
-        self.assertIn("序号\t列名\t说明\t数据类型\t长度\t允许空\t自增\t主外键", export["physical"])
+        self.assertIn("序号\t字段\t说明\t数据类型\t长度\t自增\t主键\t允许空", export["physical"])
         self.assertIn("商品表(", export["logical"])
         self.assertNotIn("\u0332", export["logical"])
         self.assertNotIn("\u0330", export["logical"])
-        self.assertIn("| 列名 |", export["combined_md"])
+        self.assertIn("| 主键 |", export["combined_md"])
         self.assertIn("## 4.6.3", export["combined_md"])
         # MD/HTML 带主键下划线、外键波浪线标记（非组合字符）
         self.assertIn('class="thesis-fk"', export["logical_md"])

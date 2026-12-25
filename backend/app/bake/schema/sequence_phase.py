@@ -41,13 +41,18 @@ def _build_login_phase(
     seq = seq0
     phase = "login"
 
-    enter = next((b for b in vue_btns if "登录" in b or "登陆" in b), "")
-    if enter:
-        user_act = enter
-        src = "vue"
-    else:
-        user_act = f"{actor}登录"
+    if brief:
+        # 业务图登录段只留这两句，不采用按钮上的「用户登录 / 商家登录」。
+        user_act = "登录"
         src = "schema_label"
+    else:
+        enter = next((b for b in vue_btns if "登录" in b or "登陆" in b), "")
+        if enter:
+            user_act = enter
+            src = "vue"
+        else:
+            user_act = f"{actor}登录"
+            src = "schema_label"
     seq += 1
     msgs.append(_msg(seq=seq, frm="actor", to="page", direction="request", text=user_act, phase=phase, text_source=src))
     if brief:
@@ -262,6 +267,25 @@ def _managed_noun(label: str) -> str:
     return ""
 
 
+def _one_write_action(text: str, *, menu_label: str = "") -> str:
+    """序列图一条消息只写一个动作。
+
+    「新增或编辑场次」改成「填写场次」。
+    「打开」后面只是本页名字时丢掉，交给流程台的查询句。
+    """
+    raw = str(text or "").strip()
+    head = "新增或编辑"
+    if raw.startswith(head) and len(raw) > len(head):
+        return "填写" + raw[len(head) :]
+    if raw.startswith("打开"):
+        rest = raw[len("打开") :].strip()
+        lab = str(menu_label or "").strip()
+        if not rest or rest == lab or (lab and (rest in lab or lab in rest)):
+            return ""
+        return rest
+    return raw
+
+
 def _build_business_phase(
     *,
     seq0: int,
@@ -338,20 +362,32 @@ def _build_business_phase(
         page_ctrl = ""
         pc_src = "schema_label"
         for op in reads:
-            t = _op_text(op, entity=entity, menu_label=menu_label)
+            t = _one_write_action(
+                _op_text(op, entity=entity, menu_label=menu_label),
+                menu_label=menu_label,
+            )
             if t:
                 read_op = op
                 page_ctrl = t
                 pc_src = "controller"
                 break
         if not page_ctrl:
-            page_ctrl = str(phases.get("query") or phases["db_query"])
+            page_ctrl = _one_write_action(
+                str(phases.get("query") or ""),
+                menu_label=menu_label,
+            )
+        if not page_ctrl:
+            noun = _visible_noun(entity, menu_label) or "记录"
+            page_ctrl = f"分页查询{noun}"
         db_q = str(phases.get("db_query") or page_ctrl)
         back = str(phases.get("back") or db_q)
         page_back = str(phases.get("page_back") or back)
     else:
         for op in reads:
-            t = _op_text(op, entity=entity, menu_label=menu_label)
+            t = _one_write_action(
+                _op_text(op, entity=entity, menu_label=menu_label),
+                menu_label=menu_label,
+            )
             if t:
                 read_op = op
                 page_ctrl = t
@@ -366,7 +402,10 @@ def _build_business_phase(
         back = f"返回{stem}列表" if stem else "返回查询结果"
         page_back = back
     seq += 1
-    msgs.append(_msg(seq=seq, frm="page", to="controller", direction="request", text=page_ctrl, phase=phase, text_source=pc_src))
+    page_text = _one_write_action(page_ctrl, menu_label=menu_label)
+    if not page_text or page_text == str(db_q):
+        page_text = f"分页查询{_visible_noun(entity, menu_label) or '记录'}"
+    msgs.append(_msg(seq=seq, frm="page", to="controller", direction="request", text=page_text, phase=phase, text_source=pc_src))
 
     stem = _visible_noun(entity, menu_label)
     if page_back.strip() == str(back).strip():

@@ -83,6 +83,20 @@ def architecture_roles(schema: dict[str, Any]) -> list[dict[str, str]]:
     return users + mids + admins
 
 
+def _architecture_layers(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    """默认四层。开了智能助手才在 Spring Boot 与 MySQL 之间加一层。"""
+    layers: list[dict[str, Any]] = [
+        {"id": "ui", "label": "页面", "bold": False},
+        {"id": "vue", "label": "Vue", "bold": True},
+        {"id": "boot", "label": "Spring Boot", "bold": True},
+        {"id": "db", "label": "MySQL", "bold": True},
+    ]
+    caps = {str(c) for c in (schema.get("capabilities") or [])}
+    if "ai_assistant" in caps:
+        layers.insert(-1, {"id": "ai", "label": "智能助手", "bold": True})
+    return layers
+
+
 def architecture_model(
     schema: dict[str, Any],
     *,
@@ -106,12 +120,7 @@ def architecture_model(
         "title": title,
         "figure_title": fig_title,
         "roles": roles,
-        "layers": [
-            {"id": "ui", "label": "页面", "bold": False},
-            {"id": "vue", "label": "Vue", "bold": True},
-            {"id": "boot", "label": "Spring Boot", "bold": True},
-            {"id": "db", "label": "MySQL", "bold": True},
-        ],
+        "layers": _architecture_layers(schema),
         "protocol_label": "HTTPS",
         "action_label": "发送请求",
         "description": architecture_description(

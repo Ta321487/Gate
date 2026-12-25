@@ -67,6 +67,14 @@ class ArchitectureDiagramTests(unittest.TestCase):
         self.assertIn("访客", svg)
         self.assertIn("MySQL", svg)
 
+    def test_ai_layer_only_when_capability_on(self) -> None:
+        plain = self._schema("DOM-SHOP")
+        self.assertNotIn("智能助手", [x["label"] for x in architecture_model(plain)["layers"]])
+        opened = dict(plain)
+        opened["capabilities"] = list(plain.get("capabilities") or []) + ["ai_assistant"]
+        labs = [x["label"] for x in architecture_model(opened)["layers"]]
+        self.assertEqual(labs, ["页面", "Vue", "Spring Boot", "智能助手", "MySQL"])
+
 
 if __name__ == "__main__":
     unittest.main()

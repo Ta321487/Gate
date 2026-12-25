@@ -1209,6 +1209,12 @@ class ModuleDiagramTests(unittest.TestCase):
         sections = [d.get("section_title") for d in seq["diagrams"]]
         self.assertEqual(titles, ["购物车", "订单管理", "订单"])
         self.assertEqual(sections, titles)
+        carts = [
+            c
+            for c in seq["candidates"]
+            if c.get("menu_key") == "cart" or "购物车" in str(c.get("name") or "")
+        ]
+        self.assertEqual(len(carts), 1)
         from app.bake.schema.activity import activity_model
 
         act = activity_model(schema, proposal_text=guan)
@@ -1645,8 +1651,9 @@ class FunctionListAlignTests(unittest.TestCase):
             schema,
         )
         details = drawn[0]["modules"][0]["details"]
-        self.assertEqual(details, ["浏览剧目商品"])
+        self.assertEqual(details, ["查看剧目详情"])
         self.assertNotIn("浏览商品", details)
+        self.assertNotIn("浏览剧目商品", details)
 
     def test_user_module_drops_when_profile_is_already_there(self):
         from app.bake.schema.modules import _with_figure_operations
@@ -1692,6 +1699,166 @@ class FunctionListAlignTests(unittest.TestCase):
         )
         labs = [m["label"] for m in drawn[0]["modules"]]
         self.assertEqual(labs, ["用户", "商品"])
+
+    def test_bare_manage_only_skips_named_leaf(self):
+        from app.bake.schema.module_figure_tree import _bare_manage_only
+
+        self.assertFalse(_bare_manage_only(["管理评价"]))
+        self.assertTrue(_bare_manage_only(["管理订单"]))
+
+    def test_bare_manage_splits_when_menu_has_flow(self):
+        """光杆「管理某某」对上菜单后按流程台拆；没页面的保持一条；管理评价不拆。"""
+        from app.bake.schema.modules import _with_figure_operations
+
+        schema = {
+            "shopMarketplace": True,
+            "roles": {
+                "user": {"label": "用户"},
+                "admin": {"label": "平台管理员"},
+            },
+            "menus": {
+                "admin": [
+                    {"key": "category", "label": "场馆类型管理"},
+                    {"key": "users", "label": "用户管理"},
+                    {"key": "archive", "label": "场次管理"},
+                    {"key": "order_reviews", "label": "评价管理"},
+                    {"key": "banners", "label": "轮播图管理"},
+                ]
+            },
+        }
+        drawn = _with_figure_operations(
+            [
+                {
+                    "label": "平台管理员",
+                    "modules": [
+                        {"label": "演艺类别管理", "details": ["管理演艺类别"]},
+                        {"label": "主办方商家管理", "details": ["管理主办方商家"]},
+                        {"label": "用户管理", "details": ["管理用户"]},
+                        {"label": "场馆座位管理", "details": ["管理场馆座位"]},
+                        {"label": "演出审核管理", "details": ["管理演出审核"]},
+                        {
+                            "label": "轮播图管理",
+                            "details": ["查看轮播图管理"],
+                        },
+                        {
+                            "label": "评价管理",
+                            "details": ["查看评价列表", "管理评价"],
+                        },
+                    ],
+                }
+            ],
+            schema,
+        )
+        mods = {m["label"]: m["details"] for m in drawn[0]["modules"]}
+        self.assertNotEqual(mods["演艺类别管理"], ["管理演艺类别"])
+        self.assertGreaterEqual(len(mods["演艺类别管理"]), 2)
+        self.assertNotEqual(mods["主办方商家管理"], ["管理主办方商家"])
+        self.assertGreaterEqual(len(mods["主办方商家管理"]), 2)
+        self.assertNotEqual(mods["主办方商家管理"], mods["用户管理"])
+        self.assertFalse(any("用户" in op for op in mods["主办方商家管理"]))
+        self.assertTrue(any("用户" in op for op in mods["用户管理"]))
+        self.assertNotEqual(mods["场馆座位管理"], ["管理场馆座位"])
+        self.assertGreaterEqual(len(mods["场馆座位管理"]), 2)
+        self.assertEqual(mods["演出审核管理"], ["管理演出审核"])
+        self.assertNotEqual(mods["轮播图管理"], ["查看轮播图管理"])
+        self.assertGreaterEqual(len(mods["轮播图管理"]), 2)
+        self.assertFalse(any(op == "查看轮播图管理" for op in mods["轮播图管理"]))
+        self.assertEqual(mods["评价管理"], ["查看评价列表", "管理评价"])
+
+    def test_shared_menu_leaves_follow_module_name(self):
+        """分类/售后/下架/座位/促销不得抄旁边商品、订单、公告的同一套叶子。"""
+        from app.bake.schema.modules import _with_figure_operations
+
+        shop = {
+            "shopMarketplace": True,
+            "roles": {"admin": {"label": "平台管理员"}},
+            "menus": {
+                "admin": [
+                    {"key": "archive", "label": "商品管理"},
+                    {"key": "category", "label": "分类管理"},
+                    {"key": "orders", "label": "订单管理"},
+                    {"key": "content", "label": "公告管理"},
+                ]
+            },
+        }
+        drawn = _with_figure_operations(
+            [
+                {
+                    "label": "平台管理员",
+                    "modules": [
+                        {"label": "农产品商品管理", "details": []},
+                        {"label": "农产品分类", "details": []},
+                        {"label": "订单管理", "details": []},
+                        {"label": "售后管理", "details": []},
+                        {"label": "商品违规强制下架", "details": []},
+                        {"label": "促销活动审批", "details": []},
+                        {"label": "公告管理", "details": []},
+                    ],
+                }
+            ],
+            shop,
+        )
+        mods = {m["label"]: m["details"] for m in drawn[0]["modules"]}
+        self.assertNotEqual(mods["农产品商品管理"], mods["农产品分类"])
+        self.assertTrue(any("分类" in op for op in mods["农产品分类"]))
+        self.assertFalse(any("农产品" in op and "分类" not in op for op in mods["农产品分类"]))
+        self.assertNotEqual(mods["订单管理"], mods["售后管理"])
+        self.assertFalse(any("办理订单" in op for op in mods["售后管理"]))
+        self.assertNotEqual(mods["商品违规强制下架"], mods["农产品商品管理"])
+        self.assertFalse(any(op.startswith("添加") for op in mods["商品违规强制下架"]))
+        self.assertNotEqual(mods["促销活动审批"], mods["公告管理"])
+        self.assertFalse(any("公告" in op for op in mods["促销活动审批"]))
+
+        cinema = {
+            "roles": {"admin": {"label": "主办方商家"}},
+            "menus": {"admin": [{"key": "archive", "label": "场次管理"}]},
+            "entities": {"archive": {"label": "场次"}},
+        }
+        drawn2 = _with_figure_operations(
+            [
+                {
+                    "label": "主办方商家",
+                    "modules": [
+                        {"label": "演出场次管理", "details": []},
+                        {"label": "场馆座位管理", "details": []},
+                    ],
+                }
+            ],
+            cinema,
+        )
+        mods2 = {m["label"]: m["details"] for m in drawn2[0]["modules"]}
+        self.assertNotEqual(mods2["演出场次管理"], mods2["场馆座位管理"])
+        self.assertTrue(any("座位" in op for op in mods2["场馆座位管理"]))
+        self.assertFalse(any("场次" in op for op in mods2["场馆座位管理"]))
+
+
+def test_three_identities_do_not_share_one_sequence_label():
+    from app.bake.schema.module_figure_tree import function_figure_sequence_picks
+
+    sections = [
+        {"label": "买家", "modules": [{"label": "购物车"}, {"label": "订单"}]},
+        {"label": "管理员", "modules": [{"label": "订单管理"}, {"label": "售后管理"}]},
+        {"label": "商家", "modules": [{"label": "订单管理"}, {"label": "售后管理"}]},
+    ]
+    picks = function_figure_sequence_picks(sections)
+    assert [p["label"] for p in picks] == ["购物车", "订单管理", "售后管理"]
+
+
+def test_usecase_title_drops_stacked_manage():
+    from app.bake.schema.usecase_desc_cases import _unstick_stacked_manage
+
+    assert (
+        _unstick_stacked_manage("平台管理员维护场馆类型管理", "场馆类型管理")
+        == "平台管理员维护场馆类型"
+    )
+
+
+def test_sequence_message_is_one_write():
+    from app.bake.schema.sequence_phase import _one_write_action
+
+    assert _one_write_action("新增或编辑场次") == "填写场次"
+    assert _one_write_action("分页查询订单") == "分页查询订单"
+    assert _one_write_action("打开订单发货处理", menu_label="订单发货处理") == ""
 
 
 if __name__ == "__main__":

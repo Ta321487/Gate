@@ -203,13 +203,27 @@ def _cases_from_figure(
     seen_fig: set[str] = set()
     used_keys: set[tuple[str, str]] = set()
     used_case_names: set[str] = set()
+    # 功能图按身份分块。四席轮流取各身份，避免席位都被用户端占满。
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    id_order: list[str] = []
     for row in rows:
+        if not isinstance(row, dict):
+            continue
+        fig_name = str(row.get("name") or "").strip()
+        if not fig_name or is_login_module_label(fig_name) or _sequence_shell_label(fig_name):
+            continue
+        ident = str(row.get("identity") or row.get("side") or "").strip() or fig_name
+        if ident not in buckets:
+            id_order.append(ident)
+            buckets[ident] = []
+        buckets[ident].append(row)
+
+    def _consume(row: dict[str, Any]) -> bool:
         fig_name = str(row.get("name") or "").strip()
         if not fig_name or fig_name in seen_fig:
-            continue
+            return False
         if is_login_module_label(fig_name) or _sequence_shell_label(fig_name):
-            continue
-        seen_fig.add(fig_name)
+            return False
         side = str(row.get("side") or "").strip()
         menu_key = str(row.get("menu_key") or "").strip()
         hit = _cand_by_side_key(
@@ -220,18 +234,35 @@ def _cases_from_figure(
                 fig_name, candidates, side=side, used_keys=used_keys
             )
         if hit is None:
-            continue
+            return False
         case_name = str(hit.get("name") or "").strip()
         if case_name and case_name in used_case_names:
-            continue
+            return False
+        seen_fig.add(fig_name)
         case = dict(hit)
         case["source"] = "function_figure"
         used_keys.add(_dedupe_key(case))
         if case_name:
             used_case_names.add(case_name)
         picked.append(case)
+        return True
+
+    cursors = {ident: 0 for ident in id_order}
+    # 每个身份先占一席，其余再按功能图原来的顺序补。
+    for ident in id_order:
         if len(picked) >= count:
             break
+        bucket = buckets[ident]
+        while cursors[ident] < len(bucket):
+            row = bucket[cursors[ident]]
+            cursors[ident] += 1
+            if _consume(row):
+                break
+    for row in rows:
+        if len(picked) >= count:
+            break
+        if isinstance(row, dict):
+            _consume(row)
     if not picked:
         return None
     if len(picked) < count:
