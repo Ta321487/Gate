@@ -838,6 +838,170 @@ def _scrub_router_vue_imports(router_text: str, vue_rels: set[str]) -> str:
     return _cleanup_router_holes(text)
 
 
+_ROUTE_SHELL_CONST = {
+    "ticket": "ticketRoutes",
+    "archive_ticket": "archiveTicketRoutes",
+    "archive_ticket_multi": "archiveTicketRoutes",
+    "order": "orderRoutes",
+    "slot": "slotRoutes",
+    "archive_only": "archiveOnlyRoutes",
+    "baseline": "baselineRoutes",
+}
+_ROUTE_SHELL_FNS = (
+    "useTicketShell",
+    "useArchiveTicketShell",
+    "useOrderShell",
+    "useSlotShell",
+    "useArchiveOnlyShell",
+)
+_PICK_ROUTES_HEAD = """function pickRoutes() {
+  const ticket = hasCap('ticket_flow') && hasCap('archive')
+  const order = hasCap('order_lines') && hasCap('archive')
+  const slot = hasCap('slot_reserve') && hasCap('archive')
+  // 多主路径：单据壳 + 预约/订单（复用 archiveTicketRoutes，不另写三套）
+  let routes
+  if (ticket && (order || slot)) {
+    routes = withPortalHub(withExtraBizRoutes(archiveTicketRoutes, { order, slot }))
+  } else if (useArchiveTicketShell()) routes = withPortalHub(archiveTicketRoutes)
+  else if (useTicketShell()) routes = withPortalHub(ticketRoutes)
+  else if (useOrderShell()) routes = withPortalHub(orderRoutes)
+  else if (useSlotShell()) routes = withPortalHub(slotRoutes)
+  else if (useArchiveOnlyShell()) routes = withPortalHub(archiveOnlyRoutes)
+  else routes = baselineRoutes
+"""
+_PICK_ROUTES_BY_SHELL = {
+    "ticket": """function pickRoutes() {
+  let routes = withPortalHub(ticketRoutes)
+""",
+    "archive_ticket": """function pickRoutes() {
+  let routes = withPortalHub(archiveTicketRoutes)
+""",
+    "archive_ticket_multi": """function pickRoutes() {
+  const order = hasCap('order_lines') && hasCap('archive')
+  const slot = hasCap('slot_reserve') && hasCap('archive')
+  let routes = withPortalHub(withExtraBizRoutes(archiveTicketRoutes, { order, slot }))
+""",
+    "order": """function pickRoutes() {
+  let routes = withPortalHub(orderRoutes)
+""",
+    "slot": """function pickRoutes() {
+  let routes = withPortalHub(slotRoutes)
+""",
+    "archive_only": """function pickRoutes() {
+  let routes = withPortalHub(archiveOnlyRoutes)
+""",
+    "baseline": """function pickRoutes() {
+  let routes = baselineRoutes
+""",
+}
+
+
+def _js_skip(text: str, i: int) -> int:
+    """从字符串或注释的起点跳到其后。"""
+    if i >= len(text):
+        return i
+    c = text[i]
+    if c in "\"'`":
+        i += 1
+        while i < len(text):
+            if text[i] == "\\":
+                i += 2
+                continue
+            if text[i] == c:
+                return i + 1
+            i += 1
+        return i
+    if text.startswith("//", i):
+        nxt = text.find("\n", i)
+        return len(text) if nxt < 0 else nxt + 1
+    if text.startswith("/*", i):
+        nxt = text.find("*/", i + 2)
+        return len(text) if nxt < 0 else nxt + 2
+    return i + 1
+
+
+def _match_js_bracket(text: str, open_at: int) -> int:
+    """open_at 指在 [ 或 { 上，返回配对闭括号下标；配不上返回 -1。"""
+    if open_at < 0 or open_at >= len(text):
+        return -1
+    open_ch = text[open_at]
+    close_ch = "]" if open_ch == "[" else "}" if open_ch == "{" else ""
+    if not close_ch:
+        return -1
+    depth = 0
+    i = open_at
+    while i < len(text):
+        if text[i] in "\"'`" or text.startswith("//", i) or text.startswith("/*", i):
+            i = _js_skip(text, i)
+            continue
+        if text[i] == open_ch:
+            depth += 1
+        elif text[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _drop_js_span(text: str, start: int, end: int) -> str:
+    """删掉 [start, end)，并吃掉紧随的空白行。"""
+    while end < len(text) and text[end] in " \t\r":
+        end += 1
+    if end < len(text) and text[end] == "\n":
+        end += 1
+    return text[:start] + text[end:]
+
+
+def _drop_const_array(text: str, name: str) -> str:
+    marker = f"const {name} = ["
+    start = text.find(marker)
+    if start < 0:
+        return text
+    line = text.rfind("\n", 0, start)
+    start = 0 if line < 0 else line + 1
+    open_at = text.find("[", start)
+    close_at = _match_js_bracket(text, open_at)
+    if close_at < 0:
+        return text
+    return _drop_js_span(text, start, close_at + 1)
+
+
+def _drop_function(text: str, name: str) -> str:
+    marker = f"function {name}("
+    start = text.find(marker)
+    if start < 0:
+        return text
+    line = text.rfind("\n", 0, start)
+    start = 0 if line < 0 else line + 1
+    brace = text.find("{", start)
+    close_at = _match_js_bracket(text, brace)
+    if close_at < 0:
+        return text
+    return _drop_js_span(text, start, close_at + 1)
+
+
+def collapse_unused_route_shells(text: str, shell: str) -> str:
+    """出包只留本题壳的那一张路由表。
+
+    基线路由文件同时放着单据/档案单据/订单/预约/纯档案/兜底六张表，
+    运行时只走一张。剪枝若只抹掉已删页面的 import，空表和 PortalLayout
+    挂载还在，三包看起来一样。
+    """
+    head = _PICK_ROUTES_BY_SHELL.get(shell or "")
+    keep = _ROUTE_SHELL_CONST.get(shell or "")
+    if not head or not keep or _PICK_ROUTES_HEAD not in text:
+        return text
+    text = text.replace(_PICK_ROUTES_HEAD, head, 1)
+    for name in _ROUTE_SHELL_FNS:
+        if name not in text[text.find("function pickRoutes()") :]:
+            text = _drop_function(text, name)
+    for name in _ROUTE_SHELL_CONST.values():
+        if name != keep:
+            text = _drop_const_array(text, name)
+    return text
+
+
 _ARCHIVE_ITEM_ROUTE_INJECT = """
     if (has('archive') && !has('archive/item/:id')) {
       const archIdx = kids.findIndex((c) => c.path === 'archive')

@@ -32,6 +32,7 @@ from app.bake.pack_prune import (
     scan_shell_chrome_leaks,
 )
 from app.bake.pack_source_rewrite import (
+    collapse_unused_route_shells,
     scrub_java_fqcn_from_source,
     scan_java_fqcn_leaks,
 )
@@ -219,6 +220,11 @@ public class T {
             self.assertNotIn("SlotBook.vue", router)
             self.assertNotIn("MyCoupons.vue", router)
             self.assertNotIn("MyTickets.vue", router)
+            self.assertIn("const orderRoutes = [", router)
+            self.assertNotIn("const ticketRoutes = [", router)
+            self.assertNotIn("const slotRoutes = [", router)
+            self.assertEqual(router.count("layouts/PortalLayout.vue"), 1)
+            self.assertNotIn("function useTicketShell", router)
             # Vite 会静态解析 import()：裁掉 vue 后 enricher 体不得再留 BrowseHistory.vue
             self.assertFalse((fe_dst / "views/user/BrowseHistory.vue").exists())
             self.assertNotIn("BrowseHistory.vue", router)
@@ -245,6 +251,76 @@ public class T {
             from_rel="views/user/ArchiveBrowse.setup.js",
         )
         self.assertIn("components/EmptyHint.vue", nested)
+
+    def test_order_shell_keeps_one_route_table(self) -> None:
+        src = (BASELINE_FE / "router/index.js").read_text(encoding="utf-8")
+        out = collapse_unused_route_shells(src, "order")
+        self.assertIn("const orderRoutes = [", out)
+        self.assertIn("const specialRoutes = [", out)
+        self.assertIn("const staffRoutes = {", out)
+        self.assertNotIn("const ticketRoutes = [", out)
+        self.assertNotIn("const slotRoutes = [", out)
+        self.assertNotIn("const archiveTicketRoutes = [", out)
+        self.assertNotIn("const archiveOnlyRoutes = [", out)
+        self.assertNotIn("const baselineRoutes = [", out)
+        self.assertNotIn("function useTicketShell", out)
+        self.assertNotIn("function useOrderShell", out)
+        self.assertIn("withPortalHub(orderRoutes)", out)
+        self.assertEqual(out.count("layouts/PortalLayout.vue"), 1)
+        self.assertIn("export default router", out)
+
+        ticket = collapse_unused_route_shells(src, "ticket")
+        self.assertIn("const ticketRoutes = [", ticket)
+        self.assertIn("MyTickets.vue", ticket)
+        self.assertIn("TicketsAdmin.vue", ticket)
+        self.assertNotIn("const orderRoutes = [", ticket)
+        self.assertEqual(ticket.count("layouts/PortalLayout.vue"), 1)
+
+    def test_unreachable_page_drops_setup_and_css(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fe = Path(tmp) / "frontend" / "src"
+            (fe / "router").mkdir(parents=True)
+            (fe / "views/user").mkdir(parents=True)
+            (fe / "views/admin").mkdir(parents=True)
+            (fe / "router/index.js").write_text(
+                "const orderRoutes = [\n"
+                "  { path: '/', component: () => import('../layouts/PortalLayout.vue'), children: [\n"
+                "    { path: 'archive', component: () => import('../views/user/ArchiveBrowse.vue') },\n"
+                "  ]},\n"
+                "]\n",
+                encoding="utf-8",
+            )
+            for name in (
+                "views/user/SlotBook",
+                "views/user/MyTickets",
+                "views/admin/TicketsAdmin",
+                "views/admin/TicketRecordsAdmin",
+            ):
+                stem = fe / name
+                stem.with_suffix(".vue").write_text("<template></template>\n", encoding="utf-8")
+                stem.with_suffix(".setup.js").write_text("export default {}\n", encoding="utf-8")
+                stem.with_suffix(".css").write_text(".x{}\n", encoding="utf-8")
+            (fe / "views/user/ArchiveBrowse.vue").write_text(
+                "<script setup src=\"./ArchiveBrowse.setup.js\"></script>\n"
+                "<style scoped src=\"./ArchiveBrowse.css\"></style>\n",
+                encoding="utf-8",
+            )
+            (fe / "views/user/ArchiveBrowse.setup.js").write_text("export default {}\n", encoding="utf-8")
+            (fe / "views/user/ArchiveBrowse.css").write_text(".y{}\n", encoding="utf-8")
+            prune_student_pack(
+                Path(tmp),
+                {"domain": "DOM-CINEMA", "capabilities": ["archive", "order_lines"]},
+            )
+            for name in (
+                "views/user/SlotBook",
+                "views/user/MyTickets",
+                "views/admin/TicketsAdmin",
+                "views/admin/TicketRecordsAdmin",
+            ):
+                for suf in (".vue", ".setup.js", ".css"):
+                    self.assertFalse((fe / (name + suf)).exists(), name + suf)
+            self.assertTrue((fe / "views/user/ArchiveBrowse.setup.js").is_file())
+            self.assertTrue((fe / "views/user/ArchiveBrowse.css").is_file())
 
     def test_strip_absent_same_package_store_no_import(self) -> None:
         """AiBizContext 同包 DoclibStore/ExamStore 无 import 时也须抹掉。"""

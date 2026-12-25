@@ -48,6 +48,7 @@ from app.bake.pack_islands import (
 )
 from app.bake.pack_source_rewrite import (
     _cleanup_router_holes,
+    collapse_unused_route_shells,
     _collapse_and_false_guards,
     _passthrough_enricher,
     _remove_balanced_if_false,
@@ -542,6 +543,15 @@ def ensure_workbench_keep_from_baseline(workspace: Path) -> list[str]:
     return touched
 
 
+def _page_companions(vue_rel: str) -> list[str]:
+    """与页面同目录的拆分文件。删了 .vue 不带上它们，盘上就剩孤儿。"""
+    rel = vue_rel.replace("\\", "/")
+    if not rel.endswith(".vue"):
+        return []
+    stem = rel[: -len(".vue")]
+    return [stem + ".setup.js", stem + ".css"]
+
+
 def _sweep_unreachable_frontend(fe: Path) -> list[str]:
     """删掉 router 与存活页面都引用不到的 views/components（交源码观感）。"""
     if not (fe / "router" / "index.js").is_file():
@@ -549,16 +559,33 @@ def _sweep_unreachable_frontend(fe: Path) -> list[str]:
     reachable, _missing = _fe_reachable_and_missing(fe)
 
     deleted: list[str] = []
+
+    def _drop(path: Path) -> None:
+        rel = path.relative_to(fe).as_posix()
+        if rel in reachable or _is_workbench_keep(rel, kind="vue"):
+            return
+        remove_tree_reliable(path)
+        deleted.append(rel)
+
     for folder in ("views", "components"):
         root = fe / folder
         if not root.is_dir():
             continue
         for p in sorted(root.rglob("*.vue")):
-            rel = p.relative_to(fe).as_posix()
-            if rel in reachable or _is_workbench_keep(rel, kind="vue"):
+            _drop(p)
+    # 页面删掉之后同名 setup/css 才不可达，须重算再扫
+    reachable, _missing = _fe_reachable_and_missing(fe)
+    for folder in ("views", "components"):
+        root = fe / folder
+        if not root.is_dir():
+            continue
+        for p in sorted(root.rglob("*")):
+            if not p.is_file():
                 continue
-            remove_tree_reliable(p)
-            deleted.append(rel)
+            name = p.name
+            if not (name.endswith(".setup.js") or name.endswith(".css")):
+                continue
+            _drop(p)
     return deleted
 
 
@@ -1192,6 +1219,11 @@ def prune_student_pack(dest: Path, spec: dict[str, Any] | None = None) -> dict[s
                 if p.is_file():
                     remove_tree_reliable(p)
                     deleted.append(f"vue:{rel}")
+                for comp in _page_companions(rel_n):
+                    cp = fe / comp
+                    if cp.is_file():
+                        remove_tree_reliable(cp)
+                        deleted.append(f"vue-companion:{comp}")
         stripped_types.extend(island.types)
 
     # strip usages from remaining java
@@ -1238,6 +1270,14 @@ def prune_student_pack(dest: Path, spec: dict[str, Any] | None = None) -> dict[s
                 nt = _scrub_router_vue_imports(rt, vue_killed)
                 if nt != rt:
                     router.write_text(nt, encoding="utf-8")
+        if router.is_file():
+            from app.bake.menu_routes import shell_kind
+
+            rt = router.read_text(encoding="utf-8")
+            nt = collapse_unused_route_shells(rt, shell_kind(sorted(caps)))
+            if nt != rt:
+                router.write_text(nt, encoding="utf-8")
+                deleted.append(f"router-shell:{shell_kind(sorted(caps))}")
 
     # 邀请码：开题未挂则连源码一起裁（禁止只关菜单留空壳页）
     if not _invite_wanted(spec):
