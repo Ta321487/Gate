@@ -6,6 +6,7 @@ schema_gate / lean / prune 共用；禁止回指 pack_prune。
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from app.bake.pack_islands import _is_workbench_keep
@@ -188,11 +189,20 @@ def _skip_balanced(text: str, open_idx: int, open_ch: str = "(", close_ch: str =
     return -1
 
 
+@lru_cache(maxsize=8192)
+def _type_call_pat(type_name: str, method: str) -> re.Pattern[str]:
+    """Type.method( 的匹配式按 (类型, 方法) 缓存。
+
+    以前每次调用都 re.compile：一个包 5000+ 次、单次出包 30 万次 re.compile，
+    re 的 512 条内部缓存被打穿，光编译正则就吃掉一半时间。
+    """
+    t = re.escape(type_name)
+    return re.compile(rf"(?:[\w.]+\.)?{t}\.{re.escape(method)}\s*\(")
+
+
 def _replace_type_calls(text: str, type_name: str, method: str, replacement: str) -> str:
     """替换 Type.method(...)（支持嵌套括号）为 replacement。"""
-    t = re.escape(type_name)
-    fqn = rf"(?:[\w.]+\.)?{t}"
-    pat = re.compile(rf"{fqn}\.{re.escape(method)}\s*\(")
+    pat = _type_call_pat(type_name, method)
     while True:
         m = pat.search(text)
         if not m:
@@ -417,6 +427,32 @@ def _strip_ticket_policy(text: str) -> str:
     return text
 
 
+def _null_operand_to_false(text: str) -> str:
+    """把真正当 &&/|| 操作数的裸 null 换成 false。
+
+    删岛后 `(a || Type.foo())` 会剩 `a || null`（JLS 不允许 boolean || null）；
+    但 `x == null || y` 里的 null 是 == 的操作数，必须原样保留，所以按相邻符号判定。
+    """
+
+    def _after_op(m: re.Match[str]) -> str:
+        return f"{m.group('op')}{m.group('sp')}false"
+
+    def _before_op(m: re.Match[str]) -> str:
+        if m.group("lead"):
+            return m.group(0)  # x == null || y：null 是 == 的操作数，别动
+        return f"false{m.group('sp')}{m.group('op')}"
+
+    # `|| null` / `&& null`：null 紧跟 &&/|| 之后
+    text = re.sub(
+        r"(?P<op>\|\||&&)(?P<sp>\s*)\bnull\b(?!\s*[=!<>])", _after_op, text
+    )
+    # `null ||` / `null &&`：null 在 &&/|| 之前，且前面不是比较运算符
+    text = re.sub(
+        r"(?P<lead>[=!<>])?\s*\bnull\b(?P<sp>\s*)(?P<op>\|\||&&)", _before_op, text
+    )
+    return text
+
+
 def _strip_type_usages(text: str, type_name: str) -> str:
     """从残留 Java 中抹掉对已删类型的引用，换成可编译的空操作。"""
     text = re.sub(
@@ -494,6 +530,10 @@ def _strip_type_usages(text: str, type_name: str) -> str:
             "listTypesAdmin",
         ):
             text = _replace_type_calls(text, type_name, meth, "Collections.emptyList()")
+
+    # 反向布尔谓词先收整句：`!ExamStore.ready()` 抹成 false；
+    # 若先抹成 `!false`，`if (true) { throw }` 会把后面的语句判成 javac「不可达」
+    text = re.sub(rf"!\s*{fqn}\.\w+\s*\([^()]*\)", "false", text)
 
     # 无参 / 简单布尔（含 TicketStore.enabled 字段与 enabled() 方法）
     text = re.sub(rf"{fqn}\.(?:enabled|snackReady|ready)\s*\(\s*\)", "false", text)
@@ -627,6 +667,10 @@ def _strip_type_usages(text: str, type_name: str) -> str:
     text = re.sub(r"\bif\s*\(\s*!\s*null\s*\)", "if (!false)", text)
     text = re.sub(r"\bif\s*\(\s*null\s*\)", "if (false)", text)
     text = re.sub(r"\bif\s*\(\s*false\s*\)\s*[^;{\n]+;", "", text)
+    # 谓词里的 null 操作数：删岛后 `(v.equals(a) || Type.foo())` 会剩 `|| null`，
+    # JLS 里 boolean || null 直接编译不过（DOM-LOST 的 ItemCommentStore 就这么炸过）。
+    # 只换真正当 &&/|| 操作数的 null；`x == null || y` 里的 null 是 == 的操作数，不能动。
+    text = _null_operand_to_false(text)
 
     # AiBizContext：Store.enabled()→false 后常见 if (wantX(q) && false) —— 须收成 if (false) 再删块
     text = _collapse_and_false_guards(text)
@@ -648,9 +692,165 @@ def _strip_type_usages(text: str, type_name: str) -> str:
     # snackReady：if (!false) { throw ... } 后整段卖品逻辑不可达 — 保留 throw，砍掉后面到方法级需人工；
     # 这里把「throw ...;」紧随的「return;」清掉
     text = re.sub(r"(throw\s+[^;]+;)\s*return\s*;", r"\1", text)
+    # 抹引用可能把方法体尾巴一起删掉（如整块委托被删），补一句默认 return，避免 javac「缺少返回语句」
+    text = _ensure_method_returns(text)
     text = re.sub(r"\n{3,}", "\n\n", text)
     # 短名占位后补 import，禁止正文残留 JDK/Jakarta 全类名
     return scrub_java_fqcn_from_source(text)
+
+
+_RET_DECL = re.compile(
+    r"(?m)^[ \t]*(?:public|protected|private)\s+(?:static\s+)?(?:final\s+)?"
+    r"([\w.$]+(?:\s*<[^;{}()]*>)?(?:\s*\[\s*\])*)\s+(\w+)\s*\("
+)
+
+
+def _default_return_literal(java_type: str) -> str | None:
+    t = " ".join(java_type.split())
+    if t == "void":
+        return None
+    if t in {"boolean", "Boolean"}:
+        return "false"
+    if t in {"int", "short", "byte", "Integer", "Short", "Byte"}:
+        return "0"
+    if t in {"long", "Long"}:
+        return "0L"
+    if t in {"double", "Double"}:
+        return "0d"
+    if t in {"float", "Float"}:
+        return "0f"
+    if t == "char":
+        return "'\\0'"
+    if t == "String":
+        return '""'
+    return "null"
+
+
+def _scan_bounds(body: str) -> tuple[list[int], int]:
+    """返回 (顶层语句边界列表, 最后一个顶层分号位置)。忽略嵌套括号与字符串。"""
+    depth = 0
+    depth_p = 0
+    bounds: list[int] = []
+    last_semi = -1
+    i = 0
+    in_str = False
+    in_chr = False
+    while i < len(body):
+        ch = body[i]
+        if in_str:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                in_str = False
+        elif in_chr:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == "'":
+                in_chr = False
+        elif ch == '"':
+            in_str = True
+        elif ch == "'":
+            in_chr = True
+        elif ch == "{":
+            if depth == 0 and depth_p == 0:
+                bounds.append(i + 1)
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0 and depth_p == 0:
+                bounds.append(i + 1)
+        elif ch == "(":
+            depth_p += 1
+        elif ch == ")":
+            depth_p -= 1
+        elif ch == ";" and depth == 0 and depth_p == 0:
+            last_semi = i
+            bounds.append(i + 1)
+        i += 1
+    return bounds, last_semi
+
+
+def _needs_return(body: str) -> bool:
+    """方法体是否可能「正常走完」（javac 会报缺少返回语句）。
+
+    只在能确定的情况下返回 True：
+      - 末尾没有悬空的块语句（try/if 等），否则交给 javac 的完整流分析，宁可不补；
+      - 最后一个顶层语句以 `;` 收尾且不是 return/throw。
+    """
+    bounds, last_semi = _scan_bounds(body)
+    if last_semi < 0:
+        return False
+    start = 0
+    for b in bounds:
+        if b <= last_semi:
+            start = b
+    if bounds and bounds[-1] > last_semi + 1:
+        return False           # 最后一个顶层分号之后还有块语句（try/if 等），不猜
+    stmt = body[start : last_semi + 1].strip()
+    if not stmt:
+        return False
+    if re.match(r"^(return|throw)\b", stmt):
+        return False
+    if "{" in stmt:
+        # 带块体的 if/try 等：是否覆盖所有路径交给 javac 流分析，不盲补（盲补会「无法访问的语句」）
+        return False
+    return True
+
+
+def _ensure_method_returns(text: str) -> str:
+    """方法体末尾若不是 return/throw，就补一个与返回类型匹配的默认 return。"""
+    edits: list[tuple[int, str]] = []
+    for m in _RET_DECL.finditer(text):
+        lit = _default_return_literal(m.group(1))
+        if lit is None:
+            continue
+        brace = text.find("{", m.end())
+        if brace < 0:
+            continue
+        semi = text.find(";", m.end())
+        if 0 <= semi < brace:      # 接口/抽象方法声明
+            continue
+        depth = 0
+        i = brace
+        close = -1
+        in_str = in_chr = False
+        while i < len(text):
+            ch = text[i]
+            if in_str:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_str = False
+            elif in_chr:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == "'":
+                    in_chr = False
+            elif ch == '"':
+                in_str = True
+            elif ch == "'":
+                in_chr = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    close = i
+                    break
+            i += 1
+        if close < 0:
+            continue
+        body = text[brace + 1 : close]
+        if not _needs_return(body):
+            continue
+        edits.append((close, f"        return {lit};\n"))
+    for pos, snippet in sorted(edits, reverse=True):
+        text = text[:pos] + snippet + text[pos:]
+    return text
 
 
 
@@ -682,6 +882,40 @@ def _strip_router_enrichers(router_text: str, enrichers: set[str]) -> str:
 
 
 
+@lru_cache(maxsize=8192)
+def _RX_IMPORT_FROM(name: str) -> re.Pattern[str]:  # noqa: N802
+    return re.compile(
+        rf"(?m)^\s*import\s+.+\s+from\s+['\"][^'\"]*{re.escape(name)}['\"]\s*;?\s*\n"
+    )
+
+
+@lru_cache(maxsize=8192)
+def _RX_DYN_IMPORT(name: str) -> re.Pattern[str]:  # noqa: N802
+    return re.compile(
+        rf"(?m)^\s*const\s+\w+\s*=\s*\(\)\s*=>\s*import\(['\"][^'\"]*{re.escape(name)}['\"]\)\s*;?\s*\n"
+    )
+
+
+@lru_cache(maxsize=8192)
+def _RX_TAG_SELF(stem: str) -> re.Pattern[str]:  # noqa: N802
+    return re.compile(rf"<{re.escape(stem)}\b[^>]*/>\s*")
+
+
+@lru_cache(maxsize=8192)
+def _RX_TAG_PAIR(stem: str) -> re.Pattern[str]:  # noqa: N802
+    return re.compile(rf"(?s)<{re.escape(stem)}\b[^>]*>.*?</{re.escape(stem)}\s*>")
+
+
+@lru_cache(maxsize=8192)
+def _RX_COMP_TAIL(stem: str) -> re.Pattern[str]:  # noqa: N802
+    return re.compile(rf"\b{re.escape(stem)}\s*,\s*")
+
+
+@lru_cache(maxsize=8192)
+def _RX_COMP_HEAD(stem: str) -> re.Pattern[str]:  # noqa: N802
+    return re.compile(rf",\s*\b{re.escape(stem)}\b")
+
+
 def _scrub_killed_imports_in_text(text: str, killed: set[str]) -> str:
     """删掉指向已裁文件的 import / 组件注册行。"""
     if not killed:
@@ -689,32 +923,16 @@ def _scrub_killed_imports_in_text(text: str, killed: set[str]) -> str:
     names = {Path(k).name for k in killed}
     stems = {Path(k).stem for k in killed}
     for name in names:
-        text = re.sub(
-            rf"(?m)^\s*import\s+.+\s+from\s+['\"][^'\"]*{re.escape(name)}['\"]\s*;?\s*\n",
-            "",
-            text,
-        )
-        text = re.sub(
-            rf"(?m)^\s*const\s+\w+\s*=\s*\(\)\s*=>\s*import\(['\"][^'\"]*{re.escape(name)}['\"]\)\s*;?\s*\n",
-            "",
-            text,
-        )
+        text = _RX_IMPORT_FROM(name).sub("", text)
+        text = _RX_DYN_IMPORT(name).sub("", text)
     for stem in stems:
         # <AiAssistantFloat .../>（可嵌在 <template> 同行，不要求行首）
-        text = re.sub(
-            rf"<{re.escape(stem)}\b[^>]*/>\s*",
-            "",
-            text,
-        )
+        text = _RX_TAG_SELF(stem).sub("", text)
         # <AiAssistantFloat>...</AiAssistantFloat>
-        text = re.sub(
-            rf"(?s)<{re.escape(stem)}\b[^>]*>.*?</{re.escape(stem)}\s*>",
-            "",
-            text,
-        )
+        text = _RX_TAG_PAIR(stem).sub("", text)
         # components: { AiAssistantFloat }
-        text = re.sub(rf"\b{re.escape(stem)}\s*,\s*", "", text)
-        text = re.sub(rf",\s*\b{re.escape(stem)}\b", "", text)
+        text = _RX_COMP_TAIL(stem).sub("", text)
+        text = _RX_COMP_HEAD(stem).sub("", text)
     return text
 
 

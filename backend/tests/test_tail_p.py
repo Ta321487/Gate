@@ -204,6 +204,36 @@ class TailPTests(unittest.TestCase):
         self.assertIn("pass_code", sql)
         self.assertIn("pass_zone", sql)
 
+    def test_main_path_reads_asset_desk(self) -> None:
+        """办理类型、党员阶段、演示步骤以资产台为准，页面只引用。"""
+        expect_steps = {
+            "DOM-CARPASS": "提交车牌备案",
+            "DOM-LISTING": "登记带看意向",
+            "DOM-PROCURE": "填写申购与比价",
+            "DOM-CLUB": "提交年审材料",
+            "DOM-PROJ": "按节点提交材料",
+            "DOM-ETHIC": "提交审查材料",
+            "DOM-PARTY": "提交阶段材料",
+            "DOM-CONTRACT": "登记合同要素",
+        }
+        for _sid, _phrase, domain, title in TAIL_CASES:
+            with self.subTest(domain=domain):
+                schema = build_domain_schema(title, domain)
+                steps = (schema.get("demoScript") or {}).get("steps") or []
+                self.assertGreaterEqual(len(steps), 3)
+                self.assertEqual(steps[0].get("title"), expect_steps[domain])
+                self.assertNotEqual(steps[0].get("title"), "提交单据")
+                channels = (schema.get("dicts") or {}).get("contact_channel") or []
+                labels = [str(o.get("label") or "") for o in channels]
+                self.assertGreaterEqual(len(labels), 3, labels)
+                self.assertIn("其他", labels)
+        party = build_domain_schema("党员发展对象阶段材料管理系统", "DOM-PARTY")
+        stages = [str(o.get("label") or "") for o in (party.get("dicts") or {}).get("party_stage") or []]
+        self.assertEqual(
+            stages,
+            ["入党积极分子", "发展对象", "预备党员", "正式党员"],
+        )
+
     def test_schema_builds(self) -> None:
         for sid, _phrase, domain, title in TAIL_CASES:
             with self.subTest(id=sid):

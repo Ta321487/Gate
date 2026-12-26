@@ -67,6 +67,10 @@ class TestAiAssistantScan(unittest.TestCase):
 
     def test_plain_shop_no_ai(self) -> None:
         self.assertFalse(scan_ai_assistant("二手交易平台 商品订单购物车"))
+        self.assertFalse(scan_ai_assistant("馆员审核借阅申请"))
+        self.assertTrue(scan_ai_assistant("馆员问答与借阅规则"))
+        self.assertFalse(scan_ai_assistant("馆员审核借还"))
+        self.assertTrue(scan_ai_assistant("智能馆员问答"))
         stack = scan_stack("二手交易平台", "用户下单与评价")
         self.assertFalse(stack.get("ai_assistant"))
 

@@ -37,11 +37,12 @@ _TICKET_FIELD_NAMES = frozenset(
 
 _FIELD_DECL = re.compile(
     r"(?ms)^(?P<all>"
-    r"(?:[ \t]*/\*\*.*?\*/\s*)?"
-    r"(?:[ \t]*@Value\([^)]*\)\s*)?"
+    # 注释限定在单行内：否则 .*? 会跨行吞掉类声明（曾把 public class 一起删掉）
+    r"(?:[ \t]*/\*\*(?:[^*\n]|\*(?!/))*\*/[ \t]*\n)?"
+    r"(?:[ \t]*@Value\([^)]*\)[ \t]*\n)?"
     r"[ \t]*(?:private|protected|public)[ \t]+(?:final[ \t]+)?"
     r"(?P<jtype>boolean|Boolean|int|Integer|long|Long|double|Double|float|Float|String)"
-    r"[ \t]+(?P<name>\w+)[ \t]*=[ \t]*(?P<init>[^;]+);[ \t]*\n"
+    r"[ \t]+(?P<name>\w+)(?:[ \t]*=[ \t]*(?P<init>[^;]+))?;[ \t]*\n"
     r")"
 )
 
@@ -190,14 +191,21 @@ def _should_drop_binder_field(
 
 
 def slim_domain_runtime_binder_text(
-    text: str, *, keep_consts: set[str], keep_ticket: bool
+    text: str,
+    *,
+    keep_consts: set[str],
+    keep_ticket: bool,
 ) -> str:
-    """删掉 binder 中未保留 AppPolicy 常量字段，以及未挂单据时的 ticket* 死字段。"""
+    """删掉 binder 中未保留 AppPolicy 常量字段，以及未挂单据时的 ticket* 死字段。
+
+    无初值的 ``@Value`` 字段也认。删掉的名字只从整行注释和以分号结束的语句里拿掉，
+    不把名字换成 false/0，也不按别的 Java 文件里的 ``.某某`` 决定留不留。
+    """
     removed: set[str] = set()
 
     def _repl(m: re.Match[str]) -> str:
         name = m.group("name")
-        init = m.group("init")
+        init = m.group("init") or ""
         if _should_drop_binder_field(
             name, init, keep_consts=keep_consts, keep_ticket=keep_ticket
         ):
@@ -208,7 +216,11 @@ def slim_domain_runtime_binder_text(
     out = _FIELD_DECL.sub(_repl, text)
     for name in sorted(removed, key=len, reverse=True):
         out = re.sub(rf"(?m)^[ \t]*//.*\b{re.escape(name)}\b.*\n", "", out)
-        out = re.sub(rf"(?m)^.*\b{re.escape(name)}\b.*\n", "", out)
+        out = re.sub(
+            rf"(?m)^[^\n]*\b{re.escape(name)}\b[^\n]*;\s*\n",
+            "",
+            out,
+        )
 
     out = re.sub(r"(?m)^\s*if\s*\([^)]*\)\s*\{\s*\}\s*\n", "", out)
     out = re.sub(
@@ -711,6 +723,16 @@ def lean_policy_surface(
     notes.extend(scrub_checkin_fallback_copy(workspace, spec))
     notes.extend(scrub_ai_foreign_category_hints(workspace, spec))
     notes.extend(scrub_login_factory_dom_pattern(workspace))
+
+    # 先瘦 binder（异域/未挂单据字段），再按残余引用补常量；顺序反了会把异域常量又补回策略面
+    java_root = workspace / "backend" / "src" / "main" / "java"
+    if java_root.is_dir():
+        lean_keep = set(lean_app_policy_values(domain, spec))
+        trimmed = slim_domain_runtime_binder(
+            workspace, keep_consts=lean_keep, keep_ticket=_ticket_wanted(spec)
+        )
+        if trimmed:
+            notes.append(f"scrub:binder_slim:{trimmed}")
 
     # 补齐 binder/鉴权仍引用、但 collect 未写出的 AppPolicy 常量
     java_root = workspace / "backend" / "src" / "main" / "java"

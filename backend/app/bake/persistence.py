@@ -72,6 +72,8 @@ def apply_persistence_overlay(dest: Path, spec: dict, *, merge_tree) -> str:
     return persistence
 
 
+
+
 def _unlink_persistence_entry(path: Path) -> None:
     """删 persistence 过渡入口；Windows 短锁（杀毒/索引）走重试，禁止裸 unlink 秒红。"""
     if not path.is_file():
@@ -107,7 +109,8 @@ def purge_jdbc_persistence(dest: Path) -> None:
                 bad.append(str(path.relative_to(dest)).replace("\\", "/"))
     if bad:
         raise RuntimeError(
-            "persistence=mybatis 包仍含 JdbcSupport/JdbcTemplate/MbBridge/TicketSql.db()，请补 overlay 覆盖: "
+            "persistence=mybatis 包仍含 JdbcSupport/JdbcTemplate/MbBridge/TicketSql.db()，"
+            "转换未覆盖: "
             + ", ".join(sorted(set(bad))[:12])
             + ("…" if len(set(bad)) > 12 else "")
         )

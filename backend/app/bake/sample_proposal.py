@@ -136,12 +136,12 @@ def _features_block(features: list[str], l1: list[str]) -> str:
 
 
 def _ai_lines_from_features(features: list[str]) -> list[str]:
-    from app.bake.stack_scan import AI_ASSISTANT_HINTS
+    from app.bake.features.ai_assistant import scan_ai_assistant
 
     out: list[str] = []
     for f in features or []:
         s = str(f).strip()
-        if s and any(h in s for h in AI_ASSISTANT_HINTS):
+        if s and scan_ai_assistant(s):
             out.append(s)
     return out
 
@@ -209,7 +209,7 @@ _AI_FEATURE_CHANCE = 0.34
 
 
 def _features_blob_wants_ai(features: list[str], pack: dict[str, Any] | None = None) -> bool:
-    from app.bake.stack_scan import AI_ASSISTANT_HINTS
+    from app.bake.features.ai_assistant import scan_ai_assistant
 
     blob = "".join(features or [])
     if pack is not None:
@@ -217,7 +217,7 @@ def _features_blob_wants_ai(features: list[str], pack: dict[str, Any] | None = N
             blob += flatten_role_module_text(resolve_role_modules(pack))
         except Exception:  # noqa: BLE001
             pass
-    return any(h in blob for h in AI_ASSISTANT_HINTS)
+    return scan_ai_assistant(blob)
 
 
 def _pick_ai_feature(rng: random.Random, domain: str) -> str:

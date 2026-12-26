@@ -99,5 +99,5 @@ INSERT IGNORE INTO listing (id, title, author, isbn, category_id, stock, status,
 (2, '学府路单间', '学府路片区', '单间 / 近学校', 2, 1, 'available', 1200.00, '元/月'),
 (3, '城南精装两房', '城南新区', '两房 / 精装拎包', 3, 1, 'available', 1200000.00, '元/套');
 INSERT INTO sys_notice (title, content, publisher_username, publisher_name)
-SELECT '房源带看须知', '请如实填写说明；提交后等待审核。', 'admin', '业务主管'
+SELECT '房源带看须知', '请先看挂牌价和户型，再登记带看意向。顾问确认后请填写客户意向、顾虑和下一步建议。', 'admin', '业务主管'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM sys_notice WHERE title='房源带看须知');

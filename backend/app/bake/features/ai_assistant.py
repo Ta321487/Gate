@@ -20,7 +20,7 @@ _AI_ASSISTANT_SIGNALS = re.compile(
     r"Spring\s*AI|LangChain4j|LangChain|"
     r"对话式(?:商品)?推荐|(?:智能)?匹配知识库|知识库(?:匹配|问答)|"
     r"检索增强|(?<![A-Za-z])RAG(?![A-Za-z])|"
-    r"阅读助手|(?:AI|智能)?馆员|馆员问答|智能体|AI\s*Agent|"
+    r"阅读助手|(?:AI|智能)馆员|馆员问答|智能体|AI\s*Agent|"
     r"语音播报|多轮对话|"
     r"(?:农产品|商品)?文字问答|图片上传匹配|答疑结果|"
     r"满意度反馈|热门(?:农产品)?问答"
