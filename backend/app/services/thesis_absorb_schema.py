@@ -25,6 +25,14 @@ _PHYS_CAPTION_ZH_ONLY = re.compile(
     rf"^表\s*{_TABLE_NO}\s*"
     r"([\u4e00-\u9fffA-Za-z0-9]{2,24}表)\s*$"
 )
+# 题注与表头粘连：表4.1反诈测试信息表序号字段说明…（PDF 常无空格无英文名）
+# PDF 还会把汉字抽成康熙部首（学⽣ / ⻓ / ⾃），故字符类放宽到部首区
+_ZH_ANY = r"[\u3400-\u9fff\u2e80-\u2fff\uf900-\ufaffA-Za-z0-9]"
+_PHYS_CAPTION_GLUED = re.compile(
+    rf"表\s*{_TABLE_NO}\s*"
+    rf"({_ZH_ANY}{{1,23}}表)"
+    r"(?=\s*(?:序号|字段)|\s*$)"
+)
 # 裸题注：4.18 评论表 en（PDF 常吞句首「表」；须下文仍像字段表才收）
 _BARE_PHYS_CAPTION = re.compile(
     rf"^{_TABLE_NO}\s*"
@@ -278,6 +286,19 @@ def _placeholder_en_from_no(no: str) -> str:
     return f"t_{safe}" if safe else ""
 
 
+def _is_test_case_caption(zh: str) -> bool:
+    """第 6 章测试用例表：名字以「测试表 / 测试」收尾或含「用例」。
+
+    只按形态判，不用「含测试」——「反诈测试信息表」是业务表（表4.1），不能被误杀。
+    """
+    s = str(zh or "").strip()
+    if not s:
+        return False
+    if "用例" in s:
+        return True
+    return s.endswith("测试表") or s.endswith("测试")
+
+
 def parse_physical_captions(text: str) -> list[dict[str, Any]]:
     """物理题注 → [{no, zh, en, order, line_index}]。
 
@@ -384,10 +405,20 @@ def parse_physical_captions(text: str) -> list[dict[str, Any]]:
         if (
             zm
             and "所示" not in line
-            and "用例" not in line
-            and "测试" not in zm.group(2)
+            and not _is_test_case_caption(zm.group(2))
         ):
             _upgrade_or_push(zm.group(1), zm.group(2), "", li)
+            continue
+        # 形态1z2：表4.1反诈测试信息表序号字段说明…（题注与表头粘连）
+        # PDF 常把整章 4.x 压成一行：逐条收，不能一行只认一张
+        glued = [
+            g
+            for g in _PHYS_CAPTION_GLUED.finditer(line)
+            if not _is_test_case_caption(g.group(2))
+        ]
+        if glued:
+            for g in glued:
+                _upgrade_or_push(g.group(1), g.group(2), "", li)
             continue
         # 形态1c：裸 4.18 评论表 en——引导词缺「表」；下文仍像字段表才收
         bm = _BARE_PHYS_CAPTION.match(line)

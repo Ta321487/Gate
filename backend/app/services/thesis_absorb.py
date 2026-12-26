@@ -247,6 +247,47 @@ def coverage_domain_hints(
     return out
 
 
+def coverage_content_modules(
+    proposal: dict[str, Any] | None,
+    *,
+    draft_roles: list[str] | None = None,
+    draft_entities: list[str] | None = None,
+    draft_features: list[str] | None = None,
+    top_n: int = 3,
+) -> list[dict[str, Any]]:
+    """内容侧模块（论坛/视频/文库…）：只作说明，不进挂靠候选。
+
+    现厂候选宁空也不假主推内容域（见 coverage_domain_hints 红线）；但「篇里
+    有过论坛/视频模块」这件事本身要如实说出来，否则页面读成「厂里没有」。
+    """
+    from app.bake.catalog import _catalog_scores
+    from app.bake.domains import DOMAINS
+
+    prop = proposal if isinstance(proposal, dict) else {}
+    text = _coverage_hint_text(
+        prop,
+        draft_roles=draft_roles,
+        draft_entities=draft_entities,
+        draft_features=draft_features,
+    )
+    if not text.strip():
+        return []
+    out: list[dict[str, Any]] = []
+    for key, score, hits in _catalog_scores(text, DOMAINS):
+        if key not in _COVERAGE_CONTENT_DOMAINS or int(score) <= 0:
+            continue
+        out.append(
+            {
+                "domain_id": key,
+                "label": str((DOMAINS.get(key) or {}).get("label") or key),
+                "hits": [str(h) for h in (hits or []) if h],
+            }
+        )
+        if len(out) >= max(1, int(top_n)):
+            break
+    return out
+
+
 def coverage_hints_brief(hints: list[dict[str, Any]] | None) -> str:
     """给 LLM 的短简报（主候选置顶；弱并列勿当 covered）。"""
     rows = [h for h in (hints or []) if isinstance(h, dict)]
@@ -359,17 +400,85 @@ def gate_coverage_by_stack(
     return "covered"
 
 
+COVERAGE_LABELS: dict[str, str] = {
+    "unknown": "待判断",
+    "covered": "已齐",
+    "skin_gap": "差皮",
+    "domain_gap": "差能力",
+}
+
+
+def strip_candidate_claims(note: str) -> str:
+    """去掉备注里对「主候选/候选」的论断：候选以速查表为准，模型那句常是旧候选。"""
+    text = str(note or "").strip()
+    if not text or "候选" not in text:
+        return text
+    segs = re.split(r"[，；;]", text)
+    kept = [s.strip() for s in segs if s.strip() and "候选" not in s]
+    out = "，".join(kept).strip("，。； ")
+    return out
+
+
+def machine_coverage_note(
+    coverage: str,
+    hints: list[dict[str, Any]] | None,
+    blockers: list[str] | None = None,
+) -> str:
+    """机审事实版备注：只说候选与判定，不替模型编理由。"""
+    rows = [h for h in (hints or []) if isinstance(h, dict)]
+    parts: list[str] = []
+    if blockers:
+        parts.append(str(blockers[0]))
+    if rows:
+        top = rows[0]
+        hits = "、".join(str(x) for x in (top.get("hits") or [])[:4])
+        parts.append(
+            f"主候选 {top.get('label') or top.get('domain_id')}（{top.get('domain_id')}）"
+            f"分{int(top.get('score') or 0)}" + (f"·命中{hits}" if hits else "")
+        )
+    else:
+        parts.append("无挂靠候选")
+    parts.append(f"机审{COVERAGE_LABELS.get(str(coverage or ''), str(coverage or ''))}")
+    return "；".join(parts)[:80]
+
+
+def note_conflicts_hints(
+    note: str,
+    hints: list[dict[str, Any]] | None,
+) -> bool:
+    """备注点名的域与终裁主候选不一致 → 该备注在为旧结论辩护。"""
+    text = str(note or "")
+    rows = [h for h in (hints or []) if isinstance(h, dict)]
+    if not text or not rows:
+        return False
+    top_id = str(rows[0].get("domain_id") or "")
+    top_label = str(rows[0].get("label") or "")
+    if top_label and top_label in text:
+        return False
+    from app.bake.domains import DOMAINS
+
+    for key, meta in (DOMAINS or {}).items():
+        if str(key) == top_id or not isinstance(meta, dict):
+            continue
+        label = str(meta.get("label") or "").strip()
+        if len(label) >= 2 and label in text:
+            return True
+    return False
+
+
 def resolve_machine_coverage(
     proposed: str,
     hints: list[dict[str, Any]] | None,
     tech_stack_lines: list[str] | None,
     *,
     min_score: int = MIN_COVERED_HINT_SCORE,
+    feature_count: int = 0,
 ) -> tuple[str, str]:
     """机审终裁（确定性·同材同果）。
 
     硬案直接定死；灰区留给人：
     - 技术栈形态/主线交不了 → domain_gap（不论模型预选）
+    - 功能清单已明（≥3 条）却无任何可挂靠域 → domain_gap（厂里没这个域）
     - 已齐但挂靠弱/空/并列 → unknown
     - 其余保留预选（covered / skin_gap / domain_gap / unknown）
     """
@@ -380,6 +489,10 @@ def resolve_machine_coverage(
     blockers = absorb_stack_coverage_blockers(tech_stack_lines)
     if blockers:
         return "domain_gap", f"栈冲突·{blockers[0]}"
+
+    rows_all = [h for h in (hints or []) if isinstance(h, dict)]
+    if not rows_all and int(feature_count or 0) >= 3:
+        return "domain_gap", "无挂靠域·候选为空"
 
     cov = gate_coverage_by_hints(cov, hints, min_score=min_score)
     if cov != "covered":
@@ -847,6 +960,7 @@ def _row_to_dict(
         ),
         "draft_roles": drafts["draft_roles"],
         "draft_entities": drafts["draft_entities"],
+        "entity_ledger": _entity_ledger_for_row(row, drafts["draft_entities"]),
         "draft_features": drafts["draft_features"],
         "draft_schema_sql": str(getattr(row, "draft_schema_sql", None) or ""),
         "schema_extract_meta": (
@@ -1015,6 +1129,7 @@ async def get_record(
         item["needs_reextract"] = False
         item["current_extractor_version"] = EXTRACTOR_VERSION
         item["reextract_reasons"] = []
+        item["trial"] = trial_summary(row)
         return item
     empty_drafts = (
         not _clean_draft_list(row.draft_roles)
@@ -1070,10 +1185,35 @@ async def get_record(
         draft_entities=item.get("draft_entities"),
         draft_features=item.get("draft_features"),
     )
+    # 内容侧模块（论坛/视频/文库）：只作说明，不进候选，避免假主推
+    item["coverage_content_modules"] = coverage_content_modules(
+        prop,
+        draft_roles=item.get("draft_roles"),
+        draft_entities=item.get("draft_entities"),
+        draft_features=item.get("draft_features"),
+    )
+    # 速查状态：区分「没输入」与「有输入但没候选」，别把没跑完说成不存在
+    _feat_n = len(
+        [
+            x
+            for x in (
+                list((prop or {}).get("feature_lines") or [])
+                + list(item.get("draft_features") or [])
+            )
+            if isinstance(x, str) and x.strip()
+        ]
+    )
+    item["coverage_hints_state"] = (
+        "no_features"
+        if _feat_n == 0
+        else ("ok" if item["coverage_hints"] else "no_candidate")
+    )
     tech_lines = (
         list(prop.get("tech_stack_lines") or []) if isinstance(prop, dict) else []
     )
     item["coverage_stack_blockers"] = absorb_stack_coverage_blockers(tech_lines)
+    # 试匹配真结论：终稿页只读展示项目侧 bake 结果，不改本单覆盖判定
+    item["trial"] = trial_summary(row)
     apply_live_budget_face(
         item,
         budget_exhausted=await live_monthly_budget_exhausted(db),
@@ -1362,6 +1502,7 @@ def _apply_llm_drafts_to_row(
     out: dict[str, Any],
     *,
     proposal: dict[str, Any] | None = None,
+    paper_text: str = "",
 ) -> None:
     """把 LLM 三栏结果写回 ORM 行（纯内存，调用方负责 commit）。"""
     prop = proposal if isinstance(proposal, dict) else (
@@ -1370,6 +1511,20 @@ def _apply_llm_drafts_to_row(
     row.draft_roles = list(out.get("draft_roles") or [])
     row.draft_entities = list(out.get("draft_entities") or [])
     row.draft_features = list(out.get("draft_features") or [])
+    # 实体分层账本：表题注 / 身份 / 正文词 / 剔除，落库随抽取一次算好（读页不再解析 PDF）
+    if paper_text:
+        _meta0 = (
+            row.schema_extract_meta
+            if isinstance(getattr(row, "schema_extract_meta", None), dict)
+            else {}
+        )
+        _meta1 = dict(_meta0)
+        _meta1["entity_ledger"] = build_entity_ledger(
+            row.draft_entities,
+            table_labels=_meta0.get("table_labels"),
+            paper_text=paper_text,
+        )
+        row.schema_extract_meta = _meta1
     cov = str(out.get("coverage") or "unknown")
     if cov in COVERAGE_VALUES:
         row.coverage = cov
@@ -1479,7 +1634,7 @@ async def _enrich_with_llm_drafts(
         proposal=prop,
         record_id=getattr(row, "id", None),
     )
-    _apply_llm_drafts_to_row(row, out, proposal=prop)
+    _apply_llm_drafts_to_row(row, out, proposal=prop, paper_text=text)
 
 
 def _apply_extract_to_row(
@@ -1743,7 +1898,7 @@ async def _run_absorb_extract_body(record_id: int) -> None:
             if not row:
                 return
             _apply_extract_data(row, data)
-            _apply_llm_drafts_to_row(row, llm_out, proposal=prop)
+            _apply_llm_drafts_to_row(row, llm_out, proposal=prop, paper_text=text)
             await db.commit()
     except Exception as exc:  # noqa: BLE001 — 后台任务须落库，不能静默丢
         logger.exception("终稿吸收抽取失败 · #%s", record_id)
@@ -1810,7 +1965,11 @@ async def reextract(db: AsyncSession, record_id: int) -> dict[str, Any]:
         raise ValueError("未找到记录")
     path = Path(row.source_path or "")
     if not path.is_file():
-        raise ValueError("源文件不在，无法重抽")
+        raise ValueError(
+            f"源文件已丢失，无法重抽：{path}。"
+            "请重新上传这份 PDF（列表里重传），或删除本单后重传；"
+            "抽取结果（角色/实体/功能）仍在，重传后可直接再点重抽。"
+        )
 
     prev_sha = row.content_sha256
     prev_ver = row.extractor_version
@@ -1997,6 +2156,240 @@ async def update_record(
     await db.commit()
     await db.refresh(row)
     return await get_record(db, row.id)  # type: ignore[return-value]
+
+
+_ENTITY_IDENTITY_WORDS = (
+    "用户", "管理员", "商家", "教师", "学生", "客服", "会员", "操作员",
+    "店主", "机构", "游客", "访客", "医生", "患者", "员工", "司机",
+)
+
+
+def _is_test_case_entity(name: str) -> bool:
+    """测试用例表式实体：以「测试」收尾或含「用例」。
+
+    不按「含测试」判——「反诈测试信息」「反诈测试」是业务对象（论文表 4.1）。
+    """
+    s = str(name or "").strip()
+    if not s:
+        return False
+    return "用例" in s or s.endswith("测试") or s.endswith("测试表")
+
+
+def _canon_table_names(table_labels: Any) -> list[str]:
+    """论文表题注 → 规范对象名（去「表」尾）。表题注是这一栏的唯一权威来源。"""
+    out: list[str] = []
+    for lab in table_labels or []:
+        s = str(lab).strip()
+        if s.endswith("表") and len(s) > 1:
+            s = s[:-1]
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def build_entity_ledger(
+    entities: Any,
+    *,
+    table_labels: Any = None,
+    paper_text: str = "",
+) -> dict[str, Any]:
+    """实体栏分层：表题注 / 身份 / 正文词 / 剔除，每条带出处。
+
+    只用确定性规则（不改原文、不调模型）：
+    1. 与表题注同名 → table
+    2. 「…测试 / 用例」式命名 → 剔除（第 6 章测试用例表不是业务对象）
+    3. 与某条表题注只差**首字**一字（OCR 断字/串行）且命中唯一 → 并入该表题注
+       只认首字差 1：「手靓机→二手靓机」「续员工→员工」；
+       「公告咨询→公告咨询分类」「购物车→购物车详情」属不同对象，禁止合并。
+    4. 身份词且短 → role
+    5. 原文出现 ≥1 次 → text（有出处但不是表对象）
+    6. 其余 → 剔除（无出处）
+    """
+    canon = _canon_table_names(table_labels)
+    text = str(paper_text or "")
+    items: list[dict[str, str]] = []
+    dropped: list[dict[str, str]] = []
+    seen: dict[str, dict[str, str]] = {}
+    order = {"table": 0, "role": 1, "text": 2}
+
+    def put(name: str, source: str, merged_from: str = "") -> None:
+        cur = seen.get(name)
+        if cur is not None:
+            if order[source] < order[cur["source"]]:
+                cur["source"] = source
+            if merged_from and not cur.get("merged_from"):
+                cur["merged_from"] = merged_from
+            return
+        rec = {"name": name, "source": source}
+        if merged_from:
+            rec["merged_from"] = merged_from
+        seen[name] = rec
+        items.append(rec)
+
+    for raw in entities or []:
+        name = str(raw).strip()
+        if not name:
+            continue
+        if name in canon:
+            put(name, "table")
+            continue
+        if _is_test_case_entity(name):
+            dropped.append({"name": name, "reason": "测试用例表，不是业务对象"})
+            continue
+        hits = [
+            c
+            for c in canon
+            if (len(c) == len(name) + 1 and c.endswith(name))
+            or (len(name) == len(c) + 1 and name.endswith(c))
+        ]
+        if len(hits) == 1:
+            put(hits[0], "table", merged_from=name)
+            continue
+        if len(name) <= 6 and any(k in name for k in _ENTITY_IDENTITY_WORDS):
+            put(name, "role")
+            continue
+        if text and text.count(name) >= 1:
+            put(name, "text")
+            continue
+        if not text:
+            # 未对原文（老单/未重抽）：不判无出处，只标「正文词·未对原文」
+            put(name, "text")
+            continue
+        dropped.append({"name": name, "reason": "原文未出现（无出处）"})
+
+    counts = {"table": 0, "role": 0, "text": 0}
+    for it in items:
+        counts[it["source"]] = counts.get(it["source"], 0) + 1
+    return {
+        "items": items,
+        "dropped": dropped,
+        "meta": {
+            "table": counts["table"],
+            "role": counts["role"],
+            "text": counts["text"],
+            "merged": sum(1 for it in items if it.get("merged_from")),
+            "dropped": len(dropped),
+            "grounded": bool(text),
+            "table_source": str(table_labels is not None),
+        },
+    }
+
+
+def _entity_ledger_for_row(row: Any, entities: Any) -> dict[str, Any] | None:
+    """账本：抽取时已算好的直接用；老单现场按表题注兜底（不对原文，标「未对原文」）。
+
+    读页不解析 PDF：兜底只做分层，不做出处判定。
+    """
+    meta = (
+        row.schema_extract_meta
+        if isinstance(getattr(row, "schema_extract_meta", None), dict)
+        else {}
+    )
+    led = meta.get("entity_ledger")
+    if isinstance(led, dict) and led.get("items"):
+        return led
+    ents = [str(x).strip() for x in (entities or []) if str(x).strip()]
+    if not ents:
+        return None
+    return build_entity_ledger(ents, table_labels=meta.get("table_labels"))
+
+
+def _trial_text(proposal: Any) -> str:
+    """用已抽出的题名和功能条做模拟，不读源文件、不建项目。"""
+    p = proposal if isinstance(proposal, dict) else {}
+    parts: list[str] = []
+    for key in ("title", "background", "excerpt"):
+        s = str(p.get(key) or "").strip()
+        if s:
+            parts.append(s)
+    for key in ("feature_lines", "module_hints", "tech_stack_lines", "role_hints"):
+        for line in p.get(key) or []:
+            if isinstance(line, str) and line.strip():
+                parts.append(line.strip())
+    for sec in p.get("sections") or []:
+        if not isinstance(sec, dict):
+            continue
+        heading = str(sec.get("heading") or "").strip()
+        if heading:
+            parts.append(heading)
+        for line in sec.get("lines") or []:
+            if isinstance(line, str) and line.strip():
+                parts.append(line.strip())
+    return "\n".join(parts)[:20000]
+
+
+def build_trial_sim(text: str, filename: str = "") -> dict[str, Any]:
+    """关键词匹配模拟。不写 Project，不跑生成和门禁。"""
+    from app.bake.catalog import ARCHETYPES, DOMAINS, generic_union_decided, match_text
+
+    matched = match_text(text, filename)
+    notes = [
+        h for h in (matched.hits or [])
+        if isinstance(h, str) and h.startswith("提示：")
+    ][:8]
+
+    def label_of(dom: str) -> str:
+        meta = (DOMAINS or {}).get(dom) or {}
+        return str(meta.get("label") or dom) if isinstance(meta, dict) else dom
+
+    arch_meta = (ARCHETYPES or {}).get(matched.archetype) or {}
+    return {
+        "state": "sim",
+        "simulated": True,
+        "domain": matched.domain,
+        "domain_label": label_of(matched.domain),
+        "archetype": matched.archetype,
+        "archetype_label": (
+            str(arch_meta.get("label") or matched.archetype)
+            if isinstance(arch_meta, dict)
+            else matched.archetype
+        ),
+        "confidence": matched.confidence,
+        "keyword_domain": matched.keyword_domain or "",
+        "keyword_domain_label": label_of(str(matched.keyword_domain or "")),
+        "notes": notes,
+        "decided_generic": bool(
+            matched.domain == "DOM-GENERIC" and generic_union_decided(list(matched.hits or []))
+        ),
+        "label": "关键词模拟。没有建项目，没有跑生成和门禁。",
+    }
+
+
+def trial_summary(row: Any) -> dict[str, Any] | None:
+    """本页模拟结果。以前写过的真项目编号只提示，不再打开。"""
+    meta = getattr(row, "schema_extract_meta", None)
+    sim = meta.get("trial_sim") if isinstance(meta, dict) else None
+    if isinstance(sim, dict) and sim.get("state") == "sim":
+        return sim
+    pid = str(getattr(row, "trial_project_id", "") or "").strip()
+    if pid:
+        return {
+            "state": "legacy",
+            "project_id": pid,
+            "label": "以前在这里建过真项目。本页不再打开它，可以重新模拟。",
+        }
+    return None
+
+
+async def simulate_match(db: AsyncSession, record_id: int) -> dict[str, Any]:
+    """按已抽出的文字做关键词模拟，写回本单，不创建项目。"""
+    from app.models import FactoryThesisAbsorb
+
+    row = await db.get(FactoryThesisAbsorb, record_id)
+    if not row:
+        raise ValueError("未找到记录")
+    text = _trial_text(row.proposal_json)
+    if len(text.strip()) < 12:
+        raise ValueError("抽出的文字太少，先重新抽取再模拟")
+    names = [str(x) for x in (row.source_files or []) if str(x).strip()]
+    sim = build_trial_sim(text, filename=names[0] if names else "")
+    meta = dict(row.schema_extract_meta) if isinstance(row.schema_extract_meta, dict) else {}
+    meta["trial_sim"] = sim
+    row.schema_extract_meta = meta
+    row.trial_project_id = None
+    await db.commit()
+    await db.refresh(row)
+    return sim
 
 
 async def delete_record(db: AsyncSession, record_id: int) -> bool:

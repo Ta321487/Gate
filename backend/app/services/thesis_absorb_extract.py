@@ -63,7 +63,8 @@ from app.services.thesis_absorb_tech import (
 # v54：按章节摘句掐可行性散文/图题/半截起句/实现走读；只留功能·模块线索
 # v55：少人工——实体壳/RBAC 功能降权、摘录拒设计蓝图串、覆盖主候选排序（换题同形）
 # v56：机审终裁——栈冲突任意预选直判差能力；并列弱证禁假绿；记下机审原值供人改回灌
-EXTRACTOR_VERSION = "56"
+# v57：题注粘连/部首字/一行多表；实体按「表题注·身份·正文词·已剔除」分层，断字归并只认首字差 1
+EXTRACTOR_VERSION = "57"
 
 THIN_FEATURE_THRESHOLD = 3
 

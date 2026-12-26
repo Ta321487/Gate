@@ -1,4 +1,4 @@
-"""终稿吸收 API：厂库入库 / 重抽 / 覆盖 / 喂助手稿。不出包、不匹配。"""
+"""终稿吸收 API：厂库入库 / 重抽 / 覆盖 / 喂助手稿。试一下只做关键词模拟，不出包、不建项目。"""
 
 from __future__ import annotations
 
@@ -194,6 +194,21 @@ async def feed_thesis_absorb(record_key: str, db: AsyncSession = Depends(get_db)
         "item": item,
         "feed_markdown": item.get("feed_markdown"),
     }
+
+
+@router.post(
+    "/system/thesis-absorb/{record_key}/trial",
+    summary="用已抽出的文字做关键词匹配模拟，不建项目",
+)
+async def trial_thesis_absorb(record_key: str, db: AsyncSession = Depends(get_db)):
+    """终稿页模拟：只跑关键词匹配，不写项目、不生成、不跑门禁。"""
+    rid = await _resolve_id(db, record_key)
+    try:
+        out = await ta.simulate_match(db, rid)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    item = await ta.get_record(db, rid)
+    return {"ok": True, "trial": out, "item": item}
 
 
 @router.delete("/system/thesis-absorb/{record_key}", summary="删除吸收记录")

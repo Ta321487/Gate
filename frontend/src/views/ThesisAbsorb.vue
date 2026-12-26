@@ -499,16 +499,23 @@
               文中技术栈与现厂可交形态冲突：{{ (detail.coverage_stack_blockers || []).join('；') }}。勿标已齐。
             </p>
             <div
-              v-if="(detail.coverage_hints || []).length"
+              v-if="(detail.coverage_hints || []).length || (detail.coverage_content_modules || []).length"
               class="ta-coverage-hints mt-12"
             >
               <div class="ta-coverage-hints-hd">现厂速查</div>
               <p class="small muted" style="margin:4px 0 8px">
                 对照用：同一份功能清单多次应一致；覆盖结论需人工确认，不算出包匹配。
               </p>
-              <ul class="ta-coverage-hints-list">
+              <p
+                v-if="detail.coverage_hints_state === 'no_features'"
+                class="small warn"
+                style="margin:0 0 8px"
+              >
+                功能要点尚未抽出，速查只按实体 / 角色打分——先「重新抽取」，别据此判「厂里没有这个域」。
+              </p>
+              <ul v-if="strongHints.length" class="ta-coverage-hints-list">
                 <li
-                  v-for="h in detail.coverage_hints"
+                  v-for="h in strongHints"
                   :key="h.domain_id"
                   class="ta-coverage-hint-item"
                 >
@@ -527,13 +534,26 @@
                   </div>
                 </li>
               </ul>
+              <p
+                v-if="contentOnlyHints.length"
+                class="small muted"
+                style="margin:8px 0 0"
+              >
+                另有内容侧模块：{{ contentOnlyHints.map((h) => (h.hits || []).join('、') || h.domain_id).join('；') }}。
+                只能说明论文里有论坛 / 视频 / 文库这类模块，不构成行业归属，不能据此判已齐。
+              </p>
             </div>
             <p
               v-else
               class="small muted mt-12"
               style="margin-bottom:0"
             >
-              现厂速查：当前功能清单暂无稳定挂靠候选，覆盖请人工确认。
+              <template v-if="detail.coverage_hints_state === 'no_features'">
+                现厂速查：功能要点尚未抽出，没有打分输入——先「重新抽取」，这不等于「厂里没有这个域」。
+              </template>
+              <template v-else>
+                现厂速查：已按功能 / 实体 / 角色查过，厂内没有稳定挂靠域，覆盖请人工确认。
+              </template>
             </p>
             <n-input
               class="mt-12"
@@ -610,8 +630,15 @@
 
               <div class="ta-draft-col">
                 <div class="ta-section-label">实体</div>
+                <div v-if="entityLedgerMeta" class="ta-ledger-line" :title="entityLedgerNote">
+                  表题注 {{ entityLedgerMeta.table }} · 身份 {{ entityLedgerMeta.role }} ·
+                  正文词 {{ entityLedgerMeta.text }}
+                  <template v-if="entityLedgerMeta.merged"> · 断字归并 {{ entityLedgerMeta.merged }}</template>
+                  <template v-if="entityLedgerMeta.dropped"> · 已剔除 {{ entityLedgerMeta.dropped }}</template>
+                  <template v-if="entityLedgerMeta.grounded === false"> · 未对原文</template>
+                </div>
                 <div v-if="draftEntities.length" class="ta-chips">
-                  <template v-for="(f, i) in draftEntities" :key="`de-${i}`">
+                  <template v-for="(f, i) in entityChips" :key="`de-${i}`">
                     <span
                       v-if="machineUnlocked && draftEdit?.kind === 'entities' && draftEdit.index === i"
                       class="ta-draft-edit-wrap"
@@ -643,6 +670,9 @@
                   </template>
                 </div>
                 <div v-else class="muted small">可空</div>
+                <div v-if="entityTextOnly.length" class="small muted ta-ledger-line" style="cursor:default">
+                  正文词（非表对象，仅作文本佐证）：{{ entityTextOnly.join('、') }}
+                </div>
                 <div v-if="machineUnlocked" class="ta-add-row mt-8">
                   <n-input
                     v-model:value="draftEntityAdd"
@@ -776,31 +806,76 @@
         </div>
 
         <div class="panel panel-quiet mb-12">
-          <div class="panel-hd"><h3>试一下</h3></div>
+          <div class="panel-hd">
+            <h3>试一下</h3>
+            <span class="small muted">关键词模拟 · 不建项目，不跑生成和门禁</span>
+          </div>
           <div class="panel-bd">
-            <n-collapse :key="`k2-${detail.coverage}`" :default-expanded-names="knife2Open ? ['k2'] : []">
-              <n-collapse-item title="拿到「项目」页试匹配" name="k2">
-                <p class="small muted" style="margin-top:0">
-                  下载开题草稿到项目页试匹配（非正式建项）。
-                </p>
-                <n-button size="small" type="primary" secondary @click="confirmTrial">
-                  下载并打开项目页
+            <div class="ta-trial">
+              <template v-if="trial && trial.state === 'sim'">
+                <div class="ta-trial-row">
+                  <span class="ta-trial-k">领域</span>
+                  <span>{{ trial.domain_label || trial.domain }}</span>
+                  <span class="ta-trial-tag">{{ trial.domain }}</span>
+                </div>
+                <div class="ta-trial-row">
+                  <span class="ta-trial-k">形态</span>
+                  <span>{{ trial.archetype_label || trial.archetype }}</span>
+                </div>
+                <div class="ta-trial-row">
+                  <span class="ta-trial-k">置信度</span>
+                  <span>{{ trial.confidence }}</span>
+                </div>
+                <div v-if="trial.notes && trial.notes.length" class="small muted">
+                  <div v-for="(line, i) in trial.notes" :key="i">{{ line }}</div>
+                </div>
+                <p class="small muted" style="margin:0">{{ trial.label }}</p>
+                <n-button size="small" type="primary" secondary :loading="trialRunning" @click="runTrial">
+                  再模拟一次
                 </n-button>
-              </n-collapse-item>
-            </n-collapse>
+              </template>
+              <template v-else-if="trial && trial.state === 'legacy'">
+                <p class="small muted" style="margin:0 0 8px">{{ trial.label }}</p>
+                <n-button size="small" type="primary" secondary :loading="trialRunning" @click="runTrial">
+                  重新模拟
+                </n-button>
+              </template>
+              <template v-else>
+                <p class="small muted" style="margin:0 0 8px">
+                  用已经抽出的题名和功能条做一次关键词匹配。结果只留在本页。
+                </p>
+                <n-button size="small" type="primary" secondary :loading="trialRunning" @click="runTrial">
+                  模拟匹配
+                </n-button>
+              </template>
+            </div>
+          </div>
+        </div>
 
-            <div class="mt-16">
-              <div class="ta-section-label">图与文字交叉</div>
-              <p class="small muted" style="margin:0 0 8px">
-                上传 / 重新抽取时自动跑：题注锚点 → 结构图 OCR → 与要点对账（只告警，不脑补进清单）。
-              </p>
-              <div class="small">{{ figureStatusLabel }}</div>
-              <div v-if="figureLabelPreview.length" class="small muted mt-8">
-                结构图标签：{{ figureLabelPreview.join('、') }}
-              </div>
-              <div v-else-if="detail.figure_extract_ready === false" class="small muted mt-8">
-                {{ detail.figure_extract_hint || '图侧库未就绪，文字终稿可照常使用' }}
-              </div>
+        <div class="panel panel-quiet mb-12">
+          <div class="panel-hd"><h3>对照材料</h3></div>
+          <div class="panel-bd">
+            <p class="small muted" style="margin:0 0 8px">
+              下载开题草稿。匹配结论用上面的模拟，这里不建项目。
+            </p>
+            <n-button size="small" secondary @click="confirmTrial">
+              下载并打开项目页
+            </n-button>
+          </div>
+        </div>
+
+        <div class="panel panel-quiet mb-12">
+          <div class="panel-hd"><h3>图与文字交叉</h3></div>
+          <div class="panel-bd">
+            <p class="small muted" style="margin:0 0 8px">
+              上传 / 重新抽取时自动跑：题注锚点 → 结构图 OCR → 与要点对账（只告警，不脑补进清单）。
+            </p>
+            <div class="small">{{ figureStatusLabel }}</div>
+            <div v-if="figureLabelPreview.length" class="small muted mt-8">
+              结构图标签：{{ figureLabelPreview.join('、') }}
+            </div>
+            <div v-else-if="detail.figure_extract_ready === false" class="small muted mt-8">
+              {{ detail.figure_extract_hint || '图侧库未就绪，文字终稿可照常使用' }}
             </div>
           </div>
         </div>
@@ -1011,6 +1086,49 @@ const schemaMetaLine = computed(() => {
   if (!c && !n) return ''
   const ok = m.homology_ok === false ? '同源未过' : '同源可对'
   return `题注 ${c} · 有列 ${n} · ${ok}`
+})
+
+const strongHints = computed(() =>
+  Array.isArray(detail.value?.coverage_hints) ? detail.value.coverage_hints : [],
+)
+const contentOnlyHints = computed(() =>
+  Array.isArray(detail.value?.coverage_content_modules)
+    ? detail.value.coverage_content_modules
+    : [],
+)
+
+const trial = computed(() =>
+  detail.value?.trial && typeof detail.value.trial === 'object' ? detail.value.trial : null,
+)
+// 实体分层账本（表题注 / 身份 / 正文词 / 剔除）：只在抽取时算，读页不解析 PDF
+const entityLedger = computed(() =>
+  detail.value?.entity_ledger && typeof detail.value.entity_ledger === 'object'
+    ? detail.value.entity_ledger
+    : null,
+)
+const entityLedgerMeta = computed(() => entityLedger.value?.meta || null)
+// 锁定态只显示「表题注 + 身份」；正文词/已剔除单独一行，解锁后回到原始可编辑清单
+const entityChips = computed(() => {
+  const led = entityLedger.value
+  if (!led || machineUnlocked.value) return draftEntities.value
+  return (led.items || []).filter((x) => x?.source !== 'text').map((x) => x.name)
+})
+const entityTextOnly = computed(() => {
+  const led = entityLedger.value
+  if (!led || machineUnlocked.value) return []
+  return (led.items || []).filter((x) => x?.source === 'text').map((x) => x.name)
+})
+const entityLedgerNote = computed(() => {
+  const led = entityLedger.value
+  if (!led) return ''
+  const merged = (led.items || [])
+    .filter((x) => x?.merged_from)
+    .map((x) => `${x.merged_from} → ${x.name}`)
+  const dropped = (led.dropped || []).map((x) => `${x.name}（${x.reason}）`)
+  const parts = []
+  if (merged.length) parts.push(`断字归并：${merged.join('、')}`)
+  if (dropped.length) parts.push(`已剔除：${dropped.join('、')}`)
+  return parts.join('\n') || '实体与论文表题注、原文均已对齐'
 })
 
 const draftsLlmHint = computed(() => {
@@ -2063,9 +2181,26 @@ async function markPatched() {
   message.success('已标记处理')
 }
 
+const trialRunning = ref(false)
+
+async function runTrial() {
+  if (!detailId.value || trialRunning.value) return
+  trialRunning.value = true
+  try {
+    const res = await api.thesisAbsorbTrial(detailId.value)
+    if (res?.item) detail.value = res.item
+    message.success(res?.trial?.label || '已模拟，没有建项目')
+  } catch (e) {
+    const msg = e?.response?.data?.detail || e?.message || '试匹配失败'
+    message.error(String(msg))
+  } finally {
+    trialRunning.value = false
+  }
+}
+
 async function confirmTrial() {
   const ok = await confirm(
-    '下载开题草稿并打开项目页（非正式建项）。',
+    '下载开题草稿并打开项目列表。不会新建项目。',
     {
       title: '试匹配',
       positiveText: '下载并打开项目页',
@@ -2154,6 +2289,55 @@ onUnmounted(() => {
   font-size: 13px;
   font-weight: 600;
   margin-bottom: 6px;
+}
+.ta-ledger-line {
+  font-size: 11px;
+  color: var(--muted, #888);
+  margin: -2px 0 6px;
+  cursor: help;
+}
+.ta-trial {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+.ta-trial-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.ta-trial-k {
+  min-width: 76px;
+  color: var(--muted, #888);
+}
+.ta-trial-link {
+  color: var(--accent, #3b6cf0);
+  cursor: pointer;
+  font-family: var(--font-mono, monospace);
+}
+.ta-trial-link:hover {
+  text-decoration: underline;
+}
+.ta-trial-tag {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line, #e3e3e3);
+  color: var(--muted, #777);
+}
+.ta-trial-tag.ok {
+  color: #1a7f45;
+  border-color: #b7e2c8;
+  background: #f1fbf5;
+}
+.ta-trial-verdict.ok {
+  color: #1a7f45;
+}
+.ta-trial-verdict.warn {
+  color: #b26a00;
 }
 .ta-chips {
   display: flex;

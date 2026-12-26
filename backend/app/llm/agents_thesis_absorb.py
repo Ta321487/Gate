@@ -21,7 +21,10 @@ from app.services.thesis_absorb import (
     coverage_domain_hints,
     coverage_hints_brief,
     coverage_stack_brief,
+    machine_coverage_note,
+    note_conflicts_hints,
     resolve_machine_coverage,
+    strip_candidate_claims,
 )
 from app.services.thesis_absorb_extract import (
     _impl_confirm_labels,
@@ -170,8 +173,13 @@ async def run_thesis_absorb_drafts_agent(
         warns = list(base_warns)
         if msg not in warns:
             warns.append(msg)
-        # 无 LLM 也跑机审硬案（栈冲突直判差能力）
-        cov, reason = resolve_machine_coverage("unknown", cov_hints, tech_lines)
+        # 无 LLM 也跑机审硬案（栈冲突 / 功能已明但无挂靠域 → 直判差能力）
+        cov, reason = resolve_machine_coverage(
+            "unknown",
+            cov_hints,
+            tech_lines,
+            feature_count=len(list(prop0.get("feature_lines") or [])),
+        )
         note = reason[:40] if reason else ""
         for b in absorb_stack_coverage_blockers(tech_lines)[:3]:
             if b not in warns:
@@ -306,16 +314,36 @@ async def run_thesis_absorb_drafts_agent(
     cov = str(data.get("coverage") or "unknown").strip()
     if cov not in {"unknown", "covered", "skin_gap", "domain_gap"}:
         cov = "unknown"
+    # 终裁用的挂靠候选必须与读页时的输入同源（功能以定稿三栏为准），否则会出现
+    # 「库里存 covered、页面重算只有 1 分弱证」的分叉。
+    cov_hints_final = coverage_domain_hints(
+        {**prop0, "feature_lines": list(norm["draft_features"] or [])},
+        draft_roles=list(norm["draft_roles"] or []),
+        draft_entities=list(norm["draft_entities"] or []),
+        draft_features=list(norm["draft_features"] or []),
+    )
     # 机审终裁：硬案直判，弱证/并列禁假绿（同材同果）
-    cov_before, reason = resolve_machine_coverage(cov, cov_hints, tech_lines)
+    cov_before, reason = resolve_machine_coverage(
+        cov,
+        cov_hints_final,
+        tech_lines,
+        feature_count=len(norm["draft_features"] or []),
+    )
+    cov_llm = cov
     cov = cov_before
     note = str(data.get("coverage_note") or "").strip()[:80]
     blockers = absorb_stack_coverage_blockers(tech_lines)
-    if reason and (not note or cov == "domain_gap"):
-        if cov == "domain_gap" and blockers and not note:
-            note = blockers[0][:40]
-        elif reason and not note:
-            note = reason[:40]
+    if reason and cov != cov_llm:
+        # 机审把人/模型的预选改判了：原备注是在为旧结论辩护，留着会跟判定打架
+        note = (blockers[0] if blockers else reason)[:80]
+    if reason and not note:
+        note = (blockers[0] if blockers else reason)[:80]
+    if note and note_conflicts_hints(note, cov_hints_final):
+        # 备注点名的域与终裁主候选不一致 → 换成机审事实版，避免页面上自相矛盾
+        note = machine_coverage_note(cov, cov_hints_final, blockers)
+    note = strip_candidate_claims(note)
+    if not note:
+        note = machine_coverage_note(cov, cov_hints_final, blockers)
     warns = list(base_warns)
     for b in blockers[:3]:
         if b not in warns:
