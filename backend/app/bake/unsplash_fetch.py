@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -219,6 +220,115 @@ def cache_write(path: Path, src: Path) -> None:
         path.write_bytes(src.read_bytes())
     except OSError as e:
         log.warning("unsplash cache write failed: %s", e)
+
+
+VAULT_KIND_DIRS: dict[str, str] = {
+    "auth": "auth-heroes",
+    "portal": "portal-banners",
+}
+_VAULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.jpg$")
+_VAULT_DOMAIN = re.compile(r"^(DOM-[A-Z0-9]+)")
+
+
+def vault_kind_dir(kind: str, cache_dir: Path | None = None) -> Path | None:
+    sub = VAULT_KIND_DIRS.get(kind)
+    if not sub:
+        return None
+    root = cache_dir if cache_dir is not None else get_settings().cache_dir
+    return Path(root) / sub
+
+
+def vault_file_path(kind: str, name: str, *, cache_dir: Path | None = None) -> Path | None:
+    """只允许该套缓存目录下的 jpg 文件名，拒绝路径穿越。"""
+    raw = (name or "").strip()
+    if not _VAULT_NAME.fullmatch(raw):
+        return None
+    folder = vault_kind_dir(kind, cache_dir)
+    if folder is None:
+        return None
+    try:
+        folder_res = folder.resolve()
+        path = (folder / raw).resolve()
+    except OSError:
+        return None
+    if path.parent != folder_res:
+        return None
+    try:
+        if not path.is_file() or path.stat().st_size < MIN_IMAGE_BYTES:
+            return None
+    except OSError:
+        return None
+    return path
+
+
+def _domain_labels() -> dict[str, str]:
+    from app.bake.domains import DOMAINS
+
+    out: dict[str, str] = {}
+    for code, meta in DOMAINS.items():
+        label = str((meta or {}).get("label") or "").strip()
+        if label:
+            out[str(code)] = label
+    return out
+
+
+def vault_album(kind: str, *, cache_dir: Path | None = None) -> dict:
+    """本机缓存按域分组。文件名以 DOM-* 开头；组就是域。"""
+    folder = vault_kind_dir(kind, cache_dir)
+    buckets: dict[str, list[tuple[str, int]]] = {}
+    if folder is not None and folder.is_dir():
+        for path in folder.glob("*.jpg"):
+            try:
+                if not path.is_file() or path.stat().st_size < MIN_IMAGE_BYTES:
+                    continue
+                mtime = int(path.stat().st_mtime)
+            except OSError:
+                continue
+            matched = _VAULT_DOMAIN.match(path.name)
+            domain = matched.group(1) if matched else "OTHER"
+            buckets.setdefault(domain, []).append((path.name, mtime))
+    labels = _domain_labels()
+    groups = []
+    for domain, rows in buckets.items():
+        if domain == "OTHER":
+            label = "未识别"
+        else:
+            label = labels.get(domain) or domain
+        rows.sort(key=lambda row: (-row[1], row[0]))
+        groups.append({
+            "domain": domain,
+            "label": label,
+            "count": len(rows),
+            "items": [{"name": name, "mtime": mtime} for name, mtime in rows],
+        })
+    groups.sort(key=lambda row: (-int(row["count"]), str(row["label"])))
+    return {
+        "kind": kind,
+        "total": sum(int(row["count"]) for row in groups),
+        "groups": groups,
+    }
+
+
+def vault_delete(kind: str, names: list[str], *, cache_dir: Path | None = None) -> dict:
+    """只删除该套缓存里点名的 jpg。非法名与缺失文件记入 skipped，不向外删。"""
+    deleted: list[str] = []
+    skipped: list[str] = []
+    seen: set[str] = set()
+    for raw in names or []:
+        name = str(raw or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        path = vault_file_path(kind, name, cache_dir=cache_dir)
+        if path is None:
+            skipped.append(name)
+            continue
+        try:
+            path.unlink()
+            deleted.append(name)
+        except OSError:
+            skipped.append(name)
+    return {"deleted": deleted, "skipped": skipped}
 
 
 def vault_counts() -> dict[str, int]:

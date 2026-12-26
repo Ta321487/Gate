@@ -9,6 +9,7 @@ from datetime import datetime
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +36,8 @@ from app.schemas import (
     SampleProposalResult,
     SystemInfo,
     UnsplashSettings,
+    UnsplashVault,
+    UnsplashVaultDelete,
 )
 from app.services import runtime as rt
 from app.services.projects import mask_key, reclaim_idle_ports
@@ -56,6 +59,58 @@ async def get_unsplash():
         vault_portal_banners=int(st.get("vault_portal_banners") or 0),
         hints=list(st.get("hints") or []),
         hint=str(st.get("hint") or ""),
+    )
+
+
+@router.get(
+    "/unsplash/vault/{kind}",
+    response_model=UnsplashVault,
+    tags=["Unsplash"],
+    summary="本机缓存按域分组",
+)
+async def get_unsplash_vault(kind: str):
+    from app.bake.unsplash_fetch import VAULT_KIND_DIRS, vault_album
+
+    if kind not in VAULT_KIND_DIRS:
+        raise HTTPException(status_code=404, detail="没有这套缓存")
+    return vault_album(kind)
+
+
+@router.delete(
+    "/unsplash/vault/{kind}",
+    response_model=ApiOk,
+    tags=["Unsplash"],
+    summary="删除本机缓存图",
+)
+async def delete_unsplash_vault(kind: str, body: UnsplashVaultDelete):
+    from app.bake.unsplash_fetch import VAULT_KIND_DIRS, vault_delete
+
+    if kind not in VAULT_KIND_DIRS:
+        raise HTTPException(status_code=404, detail="没有这套缓存")
+    result = vault_delete(kind, list(body.names or []))
+    deleted = result["deleted"]
+    skipped = result["skipped"]
+    if not deleted and skipped:
+        return ApiOk(ok=False, message="没有删掉图", data=result)
+    message = f"已删除 {len(deleted)} 张" if deleted else "没有要删的图"
+    return ApiOk(ok=True, message=message, data=result)
+
+
+@router.get(
+    "/unsplash/vault/{kind}/{name}",
+    tags=["Unsplash"],
+    summary="读取一张本机缓存图",
+)
+async def get_unsplash_vault_file(kind: str, name: str):
+    from app.bake.unsplash_fetch import vault_file_path
+
+    path = vault_file_path(kind, name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="没有这张图")
+    return FileResponse(
+        path,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=86400"},
     )
 
 

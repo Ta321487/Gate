@@ -70,6 +70,47 @@ def test_direct_photo_url_shape():
     assert "w=1800" in u and "h=720" in u
 
 
+def test_vault_album_groups_by_domain(tmp_path: Path):
+    cache = tmp_path / "cache"
+    auth = cache / "auth-heroes"
+    auth.mkdir(parents=True)
+    good = b"\xff\xd8\xff" + b"x" * 3000
+    (auth / "DOM-LIBRARY-gen-ink-abcd1234abcd1234.jpg").write_bytes(good)
+    (auth / "DOM-ATTEND-attend-sky-abcd1234abcd1234.jpg").write_bytes(good)
+    (auth / "DOM-ATTEND-attend-sky-bbbb1234bbbb1234.jpg").write_bytes(good)
+    (auth / "tiny.jpg").write_bytes(b"nope")
+    (auth / "note.txt").write_text("skip", encoding="utf-8")
+
+    album = uf.vault_album("auth", cache_dir=cache)
+    assert album["total"] == 3
+    assert [row["domain"] for row in album["groups"]] == ["DOM-ATTEND", "DOM-LIBRARY"]
+    assert album["groups"][0]["count"] == 2
+    assert album["groups"][1]["label"] == "图书"
+    assert uf.vault_file_path("auth", "../secrets.jpg", cache_dir=cache) is None
+    assert uf.vault_file_path("auth", "tiny.jpg", cache_dir=cache) is None
+    hit = uf.vault_file_path(
+        "auth", "DOM-LIBRARY-gen-ink-abcd1234abcd1234.jpg", cache_dir=cache
+    )
+    assert hit is not None and hit.is_file()
+    assert uf.vault_album("missing", cache_dir=cache)["total"] == 0
+    attend = album["groups"][0]["items"]
+    assert attend[0]["mtime"] >= attend[1]["mtime"]
+
+    removed = uf.vault_delete(
+        "auth",
+        [
+            "DOM-LIBRARY-gen-ink-abcd1234abcd1234.jpg",
+            "DOM-LIBRARY-gen-ink-abcd1234abcd1234.jpg",
+            "../secrets.jpg",
+            "missing.jpg",
+        ],
+        cache_dir=cache,
+    )
+    assert removed["deleted"] == ["DOM-LIBRARY-gen-ink-abcd1234abcd1234.jpg"]
+    assert "../secrets.jpg" in removed["skipped"]
+    assert uf.vault_album("auth", cache_dir=cache)["total"] == 2
+
+
 def test_auth_hero_and_portal_reuse_fetch_module():
     from app.bake import auth_hero as ah
     from app.bake import portal_banners as pb
