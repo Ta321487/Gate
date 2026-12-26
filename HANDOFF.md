@@ -10,6 +10,77 @@
 
 ## 当前主线
 
+### 本会话（2026-12-26）· 本机氛围图相册
+
+- **站队**：修工厂。Unsplash 页按相册管本机缓存：先封面（一域一册，封面是最新一张），点进相册再看图。选择后可删单张或整册；只删缓存 jpg，出包未命中会再拉。
+- **接口**：`GET /api/unsplash/vault/{auth|portal}`、`.../{name}`、`DELETE /api/unsplash/vault/{kind}`。
+- **测**：`test_vault_album_groups_by_domain`。未提交。
+- **加载**：弹层短等用 `ContentLoading` 骨架，不再写「读取中…」。实体动作词页首屏补了 `PageSkeleton`。出包微调版本行在载入完成前不再另写「加载中…」。
+
+### 本会话（2026-12-26）· 活动图判断句
+
+- **站队**：修工厂。写库前的菱形只写动作：更新是「判断是否更新成功」。不再把「查看用户管理」整段菜单名拼进去。加入购物车后保存仍是「判断是否添加成功」。
+- **缓存**：`diagram_cache._CACHE_VER` 64。判断句和成功回执都只留动作（添加/更新/修改/删除/保存）。重启后端后再开活动图。
+- **测**：`test_write_decision_uses_verb_not_menu_name`、`test_brief_login_and_write_follow_teacher_sample`。未提交。
+
+### 本会话（2026-12-26）· 功能模块图「身份 0，图 1」
+
+- **站队**：修工厂。规则闸误把「没有身份时的一张总图」当成少分页。`audit_modules_rubric` 与 `module_figures` 对齐：没有身份子节点且只有一张总图，不报红；有身份却张数对不上仍报红。
+- **跳转**：`modules.figures` 不再让人在手调里检索「figures」。
+- **测**：`test_identity_modules_without_roles_keeps_single_overview`、`test_identity_modules_page_count_must_match_roles`、对账导航那条。未提交。
+- **你这边**：热重载后端后再跑论文图对账。
+
+### 本会话（2026-12-26）· 辽东缺图只留卡位
+
+- **站队**：修工厂。论文材料卡和出包微调名单都留「未出」：系统设计有参与者类、对象图、包图、通信图、状态机图、组件图、部署图；需求分析有参与者图、用例文档。
+- **画法**：按 `D:\Java相关\Liaodong University\信息学院+B2106+王蒙晓+0914421053.docx` 的图面记在 `frontend/src/views/projectDetail/liaodongDiagramStyle.js`。未出的六张说明就是画法。用例、类、顺序、活动、实体属性、E-R 的画法也记在同文件，还没改现有出图。
+- **不做**：不出图、不按校切换。显隐与表头仍等口令 `做校规包`；逐张出图仍等 `做 UML-C 部署`。
+- **你这边**：刷新工厂前端。这六张应是「未出」，按钮点不开，说明是这篇论文的画法。
+
+### 本会话（2026-12-26）· 类图手拖按住折线
+
+- **站队**：修工厂。对齐 draw.io 挪顶点：只动这一格，折点留在原坐标，线头贴边重算。
+- **类图**：拖框时相连线按直角贴边重画，不穿类框。斜线或穿框的已存折线在出图时只重画那一条。
+- **此页面**：类图和 E-R 诊断对齐 draw.io，再加线与线交叉。框重叠、连线穿框、线交叉都算；贴边向外走不算穿框。拖动时按当前画面重算。
+- **E-R**：拖实体不再把菱形拽到两端中点，松手不再重排其它联系。重排只在「整理连线」。
+- **不拖框的图**：功能模块、架构、序列、活动、用例只平移视口，位置在出图时定。
+- **还没有**：拖折点、拉框宽高。
+- **测**：`test_saved_route_is_drawn_as_is` 通过。未提交。
+- **你这边**：刷新工厂前端后再拖类图和 E-R。
+
+### 本会话（2026-12-26）· 论文材料按域探针
+
+- **站队**：修工厂。脚本只读，不改出图。
+- **接口**：论文材料 HTTP 按已有项目读，没有 68 域目录。`backend/scripts/probe_thesis_materials.py` 调这些接口背后的同一套 `load_*`，每域临时 `domain.schema.json` + SQL 模板。
+- **不读**：系统实现截图、SVG。用域默认题名，不扫题名分叉皮。
+- **跑**：`cd backend; .\.venv\Scripts\python.exe scripts\probe_thesis_materials.py`（可 `--domain` / `--canary`）。报告 `data/thesis_material_probe.json`。error 或缺失则退出码 1；warn 记入报告仍算该域 ok。
+- **抽查**：`DOM-SHOP` 约 1 秒，无 error。序列图两条缺词 warn，E-R 英文残留 3 处 warn。
+
+### 本会话（2026-12-26）· 八个长尾主路径引用资产台
+
+- **站队**：修工厂。不新开单据字段。办理类型、党员阶段、演示步骤、状态动作进资产台种子，页面和出包只引用。
+- **改**：八域须知改成现有主路径（车牌备案、带看反馈、申购比价、年审名册、立项中期结题、审查批件、发展阶段、合同金额归档）。`followChannelOptions` / 党员阶段下拉先读 `schema.dicts`。
+- **测**：`test_tail_p`、`test_dict_values`、`test_demo_scripts`、`test_status_copy` 共 38 通过。
+- **你这边**：资产台若已迁入库，种子不会覆盖旧行，要在字典台 / 演示剧本 / 状态话术里看这八域是否已是新句；新环境按种子迁入即可。
+- **余**：未提交。未给这八域加新列。
+
+### 本会话（2026-12-26）· 三单论文图内容收口
+
+- **站队**：修工厂。交叉、截图不动。演出审核没有页面，仍保持一条「管理演出审核」。
+- **改**：序列图空句收成真实动作（查看购物车→加入购物车，不再画提交变更 / 更新状态 / 删除购物车）。功能图模块对不上菜单时挂已有页面，不再画空壳。潮汐用户–场次是「主办」，订单–座位是「出票」。测试用例按功能图身份写执行人，管理功能不再写成买家。
+- **测**：`test_schema_sequence`、`test_er_rel_verbs` 绿。活动图两条旧断言仍红（登录段没有库查询，单据库句是「报名」），与这次句子收口无关。
+- **你这边**：图缓存 `_CACHE_VER=57`。重启工厂后端再打开潮汐 / 超新 / 方木的序列图、活动图、E-R、测试用例。
+- **续**：发货/出票从「待发货 / 待取票」起。场次先查询再填写并保存。框名写了发货或回复评价，叶子就是这个动作。活动图补上「用户是否存在」，写库前是「判断是否…成功」；选择、填写留在用户泳道。Redis 不实现。档案、轮播、分类、公告的叶子展开成查看、添加、修改、删除；订单、售后、评价回复、演出审核不按增删改查画。活动图写库失败回到刚做的那一步，不退回进入或查询；登录失败仍回到登录。图缓存 `_CACHE_VER=62`，重启后再开这三单。
+- **余**：系统实现截图仍缺。未提交。
+
+### 本会话（2026-12-26）· 豆包四条收口
+
+- **站队**：修工厂。
+- **核域**：只有命中里写了「已改用通用壳」才免勾「已人工核域」。关键词曾经对上某个域、最后落到通用壳，仍要人勾。
+- **AI 词**：样例开题改走 `scan_ai_assistant`。裸「馆员」不再当 AI。
+- **终稿试一下**：关键词模拟，写在吸收记录上，不建项目。以前建过的真项目还在列表里，本页不再打开，也不会自动删。
+- **Binder 瘦身**：无初值字段仍能删。不再把删掉的名字换成 `false`/`0`，也不按别的文件里的 `.某某` 决定留字段。
+
 ### 本会话（2026-12-25）· 第三四章文案（不动画布）
 
 - **站队**：修工厂。文案在出图路径上改。不改画布宽、边距、类图拆分、E-R 视口、泳道条数。
@@ -2024,3 +2095,17 @@ DB:  mysql+pymysql://root:****@127.0.0.1:3306/graduate_factory（见 backend 配
 已完成批 A（两条素材口径）；现在按顺序做 B1 话术层 → B2 allow* 渲染分支 → C error 级门禁，同批交付。
 硬约束：所有域都吃到（只改 choke point）、修复后不可复发；验收＝74 域包全量脚本 + 反例注入必红 + goldens 重生成 + 三栈编译 + 105 门禁 + gate_e2e 7 条转绿。
 ```
+
+## 专项交接：persistence 三端骨架（2026-12-25 收口）
+
+**结论**：jdbc / mybatis / jpa 三端 Store 面齐全，且真包矩阵全绿。
+
+- 门禁：`scripts/check-skeletons.ps1`（一命令四项：缺副本 / 缺方法 / JDBC 残留 / 全骨架 `mvn -o compile`）。baseline 需转换 99 个 Store；jdbc、mybatis、jpa 三链均 0 缺 · 编译通过。
+- 真包矩阵：`backend/scripts/probe_three_persistence_bake_compile.py --canary`，10 族代表域 × 3 端 = 30 包，`fail=0`。
+- 补过的洞：mybatis 11 个 Store 副本 + 4 文件 6 个 public static 方法 + `SeatStore` 3 处 `db()`；jpa 19 个 Store 副本 + 3 文件 17 个方法 + `AiAssistantStore` 从 baseline 重生成。
+- 顺带修：`policy_lean._FIELD_DECL` 不识别「有 `@Value`、无初始值」字段（`private int ticketRefundCutoffMinutes;`），无单据域残留 1 个 ticket 死字段 → 整包被洁净检查拒。改成初始值可选，加 `tests/test_policy_lean_binder_fields.py`。HEAD 上同类为 339/351 处，属老洞。
+
+**未收口（未动）**
+
+1. 副本生成仍有两条通道：mybatis 走 `scripts/sync-mybatis-overlay.ps1`，jpa 走 `data/_port_jpa_stores.py`（一次性）。要消掉第二条才算单源。
+2. `backend/tests` 8 条红：`test_binder_reads_ticket_policy_not_yml` 已在 HEAD 快照复现，属老红；`test_project_delete` / `test_sample_pack_bake_smoke` 未逐个对照 HEAD。
