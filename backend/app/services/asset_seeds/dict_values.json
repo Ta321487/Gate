@@ -2378,5 +2378,365 @@
     "sort": 20,
     "enabled": true,
     "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CARPASS",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "临时车牌",
+    "label_zh": "临时车牌",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CARPASS",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "长期备案",
+    "label_zh": "长期备案",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CARPASS",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "施工车辆",
+    "label_zh": "施工车辆",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CARPASS",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-LISTING",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "电话约看",
+    "label_zh": "电话约看",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-LISTING",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "到店带看",
+    "label_zh": "到店带看",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-LISTING",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "线上沟通",
+    "label_zh": "线上沟通",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-LISTING",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROCURE",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "常规采购",
+    "label_zh": "常规采购",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROCURE",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "紧急采购",
+    "label_zh": "紧急采购",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROCURE",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "集中采购",
+    "label_zh": "集中采购",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROCURE",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CLUB",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "成立注册",
+    "label_zh": "成立注册",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CLUB",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "年审",
+    "label_zh": "年审",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CLUB",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "变更",
+    "label_zh": "变更",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CLUB",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROJ",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "立项",
+    "label_zh": "立项",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROJ",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "中期",
+    "label_zh": "中期",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROJ",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "结题",
+    "label_zh": "结题",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PROJ",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-ETHIC",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "伦理",
+    "label_zh": "伦理",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-ETHIC",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "开题",
+    "label_zh": "开题",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-ETHIC",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "答辩",
+    "label_zh": "答辩",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-ETHIC",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "申请",
+    "label_zh": "申请",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "积极分子",
+    "label_zh": "积极分子",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "发展对象",
+    "label_zh": "发展对象",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CONTRACT",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "新签",
+    "label_zh": "新签",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CONTRACT",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "续签",
+    "label_zh": "续签",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CONTRACT",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "变更",
+    "label_zh": "变更",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-CONTRACT",
+    "skin_id": "",
+    "dict_key": "contact_channel",
+    "value_code": "其他",
+    "label_zh": "其他",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "party_stage",
+    "value_code": "入党积极分子",
+    "label_zh": "入党积极分子",
+    "sort": 10,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "party_stage",
+    "value_code": "发展对象",
+    "label_zh": "发展对象",
+    "sort": 20,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "party_stage",
+    "value_code": "预备党员",
+    "label_zh": "预备党员",
+    "sort": 30,
+    "enabled": true,
+    "source": "migrated"
+  },
+  {
+    "domain_id": "DOM-PARTY",
+    "skin_id": "",
+    "dict_key": "party_stage",
+    "value_code": "正式党员",
+    "label_zh": "正式党员",
+    "sort": 40,
+    "enabled": true,
+    "source": "migrated"
   }
 ]

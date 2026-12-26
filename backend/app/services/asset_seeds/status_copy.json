@@ -1504,7 +1504,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待审批",
-    "action_zh": "",
+    "action_zh": "提交备案",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1514,7 +1514,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已放行",
-    "action_zh": "",
+    "action_zh": "签发通行码",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1524,7 +1524,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "已驳回",
-    "action_zh": "",
+    "action_zh": "驳回",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1534,7 +1534,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已失效",
-    "action_zh": "",
+    "action_zh": "核验失效",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1584,7 +1584,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待年审",
-    "action_zh": "",
+    "action_zh": "提交材料",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1594,7 +1594,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已通过",
-    "action_zh": "",
+    "action_zh": "审核通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1604,7 +1604,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "未通过",
-    "action_zh": "",
+    "action_zh": "退回",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1614,7 +1614,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已办结",
-    "action_zh": "",
+    "action_zh": "备案",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1624,7 +1624,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待审批",
-    "action_zh": "",
+    "action_zh": "提交登记",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1634,7 +1634,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已签约",
-    "action_zh": "",
+    "action_zh": "审批通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1644,7 +1644,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "已驳回",
-    "action_zh": "",
+    "action_zh": "驳回",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1654,7 +1654,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已归档",
-    "action_zh": "",
+    "action_zh": "归档",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1704,7 +1704,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待审",
-    "action_zh": "",
+    "action_zh": "提交材料",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1714,7 +1714,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已通过",
-    "action_zh": "",
+    "action_zh": "审查通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1724,7 +1724,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "已退回",
-    "action_zh": "",
+    "action_zh": "退回补正",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1734,7 +1734,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已结案",
-    "action_zh": "",
+    "action_zh": "登记批件",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1904,7 +1904,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待确认",
-    "action_zh": "",
+    "action_zh": "登记意向",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1914,7 +1914,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已带看",
-    "action_zh": "",
+    "action_zh": "确认带看",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1924,7 +1924,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "已取消",
-    "action_zh": "",
+    "action_zh": "取消",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1934,7 +1934,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已完成",
-    "action_zh": "",
+    "action_zh": "记录反馈",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1984,7 +1984,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待审核",
-    "action_zh": "",
+    "action_zh": "提交材料",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -1994,7 +1994,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已通过",
-    "action_zh": "",
+    "action_zh": "阶段通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2004,7 +2004,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "未通过",
-    "action_zh": "",
+    "action_zh": "未通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2014,7 +2014,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已办结",
-    "action_zh": "",
+    "action_zh": "办结",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2024,7 +2024,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待审批",
-    "action_zh": "",
+    "action_zh": "提交申购",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2034,7 +2034,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已采购",
-    "action_zh": "",
+    "action_zh": "审批通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2044,7 +2044,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "已驳回",
-    "action_zh": "",
+    "action_zh": "驳回",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2054,7 +2054,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已到货",
-    "action_zh": "",
+    "action_zh": "验收入库",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2064,7 +2064,7 @@
     "machine_id": "ticket",
     "status_code": "pending",
     "label_zh": "待评审",
-    "action_zh": "",
+    "action_zh": "提交节点",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2074,7 +2074,7 @@
     "machine_id": "ticket",
     "status_code": "approved",
     "label_zh": "已立项",
-    "action_zh": "",
+    "action_zh": "评审通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2084,7 +2084,7 @@
     "machine_id": "ticket",
     "status_code": "rejected",
     "label_zh": "未立项",
-    "action_zh": "",
+    "action_zh": "未通过",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"
@@ -2094,7 +2094,7 @@
     "machine_id": "ticket",
     "status_code": "returned",
     "label_zh": "已结项",
-    "action_zh": "",
+    "action_zh": "结项",
     "empty_zh": "",
     "for_roles": "admin,staff,user",
     "source": "migrated"

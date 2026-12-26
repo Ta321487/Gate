@@ -10,6 +10,7 @@
   {"via": "reply_username", "verb_zh": "回复", "priority": 95, "source": "migrated"},
   {"via": "submitter_username", "verb_zh": "提交", "priority": 95, "source": "migrated"},
   {"via": "owner_username", "right": "product", "verb_zh": "上架", "priority": 100, "source": "migrated"},
+  {"via": "owner_username", "right": "cinema_show", "verb_zh": "主办", "priority": 100, "source": "migrated"},
   {"via": "owner_username", "verb_zh": "关联", "priority": 20, "source": "migrated"},
   {"via": "from_username", "right": "sys_dm_message", "verb_zh": "发送", "priority": 100, "source": "migrated"},
   {"via": "to_username", "right": "sys_dm_message", "verb_zh": "接收", "priority": 100, "source": "migrated"},
@@ -47,6 +48,7 @@
   {"via_suffix": "_member", "verb_zh": "参加", "priority": 70, "source": "migrated"},
 
   {"via": "order_id", "right": "order_line", "verb_zh": "包含", "priority": 100, "source": "migrated"},
+  {"via": "order_id", "right": "cinema_seat", "verb_zh": "出票", "priority": 100, "source": "migrated"},
   {"via": "order_id", "right": "order_review", "verb_zh": "评价", "priority": 100, "source": "migrated"},
   {"via": "order_review", "verb_zh": "评价", "priority": 90, "source": "migrated"},
   {"right": "order_review", "verb_zh": "评价", "priority": 80, "source": "migrated"},

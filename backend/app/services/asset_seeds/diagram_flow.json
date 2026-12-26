@@ -28,7 +28,7 @@
     "side": "admin",
     "entity_key": "order",
     "verb_key": "ship",
-    "from_state": "pending",
+    "from_state": "confirmed",
     "to_state": "shipped"
   },
   {

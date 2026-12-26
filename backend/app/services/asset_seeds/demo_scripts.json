@@ -344,7 +344,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "提交车牌备案",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -359,7 +359,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "审核签发通行码",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -378,7 +378,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "核验通行码",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -639,7 +639,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "提交年审材料",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -654,7 +654,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "审核材料与名册",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -673,7 +673,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "年审备案",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -688,7 +688,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "登记合同要素",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -703,7 +703,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "审批合同",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -722,7 +722,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "归档合同",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -1076,7 +1076,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "提交审查材料",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -1091,7 +1091,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "形式审查",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -1110,7 +1110,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "登记批件",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2049,7 +2049,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "登记带看意向",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2064,7 +2064,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "确认带看安排",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -2083,7 +2083,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "记录带看结果",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2580,7 +2580,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "提交阶段材料",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2595,7 +2595,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "审核发展阶段",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -2614,7 +2614,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "确认阶段通过",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2629,7 +2629,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "填写申购与比价",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2644,7 +2644,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "审批申购单",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -2663,7 +2663,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "验收入库",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2678,7 +2678,7 @@
     "script_id": "default",
     "step_no": 1,
     "role": "user",
-    "title_zh": "提交单据",
+    "title_zh": "按节点提交材料",
     "need_rows": {
       "ticket": {
         "min": 1
@@ -2693,7 +2693,7 @@
     "script_id": "default",
     "step_no": 2,
     "role": "staff",
-    "title_zh": "受理办理",
+    "title_zh": "评审申报材料",
     "need_rows": {
       "ticket": {
         "min": 1,
@@ -2712,7 +2712,7 @@
     "script_id": "default",
     "step_no": 3,
     "role": "admin",
-    "title_zh": "办结归档",
+    "title_zh": "登记结项",
     "need_rows": {
       "ticket": {
         "min": 1

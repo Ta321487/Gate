@@ -94,6 +94,7 @@ def _seed_payload() -> list[dict[str, Any]]:
                 "flow": _flow_list(item.get("flow")),
                 "beats": _flow_list(item.get("beats")),
                 "read": _flow_list(item.get("read")),
+                "ops": _flow_list(item.get("ops")),
                 "sort": int(item.get("sort") or 0),
                 "source": _norm(item.get("source")) or "migrated",
             }
@@ -233,6 +234,23 @@ def resolve_flow_spec(
     }
 
 
+def _seed_diagram_ops(kind: str, face: str) -> list[str]:
+    """功能图/用例图的增删改查只活在种子 ops。序列图仍用 beats，不读这一列。"""
+    star: list[str] | None = None
+    named: list[str] | None = None
+    for row in _seed_payload():
+        if _norm(row.get("flow_kind")) != kind:
+            continue
+        ops = _flow_list(row.get("ops"))
+        if not ops:
+            continue
+        if (_norm(row.get("face")) or WILDCARD) == face:
+            named = ops
+        elif (_norm(row.get("face")) or WILDCARD) == WILDCARD:
+            star = ops
+    return named or star or []
+
+
 def _seed_diagram_words(kind: str, face: str) -> tuple[list[str], list[str]]:
     """短圈名和读箭头只活在种子。库里的旧行没有这两列时，仍用种子，不在渲染器里另写。"""
     star: tuple[list[str], list[str]] | None = None
@@ -268,7 +286,7 @@ def diagram_phrases(
     reserve_stem: str = "",
     schema: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """圈名和序列读箭头只填种子上的 beats / read，不从长步骤里截，也不另写一套。"""
+    """有 ops 时，功能图和用例图用查看、添加、修改、删除。序列相位仍只填 beats / read。"""
     kind_n = _norm(kind) or "open"
     face = None
     if isinstance(schema, dict):
@@ -285,6 +303,11 @@ def diagram_phrases(
                 entity = arch_lab
     spec = resolve_flow_spec(kind_n, face=face)
     shown = (label or entity or "记录").strip()
+    if kind_n == "category" and (
+        not str(entity or "").strip() or "管理" in str(entity)
+    ):
+        blob = f"{shown}{entity}"
+        entity = "类别" if ("类别" in blob and "分类" not in blob) else "分类"
     noun = (entity or shown).strip()
     ctx = {
         "label": shown,
@@ -309,10 +332,16 @@ def diagram_phrases(
     ask, answer = beats[0], beats[1]
     db_query, db_back = read[0], read[1]
     page_back = read[2] if len(read) > 2 else db_back
+    ops = [
+        fill(x)
+        for x in _seed_diagram_ops(kind_n, _norm(face) or WILDCARD)
+        if fill(x)
+    ]
+    includes = ops if len(ops) >= 2 else [ask, answer]
     return {
         "name": fill(spec.get("name") or ""),
         "summary": fill(spec.get("summary") or ""),
-        "includes": [ask, answer],
+        "includes": includes,
         "phases": {
             "select": ask,
             "confirm": answer,

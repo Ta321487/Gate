@@ -15,6 +15,8 @@ def test_seed_resolves_shop_trade_verbs():
     assert erv.resolve_er_rel_verb("order_id", "order_review")[0] == "评价"
     seat_zh, seat_score = erv.resolve_er_rel_verb("username", "cinema_seat")
     assert seat_zh == "占座"
+    assert erv.resolve_er_rel_verb("owner_username", "cinema_show")[0] == "主办"
+    assert erv.resolve_er_rel_verb("order_id", "cinema_seat")[0] == "出票"
     assert seat_score >= erv.SPECIFIC_SCORE
     zh, score = erv.resolve_er_rel_verb("username", "cart_line")
     assert score >= erv.SPECIFIC_SCORE

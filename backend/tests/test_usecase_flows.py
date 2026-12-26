@@ -69,6 +69,29 @@ class UsecaseFlowsUnit(unittest.TestCase):
         self.assertIn("{ticket_stem}", tokens)
         self.assertTrue(all(p.get("zh") for p in uf.PLACEHOLDERS))
 
+    def test_record_ops_expand_crud_without_changing_sequence_beats(self) -> None:
+        from app.services.usecase_flows import diagram_phrases
+
+        show = diagram_phrases("archive_admin", label="场次管理", entity="场次")
+        self.assertIsNotNone(show)
+        self.assertEqual(
+            show["includes"],
+            ["查看场次", "添加场次", "修改场次", "删除场次"],
+        )
+        self.assertEqual(show["phases"]["select"], "新增或编辑场次")
+        banner = diagram_phrases("banners", label="轮播图管理")
+        self.assertEqual(
+            banner["includes"],
+            ["查看轮播图", "添加轮播图", "修改轮播图", "删除轮播图"],
+        )
+        self.assertEqual(banner["phases"]["select"], "新增或编辑轮播图")
+        note = diagram_phrases("content_admin", label="公告管理")
+        self.assertEqual(
+            note["includes"],
+            ["查看公告", "添加公告", "修改公告", "删除公告"],
+        )
+        self.assertEqual(note["phases"]["select"], "新建公告")
+
     def test_flow_named_leaves_manage_prefix(self) -> None:
         named = uf.flow_named_leaves()
         self.assertIn("管理评价", named)
