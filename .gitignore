@@ -61,9 +61,18 @@ backend/tmp*/
 backend/tmp*
 backend/clsman_*/
 backend/gf_islands_*/
+backend/gf-*
 backend/seq_thicken_*/
 backend/pytest-of-*/
+backend/_tmp_*
+# tempfile.mkdtemp 在 Windows 上落到 backend cwd 的 8 位随机名
+/backend/????????
 frontend/.tmpbuild/
+backend/tests/layout_smoke/*.timestamp-*.mjs
+
+# 探针烤包误落到 data 根（正位是 data/probe_run、data/workspace）
+data/_*
+data/probe_run_head/
 
 # local one-off audit dumps
 data/_audit*
