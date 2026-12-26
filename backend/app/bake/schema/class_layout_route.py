@@ -452,6 +452,48 @@ def _edge_fans(assocs: list[dict[str, Any]]) -> list[tuple[float, float]]:
     return [(f[0], f[1]) for f in fans]
 
 
+def _apply_saved_routes(model: dict[str, Any], routes: list[dict[str, Any]]) -> bool:
+    """手拖留下的折线原样重放。框位已钉死，不再为零交叉重选线。"""
+    by_key: dict[tuple[str, str], list[list[float]]] = {}
+    for item in routes or []:
+        if not isinstance(item, dict):
+            continue
+        frm = str(item.get("from") or "").strip()
+        to = str(item.get("to") or "").strip()
+        pts = item.get("points")
+        if not frm or not to or not isinstance(pts, list) or len(pts) < 2:
+            continue
+        by_key[(frm, to)] = pts
+    if not by_key:
+        return False
+    pool = [
+        a
+        for a in (model.get("associations_all") or model.get("associations") or [])
+        if isinstance(a, dict)
+    ]
+    drawn: list[dict[str, Any]] = []
+    paths: list[list[list[float]]] = []
+    for a in pool:
+        key = (str(a.get("from") or ""), str(a.get("to") or ""))
+        pts = by_key.get(key)
+        if not pts:
+            continue
+        drawn.append(a)
+        paths.append(pts)
+    if not drawn:
+        return False
+    model["associations"] = drawn
+    model["associations_all"] = pool
+    model["_assoc_paths"] = paths
+    model["routes_locked"] = True
+    model["zero_crossing"] = False
+    model["assoc_mode"] = "manual"
+    model["layout_manual"] = True
+    model["layout_algo"] = "manual"
+    model["layout_zero_cross_left"] = None
+    return True
+
+
 def _apply_manual_zero_cross(model: dict[str, Any], *, max_rounds: int = 0) -> None:
     """人工坐标：框位钉死，只重算折线；禁止槽位吸附 / ELK / 挪框。
 

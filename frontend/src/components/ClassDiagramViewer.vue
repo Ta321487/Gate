@@ -27,9 +27,10 @@
           <n-button size="small" quaternary :loading="mmdBusy" :disabled="rubricBad || !mermaidUrl" :title="exportBlockTitle" @click="downloadMermaid">下载 .mmd</n-button>
         </div>
       </div>
+      <DiagramPageHealth :health="pageHealth" />
       <DiagramRubricBanner :gate="rubricGate" />
       <p class="small muted cls-hint mb-8">
-        论文口径：三栏类框（+ 公有 / # 保护 / - 私有）· 六种关系线 · 拖框位钉死保存（松手只重算折线、不拽回栅格）· 「论文示例 / 代码全量」· 几何翻车可下 Draw.io 手调（与包同源）
+        类框分名称、属性、方法。拖类框时，相连的线按直角贴边重画，不穿进类框，其它类不动。要整图重排，点「复位布局」。
       </p>
       <p v-if="sourceNote" class="small muted cls-hint mb-8">{{ sourceNote }}</p>
       <p v-if="evidenceNote" class="small muted cls-hint mb-8">{{ evidenceNote }}</p>
@@ -76,6 +77,8 @@ import {
 } from '../utils/diagramExport'
 import { isDark } from '../theme'
 import ContentLoading from './ContentLoading.vue'
+import DiagramPageHealth from './DiagramPageHealth.vue'
+import { auditLivePage } from './diagramPageHealth.js'
 import DiagramRubricBanner from './DiagramRubricBanner.vue'
 import { useDiagramFrameResize } from './useDiagramFrameResize'
 import { debounce } from '../opsShared'
@@ -91,9 +94,17 @@ const props = defineProps({
   drawioUrl: { type: String, default: '' },
   mermaidUrl: { type: String, default: '' },
   rubricGate: { type: Object, default: null },
+  geomHealth: { type: Object, default: null },
 })
 
 const rubricBad = computed(() => props.rubricGate && props.rubricGate.ok === false)
+const liveHealth = ref(null)
+const pageHealth = computed(() => liveHealth.value || props.geomHealth)
+
+function recountPage(svg) {
+  const next = auditLivePage(svg || getSvg(), 'class')
+  if (next) liveHealth.value = next
+}
 const exportBlockTitle = computed(() =>
   rubricBad.value ? String(props.rubricGate?.note || '论文图规则红，不可导出') : undefined,
 )
@@ -592,7 +603,7 @@ function parsePolyPoints(d) {
 }
 
 /**
- * 拖拽中：只重画「连到指定类」的关联（draw.io：动点只动相连边）；硬优先零交叉。
+ * 拖拽中：只重画连到这个类的线。直角贴边、朝外走、不穿类框。其它类不动。
  */
 function refreshEdgesForNodes(svg, nodeIds) {
   const idSet = new Set((nodeIds || []).filter(Boolean))
@@ -601,49 +612,50 @@ function refreshEdgesForNodes(svg, nodeIds) {
   const byId = new Map()
   svg.querySelectorAll('.uml-node').forEach((g) => {
     const c = nodeCenter(g)
-    centers.push(c)
     byId.set(c.id, c)
+    centers.push(c)
   })
-  const paths = [...svg.querySelectorAll('path.uml-assoc')]
-  const toMove = paths.filter((path) => {
+  const edges = [...svg.querySelectorAll('path.uml-assoc')]
+  const kept = edges.map((path) => {
+    const fromId = path.getAttribute('data-from')
+    const toId = path.getAttribute('data-to')
+    if (idSet.has(fromId) || idSet.has(toId)) return null
+    return parsePolyPoints(path.getAttribute('d') || '')
+  })
+  let lane = 0
+  const nTouch = edges.filter((path) => {
     const fromId = path.getAttribute('data-from')
     const toId = path.getAttribute('data-to')
     return idSet.has(fromId) || idSet.has(toId)
-  })
-  const nLanes = Math.max(1, toMove.length)
-  // 先收集不动边的折线，作为避叉障碍
-  const frozen = []
-  paths.forEach((path) => {
+  }).length
+  edges.forEach((path, i) => {
     const fromId = path.getAttribute('data-from')
     const toId = path.getAttribute('data-to')
-    if (idSet.has(fromId) || idSet.has(toId)) return
-    const pts = parsePolyPoints((path.getAttribute('d') || '').replace(/A[^ML]*/gi, ' '))
-    if (pts.length >= 2) frozen.push(pts)
-  })
-  const movedPts = []
-  toMove.forEach((path, lane) => {
-    const fromId = path.getAttribute('data-from')
-    const toId = path.getAttribute('data-to')
+    if (!idSet.has(fromId) && !idSet.has(toId)) return
     const a = byId.get(fromId)
     const b = byId.get(toId)
     if (!a || !b) return
-    const kind = path.getAttribute('data-kind') || 'association'
-    path.removeAttribute('visibility')
-    const pts = orthoPathAvoid(
-      a,
-      b,
-      centers,
-      `${fromId}->${toId}`,
-      lane,
-      nLanes,
-      [...frozen, ...movedPts],
-    )
-    movedPts.push(pts)
+    const others = kept.filter((pts) => pts && pts.length >= 2)
+    const pts = orthoPathAvoid(a, b, centers, `${fromId}->${toId}`, lane, Math.max(1, nTouch), others)
+    lane += 1
+    if (!pts || pts.length < 2) return
     path.setAttribute('d', pathD(pts))
-    const tip = path.getAttribute('data-tip') || `${fromId} → ${toId}`
-    path.setAttribute('data-tip', tip)
-    applyPathMarkers(path, kind, false)
+    kept[i] = pts
   })
+}
+
+function collectRoutes(svg) {
+  const routes = []
+  svg.querySelectorAll('path.uml-assoc').forEach((path) => {
+    const pts = parsePolyPoints(path.getAttribute('d') || '')
+    if (pts.length < 2) return
+    routes.push({
+      from: path.getAttribute('data-from') || '',
+      to: path.getAttribute('data-to') || '',
+      points: pts.map(([x, y]) => [Number(x.toFixed(1)), Number(y.toFixed(1))]),
+    })
+  })
+  return routes
 }
 
 function refreshAllEdges(svg) {
@@ -660,6 +672,7 @@ function refreshEdgesWhileDrag(svg) {
     // 只更新拖动类的相连边；扩画布若整体平移则 shiftAssocPaths 平移全部折线
     refreshEdgesForNodes(svg, [dragId])
     expandCanvasToFit(svg)
+    recountPage(svg)
   })
 }
 
@@ -976,8 +989,9 @@ function loadSource(raw) {
     const paper = svg.querySelector('.uml-paper')
     if (paper) paper.style.pointerEvents = 'none'
     bindAssocHover(svg)
-    // 后端已零交叉排线；拖拽中临时跟线，松手落盘后回拉精炼 SVG
-    // 松手回拉不重置视口；首次打开等弹窗撑开后再 fit，避免裁线
+    recountPage(svg)
+    // 折线在拖的时候已经改完。松手不再换一张图，视口保持不动。
+    // 首次打开等弹窗撑开后再 fit，避免裁线
     if (!didFitView.value) scheduleFitToFrame()
   })
 }
@@ -1071,8 +1085,9 @@ function onPointerUp(e) {
       bakeNodeOffsets(svg)
       expandCanvasToFit(svg)
       bakeNodeOffsets(svg)
+      recountPage(svg)
       // 不在此用前端全量重画（易交叉且与后端不一致）；落盘后回拉后端零交叉 SVG
-      emit('save-layout', collectLayout(svg))
+      emit('save-layout', { layout: collectLayout(svg), routes: collectRoutes(svg) })
     }
   }
   panning.value = false

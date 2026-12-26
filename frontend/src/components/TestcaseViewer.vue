@@ -14,7 +14,7 @@
       <n-button size="small" quaternary @click="downloadMd">下载 .md</n-button>
     </div>
     <p class="small muted mb-8">
-      由交付菜单与角色推导；与系统实现一致，不发明未实现功能。默认 6 字段，可按学校模板切换。
+      按已实现的功能列出步骤，不写系统里没有的功能。字段数可按学校模板切换。
       <span v-if="count">· 共 {{ count }} 条</span>
     </p>
     <div class="tc-frame">

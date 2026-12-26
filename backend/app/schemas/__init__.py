@@ -265,6 +265,10 @@ class ClassLayoutUpdate(BaseModel):
     layout: dict[str, dict[str, float]] = Field(
         default_factory=dict, description="类 id → {x,y[,w,h]}"
     )
+    routes: Optional[list[dict]] = Field(
+        default=None,
+        description="手拖折线 from/to/points。有则钉住，不再零交叉重算",
+    )
     reset: bool = Field(default=False, description="清除已存布局，恢复自动排版")
     display_mode: Optional[str] = Field(
         default=None, description="落盘时的显示规则 sample|full（切规则时才收紧间距）"
@@ -556,6 +560,36 @@ class UnsplashSettings(BaseModel):
         default="",
         description="配置说明（多条合成）",
     )
+
+
+class UnsplashVaultItem(BaseModel):
+    model_config = ConfigDict(title="缓存图")
+
+    name: str = Field(description="缓存文件名")
+    mtime: int = Field(default=0, description="修改时间（秒），新的在前")
+
+
+class UnsplashVaultDelete(BaseModel):
+    model_config = ConfigDict(title="删除缓存图")
+
+    names: list[str] = Field(default_factory=list, max_length=500, description="要删除的文件名")
+
+
+class UnsplashVaultGroup(BaseModel):
+    model_config = ConfigDict(title="缓存图分组")
+
+    domain: str = Field(description="域代码")
+    label: str = Field(description="域名")
+    count: int = Field(description="本组张数")
+    items: list[UnsplashVaultItem] = Field(default_factory=list)
+
+
+class UnsplashVault(BaseModel):
+    model_config = ConfigDict(title="本机缓存相册")
+
+    kind: str = Field(description="auth 登录氛围 / portal 门户轮播")
+    total: int = Field(description="张数")
+    groups: list[UnsplashVaultGroup] = Field(default_factory=list)
 
 
 class StatsOut(BaseModel):

@@ -7,11 +7,38 @@ import pytest
 from app.bake.schema.diagram_rubric import (
     attach_rubric_gate,
     audit_er_rubric,
+    audit_modules_rubric,
     audit_sequence_rubric,
     audit_usecase_desc_rubric,
     export_blocked_reason,
     raise_if_export_blocked,
 )
+
+
+def test_identity_modules_without_roles_keeps_single_overview():
+    """没有身份子节点时，出图是一张总图，不能报「身份 0，图 1」。"""
+    model = {
+        "layout": "identity",
+        "root": {"id": "sys", "label": "系统", "children": []},
+        "figures": [{"id": "root", "svg": "<svg/>"}],
+    }
+    assert audit_modules_rubric(model) == []
+
+
+def test_identity_modules_page_count_must_match_roles():
+    model = {
+        "layout": "identity",
+        "root": {
+            "id": "sys",
+            "children": [
+                {"id": "user", "label": "用户"},
+                {"id": "admin", "label": "管理员"},
+            ],
+        },
+        "figures": [{"id": "root", "svg": "<svg/>"}],
+    }
+    findings = audit_modules_rubric(model)
+    assert any("身份 2，图 1" in f["msg"] for f in findings)
 
 
 def test_er_part_fk_in_own_columns_blocks_export():

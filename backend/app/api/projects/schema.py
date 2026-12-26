@@ -1626,16 +1626,25 @@ async def put_classes_layout(
     if not body.layout:
         raise HTTPException(400, "layout 为空")
     saved = save_class_layout_patch(
-        ws, body.layout, display_mode=body.display_mode, manual=True
+        ws,
+        body.layout,
+        display_mode=body.display_mode,
+        manual=True,
+        routes=body.routes,
     )
     # 钉死手拖坐标：只重算折线写回同套 x/y，禁止槽位吸附把布局拽回栅格。
     zero_left = None
+    geom_health = None
     try:
         from app.bake.schema.class_model import load_class_model
 
         model = await _away(db, load_class_model, ws, display_mode=body.display_mode)
         if isinstance(model, dict) and model.get("layout"):
             zero_left = model.get("layout_zero_cross_left")
+            from app.bake.schema.class_svg import render_class_svg
+            from app.bake.schema.diagram_geom_health import audit_class_svg_geom
+
+            geom_health = audit_class_svg_geom(render_class_svg(model))
             saved = save_class_layout_patch(
                 ws,
                 model["layout"],
@@ -1653,10 +1662,15 @@ async def put_classes_layout(
         "count": len(saved.get("layout") or {}),
         "layout_nudged": False,
         "layout_zero_cross_left": zero_left,
+        "geom_health": geom_health,
         "message": (
-            "类图布局已保存（框位钉死，折线已重算）；重拉 SVG 即与拖拽一致"
-            if zero_left is not None
-            else "类图布局已保存；折线重算未完成，请重拉模型与 SVG"
+            "类图布局已保存（框位和折线按手拖钉住）"
+            if body.routes
+            else (
+                "类图布局已保存（框位钉死，折线已重算）；重拉 SVG 即与拖拽一致"
+                if zero_left is not None
+                else "类图布局已保存；折线重算未完成，请重拉模型与 SVG"
+            )
         ),
     }
 

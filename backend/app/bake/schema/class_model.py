@@ -512,12 +512,48 @@ def load_class_layout_bundle(
     return out, mode
 
 
+def load_class_layout_routes(workspace: Path) -> list[dict[str, Any]]:
+    """手拖钉住的折线。没有则空列表，出图仍走零交叉。"""
+    path = workspace / _CLASS_LAYOUT_REL
+    if not path.is_file():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    raw = data.get("routes") if isinstance(data, dict) else None
+    return _clean_layout_routes(raw)
+
+
+def _clean_layout_routes(raw: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    if not isinstance(raw, list):
+        return out
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        frm = str(item.get("from") or "").strip()
+        to = str(item.get("to") or "").strip()
+        pts: list[list[float]] = []
+        for p in item.get("points") or []:
+            if not isinstance(p, (list, tuple)) or len(p) < 2:
+                continue
+            try:
+                pts.append([round(float(p[0]), 1), round(float(p[1]), 1)])
+            except (TypeError, ValueError):
+                continue
+        if frm and to and len(pts) >= 2:
+            out.append({"from": frm, "to": to, "points": pts})
+    return out
+
+
 def save_class_layout_patch(
     workspace: Path,
     layout: dict[str, Any],
     *,
     display_mode: str | None = None,
     manual: bool = False,
+    routes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """保存类框位置到 islands/class_layout.json。
 
@@ -541,11 +577,17 @@ def save_class_layout_patch(
             continue
     path = workspace / _CLASS_LAYOUT_REL
     path.parent.mkdir(parents=True, exist_ok=True)
+    kept_routes = (
+        _clean_layout_routes(routes)
+        if routes is not None
+        else load_class_layout_routes(workspace)
+    )
     payload: dict[str, Any] = {
         "version": 1,
         "layout_ver": _CLASS_LAYOUT_VER,
         "source": "manual" if manual else "auto",
         "layout": cleaned,
+        "routes": kept_routes,
     }
     if display_mode:
         payload["display_mode"] = (
@@ -1197,6 +1239,7 @@ def build_class_model(
 ) -> dict[str, Any] | None:
     from app.bake.schema.class_layout import (
         _apply_manual_zero_cross,
+        _apply_saved_routes,
         _sized_layout_stub,
         attach_layout,
     )
@@ -1332,17 +1375,21 @@ def build_class_model(
         # 快路径：已有落盘坐标时跳过 ELK，只算框高 + 钉框折线
         _sized_layout_stub(model)
         if apply_class_layout_patch(model, patch, compact=False):
-            _unclump_manual_layout(model)
-            _apply_manual_zero_cross(model, max_rounds=8)
+            saved_routes = load_class_layout_routes(workspace)
+            if not _apply_saved_routes(model, saved_routes):
+                _unclump_manual_layout(model)
+                _apply_manual_zero_cross(model, max_rounds=8)
         else:
             attach_layout(model)
             auto_layout_fresh = True
     else:
         attach_layout(model)
         if apply_class_layout_patch(model, patch, compact=compact):
-            if not compact:
-                _unclump_manual_layout(model)
-            _apply_manual_zero_cross(model, max_rounds=8)
+            saved_routes = load_class_layout_routes(workspace)
+            if compact or not _apply_saved_routes(model, saved_routes):
+                if not compact:
+                    _unclump_manual_layout(model)
+                _apply_manual_zero_cross(model, max_rounds=8)
         else:
             auto_layout_fresh = True
 

@@ -64,19 +64,15 @@
           <n-button size="small" quaternary :loading="mmdBusy" :disabled="rubricBad || !mermaidUrl" :title="exportBlockTitle" @click="downloadMermaid">下载 .mmd</n-button>
         </div>
       </div>
+      <DiagramPageHealth :health="pageHealth" />
       <DiagramRubricBanner :gate="rubricGate" />
-      <p
-        v-if="geomHealthNote"
-        class="small mb-8"
-        :class="geomHealthOk ? 'muted' : 'er-geom-warn'"
-      >{{ geomHealthNote }}</p>
       <p class="small muted er-hint mb-8">
         {{
           modeLocal === 'total'
             ? (displayLocal === 'sample'
-              ? '论文概念总图（默认可交）：藏登录/会话等壳表，角色收回「用户」；中间表已画成 N:M · 几何翻车可下 Draw.io'
-              : '全量总图：含角色拆分与壳表联系，供对账；贴论文请切回「论文概念」')
-            : '实体属性图：仅自身属性（不含外键）；「导出全部 Draw.io」一文件多页 · 可在 diagrams.net 切页手调'
+              ? '常用的表和联系。拖实体或菱形时，只带动这一头的线，其它框留在原地。要重排线，点「整理连线」。'
+              : '含登录等辅助表。贴进论文请切回「论文概念」。')
+            : '只画这个实体自己的属性。'
         }}
       </p>
     </div>
@@ -136,6 +132,8 @@ import {
 } from '../utils/diagramExport'
 import { isDark } from '../theme'
 import ContentLoading from './ContentLoading.vue'
+import DiagramPageHealth from './DiagramPageHealth.vue'
+import { auditLivePage } from './diagramPageHealth.js'
 import DiagramRubricBanner from './DiagramRubricBanner.vue'
 import { useDiagramFrameResize } from './useDiagramFrameResize'
 import { watchFrameHeightFit } from '../utils/diagramFitDebounce'
@@ -165,11 +163,13 @@ const props = defineProps({
 })
 
 const rubricBad = computed(() => props.rubricGate && props.rubricGate.ok === false)
-const geomHealthOk = computed(() => !props.geomHealth || props.geomHealth.ok !== false)
-const geomHealthNote = computed(() => {
-  const n = props.geomHealth?.note
-  return n ? String(n) : ''
-})
+const liveHealth = ref(null)
+const pageHealth = computed(() => liveHealth.value || props.geomHealth)
+
+function recountPage(svg) {
+  const next = auditLivePage(svg || getSvg(), 'er')
+  if (next) liveHealth.value = next
+}
 const exportBlockTitle = computed(() =>
   rubricBad.value ? String(props.rubricGate?.note || '论文图规则红，不可导出') : undefined,
 )
@@ -421,6 +421,7 @@ function loadSource(raw) {
     applyStrokePreset()
     rememberRelGrab(svg)
     syncPaperSize()
+    recountPage(svg)
     fitToFrame()
   })
 }
@@ -547,30 +548,6 @@ function syncRelGrab(svg, relId) {
   })
 }
 
-/** 实体挪了之后，相连菱形落到新中点（加上按下时记下的错开）。 */
-function diamondDeltas(svg, oldBy, entityDelta, relNodes) {
-  const out = new Map()
-  const list = relNodes || svg.querySelectorAll('.er-node[data-kind="rel"]')
-  list.forEach((g) => {
-    const left = g.getAttribute('data-left')
-    const right = g.getAttribute('data-right')
-    const rid = g.getAttribute('data-id')
-    if (!left || !right || !rid) return
-    const dl = entityDelta.get(left) || { ddx: 0, ddy: 0 }
-    const dr = entityDelta.get(right) || { ddx: 0, ddy: 0 }
-    if (!dl.ddx && !dl.ddy && !dr.ddx && !dr.ddy) return
-    const a = oldBy.get(left)
-    const b = oldBy.get(right)
-    const rel = oldBy.get(rid)
-    if (!a || !b || !rel) return
-    const grab = relGrab.get(rid) || { dx: 0, dy: 0 }
-    const nx = (a.x + dl.ddx + b.x + dr.ddx) / 2 + grab.dx
-    const ny = (a.y + dl.ddy + b.y + dr.ddy) / 2 + grab.dy
-    out.set(rid, { ddx: nx - rel.x, ddy: ny - rel.y })
-  })
-  return out
-}
-
 /** 只移动贴在被挪节点上的端点，折线中间点保持原路径。 */
 function shiftEndpoints(svg, oldBy, delta) {
   const movedPts = []
@@ -670,7 +647,6 @@ function nodeExtent(g) {
 function clampNodesToCanvas(svg, w, h) {
   const xMax = w - CANVAS_PAD
   const yMax = h - CANVAS_PAD
-  const oldBy = indexNodes(svg)
   const delta = new Map()
   svg.querySelectorAll('.er-node').forEach((g) => {
     const e = nodeExtent(g)
@@ -686,15 +662,10 @@ function clampNodesToCanvas(svg, w, h) {
     delta.set(id, { ddx, ddy })
   })
   if (!delta.size) return
-  const entDelta = new Map()
-  for (const [id, d] of delta) {
-    const g = nodeById(svg, id)
-    if (g && g.getAttribute('data-kind') === 'entity') entDelta.set(id, d)
-  }
-  for (const [id, d] of diamondDeltas(svg, oldBy, entDelta)) {
-    delta.set(id, d)
-  }
   applyDelta(svg, delta)
+  const movedIds = new Set(delta.keys())
+  redockMovedEnds(svg, movedIds)
+  restickCards(svg, movedIds)
 }
 
 /** 四向扩画布，但有上限；到顶后卡住，不再无限变大 */
@@ -860,12 +831,6 @@ function captureDragBindings(svg, rootId, kind) {
   })
 }
 
-function centersFromCache() {
-  const byId = new Map()
-  for (const [id, g] of dragNodeEls) byId.set(id, nodeCenter(g))
-  return byId
-}
-
 function applyDragDelta(delta) {
   for (const pin of dragPins) {
     const d = delta.get(pin.nodeId)
@@ -910,7 +875,6 @@ function flushDragFrame() {
   if (!ddx && !ddy) return
   const id = node.getAttribute('data-id')
   const kind = node.getAttribute('data-kind')
-  const oldBy = centersFromCache()
   const delta = new Map()
   delta.set(id, { ddx, ddy })
   if (kind === 'entity') {
@@ -918,11 +882,12 @@ function flushDragFrame() {
       const fid = g.getAttribute('data-id')
       if (fid) delta.set(fid, { ddx, ddy })
     }
-    for (const [rid, d] of diamondDeltas(svg, oldBy, new Map([[id, { ddx, ddy }]]), dragRelEls)) {
-      delta.set(rid, d)
-    }
   }
   applyDragDelta(delta)
+  const movedIds = new Set(delta.keys())
+  redockMovedEnds(svg, movedIds)
+  restickCards(svg, movedIds)
+  recountPage(svg)
   dragMoved = true
   if (kind === 'rel') syncRelGrab(svg, id)
 }
@@ -948,114 +913,6 @@ function onPointerMove(e) {
   panLastY = e.clientY
 }
 
-function orient2(ax, ay, bx, by, cx, cy) {
-  return (by - ay) * (cx - bx) - (bx - ax) * (cy - by)
-}
-
-function segsCross(a, b) {
-  const [ax, ay, bx, by] = a
-  const [cx, cy, dx, dy] = b
-  const key = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`
-  const pa = new Set([key(ax, ay), key(bx, by)])
-  if (pa.has(key(cx, cy)) || pa.has(key(dx, dy))) return false
-  const o1 = orient2(ax, ay, bx, by, cx, cy)
-  const o2 = orient2(ax, ay, bx, by, dx, dy)
-  const o3 = orient2(cx, cy, dx, dy, ax, ay)
-  const o4 = orient2(cx, cy, dx, dy, bx, by)
-  return o1 * o2 < 0 && o3 * o4 < 0
-}
-
-function pointInNode(n, x, y) {
-  const shape = n.g.getAttribute('data-shape') || 'rect'
-  const pad = 3
-  if (shape === 'ellipse') {
-    const rx = (Number(n.g.getAttribute('data-rx')) || 28) + pad
-    const ry = (Number(n.g.getAttribute('data-ry')) || 14) + pad
-    const nx = (x - n.x) / rx
-    const ny = (y - n.y) / ry
-    return nx * nx + ny * ny < 1
-  }
-  const hw = (Number(n.g.getAttribute('data-hw')) || 40) + pad
-  const hh = (Number(n.g.getAttribute('data-hh')) || 22) + pad
-  if (shape === 'diamond') {
-    return Math.abs(x - n.x) / hw + Math.abs(y - n.y) / hh < 1
-  }
-  return Math.abs(x - n.x) < hw && Math.abs(y - n.y) < hh
-}
-
-function segHitsNode(n, seg) {
-  const [x1, y1, x2, y2] = seg
-  for (let i = 1; i < 8; i += 1) {
-    const t = i / 8
-    if (pointInNode(n, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) return true
-  }
-  return false
-}
-
-function relEnds(svg, g) {
-  const leftAttr = g.getAttribute('data-left')
-  const rightAttr = g.getAttribute('data-right')
-  if (leftAttr && rightAttr) return [leftAttr, rightAttr]
-  const relId = g.getAttribute('data-id')
-  const ends = []
-  svg.querySelectorAll('line.er-edge').forEach((line) => {
-    const f = line.getAttribute('data-from')
-    const t = line.getAttribute('data-to')
-    const other = f === relId ? t : t === relId ? f : null
-    if (other && String(other).startsWith('entity:') && !ends.includes(other)) ends.push(other)
-  })
-  if (ends.length >= 2) return [ends[0], ends[1]]
-  return [leftAttr, rightAttr]
-}
-
-function relLineGroups(svg, leftId, rightId, relId) {
-  const left = []
-  const right = []
-  svg.querySelectorAll('line.er-edge').forEach((line) => {
-    const f = line.getAttribute('data-from')
-    const t = line.getAttribute('data-to')
-    const hit = (a, b) => (f === a && t === b) || (f === b && t === a)
-    if (hit(leftId, relId)) left.push(line)
-    else if (hit(rightId, relId)) right.push(line)
-  })
-  return { left, right }
-}
-
-function readSeg(line) {
-  return [
-    Number(line.getAttribute('x1')),
-    Number(line.getAttribute('y1')),
-    Number(line.getAttribute('x2')),
-    Number(line.getAttribute('y2')),
-  ]
-}
-
-function otherSegs(svg, relId, leftId, rightId) {
-  const segs = []
-  svg.querySelectorAll('line.er-edge').forEach((line) => {
-    const f = line.getAttribute('data-from')
-    const t = line.getAttribute('data-to')
-    const mine = (f === leftId && t === relId) || (f === relId && t === leftId)
-      || (f === rightId && t === relId) || (f === relId && t === rightId)
-    if (mine) return
-    if (String(f).startsWith('attr:') || String(t).startsWith('attr:')) return
-    segs.push(readSeg(line))
-  })
-  return segs
-}
-
-function writeRelSegment(lines, fromId, toId, x1, y1, x2, y2) {
-  if (!lines.length) return
-  const keep = lines[0]
-  for (const extra of lines.slice(1)) extra.remove()
-  keep.setAttribute('data-from', fromId)
-  keep.setAttribute('data-to', toId)
-  keep.setAttribute('x1', x1.toFixed(1))
-  keep.setAttribute('y1', y1.toFixed(1))
-  keep.setAttribute('x2', x2.toFixed(1))
-  keep.setAttribute('y2', y2.toFixed(1))
-}
-
 function placeCard(svg, fromId, toId, ax, ay, bx, by) {
   svg.querySelectorAll('text.er-card').forEach((txt) => {
     const f = txt.getAttribute('data-from')
@@ -1073,148 +930,52 @@ function placeCard(svg, fromId, toId, ax, ay, bx, by) {
   })
 }
 
-function setNodeCenter(g, x, y) {
-  const id = g.getAttribute('data-id')
-  const bx = Number(g.getAttribute('data-cx')) || 0
-  const by = Number(g.getAttribute('data-cy')) || 0
-  offsets.set(id, { dx: x - bx, dy: y - by })
-  setNodeTransform(g, id)
-}
-
-function routeAt(a, b, rel, cx, cy) {
-  const ghost = { ...rel, x: cx, y: cy }
-  const pA = shapeEdge(a, cx, cy)
-  const pR1 = shapeEdge(ghost, a.x, a.y)
-  const pR2 = shapeEdge(ghost, b.x, b.y)
-  const pB = shapeEdge(b, cx, cy)
-  return {
-    pA,
-    pR1,
-    pR2,
-    pB,
-    segs: [
-      [pA.x, pA.y, pR1.x, pR1.y],
-      [pR2.x, pR2.y, pB.x, pB.y],
-    ],
-  }
-}
-
-function scoreRoute(route, cx, cy, midX, midY, obstacles, frozen) {
-  let pen = Math.hypot(cx - midX, cy - midY) * 0.01
-  if (obstacles.some((o) => pointInNode(o, cx, cy))) pen += 100
-  for (const seg of route.segs) {
-    for (const o of obstacles) {
-      if (segHitsNode(o, seg)) pen += 100
-    }
-    for (const f of frozen) {
-      if (segsCross(seg, f)) pen += 100
-    }
-  }
-  return pen
-}
-
-function commitRoute(svg, g, relId, leftId, rightId, a, b, cx, cy, route) {
-  const midX = (a.x + b.x) / 2
-  const midY = (a.y + b.y) / 2
-  setNodeCenter(g, cx, cy)
-  relGrab.set(relId, { dx: cx - midX, dy: cy - midY })
-  const groups = relLineGroups(svg, leftId, rightId, relId)
-  const removed = groups.left.length > 1 || groups.right.length > 1
-  writeRelSegment(groups.left, leftId, relId, route.pA.x, route.pA.y, route.pR1.x, route.pR1.y)
-  writeRelSegment(groups.right, relId, rightId, route.pR2.x, route.pR2.y, route.pB.x, route.pB.y)
-  placeCard(svg, leftId, relId, route.pA.x, route.pA.y, route.pR1.x, route.pR1.y)
-  placeCard(svg, rightId, relId, route.pB.x, route.pB.y, route.pR2.x, route.pR2.y)
-  return removed
-}
-
-/** 松手后：实体不动。刚拖过的那颗菱形留在松手处，其余联系再避开交叉。 */
-function rerouteAllRelations(svg, pinRelId = '') {
-  const usable = []
-  svg.querySelectorAll('.er-node[data-kind="rel"]').forEach((g) => {
-    const [leftId, rightId] = relEnds(svg, g)
-    const relId = g.getAttribute('data-id')
-    if (leftId && rightId && relId) usable.push({ g, relId, leftId, rightId })
-  })
-  if (!usable.length) return
+/** 拖过的框只改贴在它边上的线头，另一头和其它框不动。 */
+function redockMovedEnds(svg, movedIds) {
+  if (!movedIds || !movedIds.size) return
   const byId = indexNodes(svg)
-  const lineNodes = [...svg.querySelectorAll('line.er-edge')]
-  const offsetsTry = [0, 48, -48, 96, -96, 144, -144, 208, -208, 288, -288, 400, -400]
-
-  function liveLines() {
-    return lineNodes.filter((line) => line.isConnected)
-  }
-
-  function frozenFor(item) {
-    const segs = []
-    for (const line of liveLines()) {
-      const f = line.getAttribute('data-from')
-      const t = line.getAttribute('data-to')
-      const mine = (f === item.leftId && t === item.relId) || (f === item.relId && t === item.leftId)
-        || (f === item.rightId && t === item.relId) || (f === item.relId && t === item.rightId)
-      if (mine || String(f).startsWith('attr:') || String(t).startsWith('attr:')) continue
-      segs.push(readSeg(line))
+  svg.querySelectorAll('line.er-edge').forEach((line) => {
+    const fromId = line.getAttribute('data-from')
+    const toId = line.getAttribute('data-to')
+    const ends = [
+      ['x1', 'y1', fromId, toId],
+      ['x2', 'y2', toId, fromId],
+    ]
+    for (const [attrX, attrY, nearId, farId] of ends) {
+      if (!movedIds.has(nearId)) continue
+      const near = byId.get(nearId)
+      const far = byId.get(farId)
+      if (!near || !far) continue
+      const p = shapeEdge(near, far.x, far.y)
+      line.setAttribute(attrX, p.x.toFixed(1))
+      line.setAttribute(attrY, p.y.toFixed(1))
     }
-    return segs
-  }
+  })
+}
 
-  function collapseAt(item, rel) {
-    const route = routeAt(byId.get(item.leftId), byId.get(item.rightId), rel, rel.x, rel.y)
-    return commitRoute(svg, item.g, item.relId, item.leftId, item.rightId, byId.get(item.leftId), byId.get(item.rightId), rel.x, rel.y, route)
-  }
-
-  for (const item of usable) {
-    const rel = byId.get(item.relId)
-    const a = byId.get(item.leftId)
-    const b = byId.get(item.rightId)
-    if (!rel || !a || !b) continue
-    collapseAt(item, rel)
-  }
-
-  for (let pass = 0; pass < 3; pass += 1) {
-    let dirty = false
-    for (const item of usable) {
-      if (item.relId === pinRelId) continue
-      const a = byId.get(item.leftId)
-      const b = byId.get(item.rightId)
-      const rel = byId.get(item.relId)
-      if (!a || !b || !rel) continue
-      const dx = b.x - a.x
-      const dy = b.y - a.y
-      const L = Math.hypot(dx, dy) || 1
-      const nx = -dy / L
-      const ny = dx / L
-      const midX = (a.x + b.x) / 2
-      const midY = (a.y + b.y) / 2
-      const obstacles = []
-      for (const n of byId.values()) {
-        if (n.id !== item.leftId && n.id !== item.rightId && n.id !== item.relId) obstacles.push(n)
-      }
-      const frozen = frozenFor(item)
-      const candidates = [{ x: rel.x, y: rel.y }]
-      for (const off of offsetsTry) candidates.push({ x: midX + nx * off, y: midY + ny * off })
-      let best = null
-      for (const cand of candidates) {
-        const route = routeAt(a, b, rel, cand.x, cand.y)
-        const pen = scoreRoute(route, cand.x, cand.y, midX, midY, obstacles, frozen)
-        if (!best || pen < best.pen) best = { pen, x: cand.x, y: cand.y, route }
-        if (pen < 1) break
-      }
-      if (!best) continue
-      if (Math.hypot(best.x - rel.x, best.y - rel.y) <= 0.8) continue
-      dirty = true
-      rel.x = best.x
-      rel.y = best.y
-      commitRoute(svg, item.g, item.relId, item.leftId, item.rightId, a, b, best.x, best.y, best.route)
-    }
-    if (!dirty) break
-  }
+function restickCards(svg, movedIds) {
+  if (!movedIds || !movedIds.size) return
+  svg.querySelectorAll('line.er-edge').forEach((line) => {
+    const fromId = line.getAttribute('data-from')
+    const toId = line.getAttribute('data-to')
+    if (!movedIds.has(fromId) && !movedIds.has(toId)) return
+    placeCard(
+      svg,
+      fromId,
+      toId,
+      Number(line.getAttribute('x1')),
+      Number(line.getAttribute('y1')),
+      Number(line.getAttribute('x2')),
+      Number(line.getAttribute('y2')),
+    )
+  })
 }
 
 function commitView() {
   const svg = getSvg()
   if (!svg || !viewDirty) return
-  rerouteAllRelations(svg, lastPinRel)
   expandCanvasToFit(svg)
+  recountPage(svg)
   viewDirty = false
   lastPinRel = ''
   emit('save-view', {

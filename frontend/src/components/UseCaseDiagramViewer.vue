@@ -37,10 +37,7 @@
           </span>
         </template>
         <template v-else>
-          按角色走查（含岗位）· 序号与一级圈数对齐 · 虚线
-          <code>&lt;&lt;include&gt;&gt;</code> /
-          <code>&lt;&lt;extend&gt;&gt;</code>
-          · 二级动词开头 · 可导出 StarUML
+          按角色画出谁做什么。虚线表示包含或扩展。
         </template>
       </p>
       <p v-if="sourceNote" class="small muted uc-hint mb-8">{{ sourceNote }}</p>

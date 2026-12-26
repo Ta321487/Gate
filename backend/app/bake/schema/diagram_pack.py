@@ -188,6 +188,9 @@ def pack_classes(
         svg_ms = (time.perf_counter() - t_svg) * 1000.0
         packed = _strip_internal(model)
         packed["svg"] = svg
+        from app.bake.schema.diagram_geom_health import audit_class_svg_geom
+
+        packed["geom_health"] = audit_class_svg_geom(svg)
         return packed, {
             "model_ms": model_ms - layout_ms if layout_ms else model_ms,
             "layout_ms": layout_ms,

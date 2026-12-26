@@ -286,6 +286,44 @@ def _one_write_action(text: str, *, menu_label: str = "") -> str:
     return raw
 
 
+def _skeleton_sentence(text: str) -> bool:
+    """材料没给动作词时的空句，不能画进序列图。"""
+    s = str(text or "").strip()
+    if not s or s == "提交变更":
+        return True
+    if s.endswith("操作成功") or s.endswith("操作完成"):
+        return True
+    if s.startswith("更新") and s.endswith("状态") and "为" not in s:
+        return True
+    if s.startswith("查看") and s.endswith("详情"):
+        return True
+    return False
+
+
+def _alias_write_text(
+    text: str,
+    *,
+    kind: str,
+    menu_label: str,
+    stem: str,
+    placeholder: bool = False,
+) -> str:
+    """短名和长名写成同一个动作。查看购物车是加入，查看支付是进行支付。"""
+    del menu_label
+    s = str(text or "").strip()
+    if s in ("查看购物车", "查看购物车详情"):
+        return "加入购物车"
+    if s in ("查看支付", "查看支付详情"):
+        return "进行支付"
+    if kind == "cart" and s.startswith("查看") and "购物车" in s:
+        return "加入购物车"
+    if kind == "cart" and "删除" in s:
+        return "加入购物车"
+    if placeholder and s in ("编辑", "修改", "新增") and stem:
+        return f"填写{stem}"
+    return s
+
+
 def _build_business_phase(
     *,
     seq0: int,
@@ -372,10 +410,11 @@ def _build_business_phase(
                 pc_src = "controller"
                 break
         if not page_ctrl:
-            page_ctrl = _one_write_action(
-                str(phases.get("query") or ""),
-                menu_label=menu_label,
-            )
+            raw_q = str(phases.get("query") or "").strip()
+            acted = _one_write_action(raw_q, menu_label=menu_label)
+            # 「新增或编辑场次」是保存动作，列表查询仍用分页查询。
+            if acted and acted == raw_q:
+                page_ctrl = acted
         if not page_ctrl:
             noun = _visible_noun(entity, menu_label) or "记录"
             page_ctrl = f"分页查询{noun}"
@@ -501,18 +540,22 @@ def _build_business_phase(
         ):
             self1 = f"办理{stem}" if stem else (menu_label or "办理业务")
             pick = ""
-        seq += 1
-        msgs.append(
-            _msg(
-                seq=seq,
-                frm="actor",
-                to="page",
-                direction="request",
-                text=self1,
-                phase=phase,
-                text_source="vue" if pick else "schema_label",
-            )
+        self1 = _alias_write_text(
+            self1, kind=kind, menu_label=menu_label, stem=stem, placeholder=placeholder_write
         )
+        if not _skeleton_sentence(self1):
+            seq += 1
+            msgs.append(
+                _msg(
+                    seq=seq,
+                    frm="actor",
+                    to="page",
+                    direction="request",
+                    text=self1,
+                    phase=phase,
+                    text_source="vue" if pick else "schema_label",
+                )
+            )
 
         prefer_submit = ("保存", "提交", "确认", "预约", "下单", "发布", "结算", "支付")
         if kind == "ticket_pending":
@@ -598,18 +641,22 @@ def _build_business_phase(
             if hit:
                 submit_btn = hit
         self2 = submit_btn or phase_confirm or kind_fb["confirm"]
-        seq += 1
-        msgs.append(
-            _msg(
-                seq=seq,
-                frm="actor",
-                to="page",
-                direction="request",
-                text=self2,
-                phase=phase,
-                text_source="vue" if submit_btn else "schema_label",
-            )
+        self2 = _alias_write_text(
+            self2, kind=kind, menu_label=menu_label, stem=stem, placeholder=placeholder_write
         )
+        if self2 and self2 != self1 and not _skeleton_sentence(self2):
+            seq += 1
+            msgs.append(
+                _msg(
+                    seq=seq,
+                    frm="actor",
+                    to="page",
+                    direction="request",
+                    text=self2,
+                    phase=phase,
+                    text_source="vue" if submit_btn else "schema_label",
+                )
+            )
 
         write_op = None
         submit = ""
@@ -647,32 +694,58 @@ def _build_business_phase(
             elif kind_fb.get("submit"):
                 submit = kind_fb["submit"]
                 sub_src = "schema_label"
-        seq += 1
-        msgs.append(_msg(seq=seq, frm="page", to="controller", direction="request", text=submit, phase=phase, text_source=sub_src))
+        submit = _alias_write_text(
+            submit, kind=kind, menu_label=menu_label, stem=stem, placeholder=placeholder_write
+        )
+        if any(x in (self1 or "") + (self2 or "") for x in ("发货", "出票", "确认收货", "确认购票")):
+            if "删除" in submit:
+                submit = self2 or self1
+        if _skeleton_sentence(submit) or submit in (self1, self2):
+            submit = ""
+            sub_src = "schema_label"
+        if submit and not _skeleton_sentence(submit):
+            seq += 1
+            msgs.append(_msg(seq=seq, frm="page", to="controller", direction="request", text=submit, phase=phase, text_source=sub_src))
 
         save_t = kind_fb["save"]
         ok = kind_fb["ok"]
+        # 确认句若是「查看详情」这类空句，不能拿它把已经画出的「填写场次」清掉。
+        action = next(
+            (
+                t.strip()
+                for t in (self2, self1, submit)
+                if t and not _skeleton_sentence(str(t))
+            ),
+            "",
+        )
         if placeholder_write:
-            action = (submit_btn or "").strip()
-            if not action and submit and submit not in ("提交变更",) and not submit.endswith("操作"):
-                action = submit
-            if action:
-                save_t = action
+            if action and not _skeleton_sentence(action):
+                save_t = f"保存{stem}" if stem else action
                 ok = action if action.endswith("成功") else f"{action}成功"
-        seq += 1
-        msgs.append(_msg(seq=seq, frm="controller", to="db", direction="request", text=save_t, phase=phase, text_source="schema_label"))
-        if ai_ph and kind_fb.get("ok") and not placeholder_write:
-            db_ok = str(kind_fb["ok"])
-        else:
-            db_ok = f"{stem}已更新" if stem else "写入成功"
-        seq += 1
-        msgs.append(_msg(seq=seq, frm="db", to="controller", direction="response", text=db_ok, phase=phase, text_source="schema_label"))
-        seq += 1
-        msgs.append(_msg(seq=seq, frm="controller", to="page", direction="response", text=ok, phase=phase, text_source="schema_label"))
-        # 同一句成功不在页面回给角色时再写一遍。
-        if not msgs or str(msgs[-1].get("text") or "") != ok:
+            else:
+                save_t = ""
+                ok = ""
+        elif _skeleton_sentence(save_t):
+            save_t = f"保存{stem}" if stem and action else ""
+        if save_t and not _skeleton_sentence(save_t):
             seq += 1
-            msgs.append(_msg(seq=seq, frm="page", to="actor", direction="response", text=ok, phase=phase, text_source="schema_label"))
+            msgs.append(_msg(seq=seq, frm="controller", to="db", direction="request", text=save_t, phase=phase, text_source="schema_label"))
+        wrote = bool(save_t) and not _skeleton_sentence(save_t)
+        if wrote:
+            if ai_ph and kind_fb.get("ok") and not placeholder_write:
+                db_ok = str(kind_fb["ok"])
+            else:
+                db_ok = f"{stem}已更新" if stem else "写入成功"
+            if db_ok and not _skeleton_sentence(db_ok):
+                seq += 1
+                msgs.append(_msg(seq=seq, frm="db", to="controller", direction="response", text=db_ok, phase=phase, text_source="schema_label"))
+        if ok and not _skeleton_sentence(ok):
+            seq += 1
+            msgs.append(_msg(seq=seq, frm="controller", to="page", direction="response", text=ok, phase=phase, text_source="schema_label"))
+            # 同一句成功不在页面回给角色时再写一遍。
+            if not msgs or str(msgs[-1].get("text") or "") != ok:
+                seq += 1
+                msgs.append(_msg(seq=seq, frm="page", to="actor", direction="response", text=ok, phase=phase, text_source="schema_label"))
     elif not ai_ph:
         show = f"展示{stem}" if stem else "展示结果"
         if not (msgs and str(msgs[-1].get("text") or "") == show):

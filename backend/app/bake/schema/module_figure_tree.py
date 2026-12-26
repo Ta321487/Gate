@@ -297,6 +297,38 @@ def _bare_manage_only(details: list[str]) -> bool:
     return len(pieces) == 1 and pieces[0].startswith("管理")
 
 
+def _archive_noun_unless_shared(lab: str, schema: dict[str, Any]) -> str:
+    """框名是另一件档案（剧目对场次）时用框上的名词，避免两框抄成同一套场次。"""
+    try:
+        from app.bake.schema.modules import _archive_biz_label
+        from app.bake.schema.usecase_build import _business_object
+    except Exception:  # noqa: BLE001
+        return ""
+    obj = str(_business_object(lab) or "").strip()
+    arch = str(_archive_biz_label(schema) or "").strip() if schema else ""
+    if not obj or not arch or obj == arch or arch in obj or obj in arch:
+        return ""
+    return obj
+
+
+def _record_crud(lab: str) -> list[str]:
+    """光杆「管理＋名词」对不上页面时，档案类仍展开查看、添加、修改、删除。"""
+    blocked = ("审核", "评价", "订单", "售后", "退票", "退货", "统计", "留言", "用户")
+    if any(t in str(lab or "") for t in blocked):
+        return []
+    try:
+        from app.bake.schema.usecase_build import _business_object
+    except Exception:  # noqa: BLE001
+        return []
+    obj = str(_business_object(lab) or "").strip()
+    if not obj or obj.startswith("管理"):
+        return []
+    quad = [f"查看{obj}", f"添加{obj}", f"修改{obj}", f"删除{obj}"]
+    if any(len(x) > 8 for x in quad):
+        return []
+    return quad
+
+
 def _flow_operations(
     lab: str,
     *,
@@ -322,6 +354,8 @@ def _flow_operations(
     side_n = "user" if side == "user" else "admin"
     kind = _case_kind(key, side_n)
     kind, entity = _specialize_flow_for_label(lab, key, kind, side=side_n)
+    if str(kind or "").startswith("archive") and not str(entity or "").strip():
+        entity = _archive_noun_unless_shared(lab, schema) or entity
     if not kind:
         return _fallback_figure_operation(lab, side=side)
     ph = diagram_phrases(kind or "open", label=lab, entity=entity, schema=schema)
@@ -537,6 +571,38 @@ def _retarget_staff_copies(sections: list[dict[str, Any]], schema: dict[str, Any
                 mod["details"] = list(alt)
 
 
+def _ops_stated_by_module_name(
+    lab: str, schema: dict[str, Any] | None = None
+) -> list[str]:
+    """框名已经写了发货或回复评价时，叶子跟框名，不留「办理订单 / 管理评价」。"""
+    name = str(lab or "")
+    if "回复" in name and "评价" in name:
+        return ["回复评价"]
+    if "发货" not in name:
+        return []
+    try:
+        from app.bake.schema.usecase_desc_cases import _cinema_skin
+
+        face = _cinema_skin(schema)
+    except Exception:  # noqa: BLE001
+        face = None
+    if face in ("performance", "cinema"):
+        return []
+    return ["查看待发货订单", "确认发货"]
+
+
+def _apply_named_module_ops(
+    sections: list[dict[str, Any]], schema: dict[str, Any]
+) -> None:
+    for sec in sections:
+        for mod in sec.get("modules") or []:
+            if not isinstance(mod, dict):
+                continue
+            alt = _ops_stated_by_module_name(str(mod.get("label") or ""), schema)
+            if alt:
+                mod["details"] = list(alt)
+
+
 def _menu_items_for_identity(
     identity: str,
     side: str,
@@ -587,6 +653,10 @@ def _with_figure_operations(
                         details = flowed
             else:
                 details = _flow_operations(lab, side=side, schema=schema, menu_items=items)
+            if _bare_manage_only(details):
+                quad = _record_crud(lab)
+                if quad:
+                    details = quad
             kept_key = str(mod.get("menu_key") or "").strip()
             mods.append(
                 {
@@ -626,6 +696,7 @@ def _with_figure_operations(
             }
         )
     _retarget_staff_copies(out, schema)
+    _apply_named_module_ops(out, schema)
     return out
 
 

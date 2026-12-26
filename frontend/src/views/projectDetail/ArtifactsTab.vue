@@ -66,7 +66,7 @@
                   >E-R 图</n-button>
                 </div>
               </div>
-              <div class="small muted">数据表结构（物理全量）· 概念/逻辑/物理设计同源 schema.sql · 中文名保存进列 COMMENT（英文列名不动）· 有建议可直接确认 · 库设计阶段在此补洞</div>
+              <div class="small muted">表结构和论文里的库表说明来自同一份库。中文名会写进表注释，英文列名不动。</div>
               <template v-if="schema?.tables?.length">
                 <div class="small">
                   物理全量 <strong>{{ schemaTableSummary.physical }}</strong> 张
@@ -251,7 +251,7 @@
               </template>
               <template v-else>
               <p class="small muted mb-8">
-                贴说明书用：系统设计（功能模块图 / 系统逻辑架构图 / 系统类图 / 系统序列图 / 系统活动图）· 系统实现 · 需求分析（用例图 / 用例描述表）· 系统测试（软件测试用例）。模块图按身份时以交付菜单为叶子真源，开题「功能模块划分为」只辅助命名（未交付模块不进图，差项以弱提醒施工清单列出、不挡导出）；架构图按交付角色画 B/S 分层；类图实体与外键来自 schema.sql，属性/方法与可见性来自 bake 包 Java（六种关系线、零交叉；默认论文示例可切代码全量，拖拽后回拉重选折线），并与开题 domain.schema 对照；序列图固定 3 张核心功能（可勾选），四槽位与六条画法，文案取自 bake；活动图固定 3 张（可与序列同勾选），三泳道用户/控制器/数据库，判断条件写在菱形外侧箭头上；系统实现按功能结构图各端页面写说明；用例图按角色走查交付菜单；用例描述表从交付菜单与开题选用 4 个主路径并对照实包操作；测例按交付菜单推导，不发明功能。
+                贴进论文用。下面是系统设计、系统实现、需求分析和系统测试。打开后可看图、改字、复制或导出。
               </p>
               <div class="row mb-8" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
                 <n-button
@@ -698,6 +698,7 @@ function colZhTitle(c) {
   return '改中文属性名（写入 COMMENT）'
 }
 import OverridesTab from './OverridesTab.vue'
+import { liaodongPlaceholderCards } from './liaodongDiagramStyle.js'
 
 defineProps({
   /** delivery=质检交付工作台；thesis=论文材料主轨 */
@@ -949,7 +950,7 @@ function thesisRubricRed(card) {
 }
 
 function thesisCardOk(card) {
-  if (!card) return false
+  if (!card || card.placeholder) return false
   if (thesisRubricRed(card)) return false
   if (card.id === 'modules') return !!modulesOk.value && !!modulesLabelOk.value
   if (card.id === 'impl') return !!implShotsOk.value
@@ -958,13 +959,14 @@ function thesisCardOk(card) {
 
 /** 文案/规则红仍可打开诊断；可导出仍看 thesisCardOk */
 function thesisCardOpenable(card) {
-  if (!card) return false
+  if (!card || card.placeholder) return false
   if (card.id === 'modules' || card.id === 'impl') return !!modulesOk.value
   if (thesisMetaForCard(card)) return true
   return thesisCardOk(card)
 }
 
 function thesisCardPillClass(card) {
+  if (card?.placeholder) return 'pill-neutral'
   if (artifactsFrozen.value) return 'pill-amber'
   if (card.id === 'modules' && modulesLabelRed.value) return 'pill-amber'
   if (thesisRubricRed(card)) return 'pill-amber'
@@ -973,6 +975,7 @@ function thesisCardPillClass(card) {
 }
 
 function thesisCardPillText(card) {
+  if (card?.placeholder) return '未出'
   if (artifactsFrozen.value) return '生成中'
   if (card.id === 'modules' && modulesLabelRed.value) return '文案红'
   if (thesisRubricRed(card)) return '规则红'
@@ -982,6 +985,8 @@ function thesisCardPillText(card) {
   return p.value?.workspace_path ? '待生成' : '未生成'
 }
 
+/** 辽东样例里还没出的材料。画法在 liaodongDiagramStyle.js，口令「做校规包」再接到出图。 */
+
 const thesisGroups = computed(() => [
   {
     id: 'design',
@@ -990,7 +995,7 @@ const thesisGroups = computed(() => [
       {
         id: 'modules',
         title: '功能模块图',
-        desc: '按身份 / 按业务 · 开题未交付项弱提醒施工清单 · 复制 PNG / 矢量',
+        desc: '按身份或按业务出图 · 可复制图片',
         action: '打开模块图',
         overrideSection: 'modules',
         loading: modLoading.value,
@@ -999,7 +1004,7 @@ const thesisGroups = computed(() => [
       {
         id: 'architecture',
         title: '系统逻辑架构图',
-        desc: '角色 → 界面 → Vue → SpringBoot → MySQL · HTTPS · PNG/SVG · Draw.io / Mermaid 同源导出',
+        desc: '从使用的人画到界面、服务和数据库 · 可导出图片',
         action: '打开架构图',
         overrideSection: 'architecture',
         loading: archLoading.value,
@@ -1008,7 +1013,7 @@ const thesisGroups = computed(() => [
       {
         id: 'classes',
         title: '系统类图',
-        desc: '三栏 UML（+/-/#）· 关联/依赖/继承/实现/聚合/组合 · 零交叉 · 成员取自 Java · 可拖拽导出',
+        desc: '类、属性和方法 · 关系线可拖 · 可导出图片',
         action: '打开类图',
         overrideSection: 'classes',
         loading: classLoading.value,
@@ -1017,7 +1022,7 @@ const thesisGroups = computed(() => [
       {
         id: 'sequences',
         title: '系统序列图',
-        desc: '固定 3 张 · 勾选交付功能 · 角色/页面/控制器/数据库 · 实线() / 虚线无() · bake 文案',
+        desc: '三张 · 勾选要写进论文的功能 · 画出调用过程',
         action: '打开序列图',
         overrideSection: 'sequence',
         loading: seqLoading.value,
@@ -1026,12 +1031,13 @@ const thesisGroups = computed(() => [
       {
         id: 'activities',
         title: '系统活动图',
-        desc: '固定 3 张 · 可与序列同勾选 · 用户/控制器/数据库 · 菱形条件在箭头上 · bake 文案',
+        desc: '三张 · 与序列图勾同一批功能 · 画出判断和步骤',
         action: '打开活动图',
         overrideSection: 'activity',
         loading: actLoading.value,
         open: openActivities,
       },
+      ...liaodongPlaceholderCards('design'),
     ],
   },
   {
@@ -1041,7 +1047,7 @@ const thesisGroups = computed(() => [
       {
         id: 'impl',
         title: '系统实现',
-        desc: '正文 + 页面截图（预览已起后静默采）· 缺图不算齐 · 复制可贴 Word',
+        desc: '按各端页面写说明，并附页面截图 · 可复制到 Word',
         action: '打开',
         loading: modLoading.value,
         open: openImpl,
@@ -1055,7 +1061,7 @@ const thesisGroups = computed(() => [
       {
         id: 'usecases',
         title: '用例图',
-        desc: '按角色（含岗位）· 序号对齐一级圈数 · include/extend · 预览 PNG/SVG · StarUML .mdj',
+        desc: '按角色画出谁做什么 · 可导出图片',
         action: '打开用例图',
         overrideSection: 'usecase',
         loading: ucLoading.value,
@@ -1064,12 +1070,13 @@ const thesisGroups = computed(() => [
       {
         id: 'usecase-desc',
         title: '用例描述表',
-        desc: '默认 4 个主路径 · 对照交付菜单操作 · 复制可贴 Word',
+        desc: '四个主要用法，按实际操作来写 · 可复制到 Word',
         action: '打开用例描述',
         overrideSection: 'usecase_desc',
         loading: ucdLoading.value,
         open: openUsecaseDescriptions,
       },
+      ...liaodongPlaceholderCards('analysis'),
     ],
   },
   {
@@ -1079,7 +1086,7 @@ const thesisGroups = computed(() => [
       {
         id: 'testcases',
         title: '软件测试用例',
-        desc: '5～9 字段模板可选（默认 6）· 复制表格 / Markdown',
+        desc: '按功能列出测试步骤 · 可复制表格',
         action: '打开测试用例',
         overrideSection: 'testcases',
         loading: tcLoading.value,

@@ -138,7 +138,7 @@
       style="width:min(880px,96vw)"
     >
       <p class="small muted" style="margin-top:0;margin-bottom:8px">
-        同源 <span class="mono">sql/schema.sql</span>，禁止编造。概念设计只写实体、自身属性和外键基数。逻辑设计：横线=主键、波浪线=外键（MD 渲染）。预览跟测例日夜表色；复制可贴 Word；下载 .md 与测例统一。
+        概念、逻辑、物理设计都从当前库表来，不另编表。概念设计写实体、自身属性和联系。逻辑设计里，横线是主键，波浪线是外键。可复制到 Word。
       </p>
       <div class="row" style="margin:0 0 8px;gap:8px;flex-wrap:wrap;align-items:center">
         <n-radio-group v-model:value="thesisDbExportKind" size="small" :disabled="thesisDbExportBusy">
@@ -209,7 +209,7 @@
       style="width:min(960px,96vw)"
     >
       <p class="small muted" style="margin-top:0;margin-bottom:8px">
-        正文与功能结构图对齐。须用工厂「运行」起的预览（captcha-plain）；自行 mvn 起的会挂。账号下方可改；登录页仍带验证码图。无菜单 path 的模块标「无页面」不挡齐；缺可采图才算不齐。
+        说明和功能模块图对齐，并附页面截图。请用本页「运行」里启动的预览来采图。账号可在下面改。没有页面的模块会标明；缺了能采的图，这份材料不算齐。
       </p>
       <div
         class="impl-creds"
@@ -473,6 +473,7 @@
         :drawio-url="classDrawioUrl"
         :mermaid-url="classMmdUrl"
         :rubric-gate="classMeta?.rubric_gate"
+        :geom-health="classGeomHealth"
         @save-layout="saveClassLayout"
         @reset-layout="resetClassLayout"
         @update:display-mode="onClassDisplayMode"

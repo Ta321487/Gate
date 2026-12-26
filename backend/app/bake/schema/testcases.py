@@ -306,7 +306,8 @@ def _expand_blueprint(
     prefix = _prefix_for(key, label)
     user = _role_label(schema, "user")
     admin = _role_label(schema, "admin")
-    actor = user if side == "user" else admin
+    actor_label = str(schema.get("_testcase_actor") or "").strip()
+    actor = actor_label or (user if side == "user" else admin)
     pre = f"已使用{actor}账号登录"
     ctx = {
         "label": label,
@@ -383,16 +384,24 @@ def build_testcase_rows(
             label = str(mod.get("name") or "").strip()
             if not label or is_login_module_label(label) or _sequence_shell_label(label):
                 continue
-            side = "user"
-            key = f"fig{i}"
+            side = str(mod.get("side") or "user").strip()
+            if side not in ("user", "admin"):
+                side = "user"
+            mkey = str(mod.get("menu_key") or "").strip()
+            key = mkey or f"fig{i}"
+            ident = str(mod.get("identity") or "").strip()
             prefix = _prefix_for(key, label)
             start = 1 + sum(1 for r in rows if str(r.get("id") or "").startswith(f"TC-{prefix}-"))
+            run_schema = schema
+            if side != "user" and ident:
+                run_schema = dict(schema)
+                run_schema["_testcase_actor"] = ident
             added = _expand_blueprint(
-                _case_kind(label, side),
+                _case_kind(mkey or label, side),
                 key=key,
                 label=label,
                 side=side,
-                schema=schema,
+                schema=run_schema,
                 seq_start=start,
             )
             for row in added:

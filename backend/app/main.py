@@ -49,6 +49,7 @@ async def lifespan(_app: FastAPI):
         from app.services.demo_accounts import migrate_seed_if_empty as migrate_accts
         from app.services.diagram_titles import migrate_seed_if_empty as migrate_titles
         from app.services.diagram_verbs import migrate_seed_if_empty as migrate_verbs
+        from app.services.activity_lane_words import migrate_seed_if_empty as migrate_lanes
         from app.services.usecase_flows import migrate_seed_if_empty as migrate_ucf
         from app.services.zh_lexicon import migrate_seed_if_empty as migrate_zh
 
@@ -68,6 +69,7 @@ async def lifespan(_app: FastAPI):
             await migrate_accts(db)
             await migrate_titles(db)
             await migrate_verbs(db)
+            await migrate_lanes(db)
             await migrate_ucf(db)
     except Exception:  # noqa: BLE001
         from app.services.addon_suggest import bootstrap_from_seed as boot_addon
@@ -84,6 +86,7 @@ async def lifespan(_app: FastAPI):
         from app.services.demo_accounts import bootstrap_from_seed as boot_da
         from app.services.diagram_titles import bootstrap_from_seed as boot_dt
         from app.services.diagram_verbs import bootstrap_from_seed as boot_dvb
+        from app.services.activity_lane_words import bootstrap_from_seed as boot_lanes
         from app.services.usecase_flows import bootstrap_from_seed as boot_ucf
         from app.services.zh_lexicon import bootstrap_from_seed as boot_zh
 
@@ -102,6 +105,7 @@ async def lifespan(_app: FastAPI):
         boot_da()
         boot_dt()
         boot_dvb()
+        boot_lanes()
         boot_ucf()
     # 重启后无内存 Task 的 running 任务会永远卡在进度条（如 pack=91%）
     try:

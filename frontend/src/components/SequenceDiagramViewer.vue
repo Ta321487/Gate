@@ -17,7 +17,7 @@
       </div>
       <DiagramRubricBanner :gate="rubricGate" />
       <p class="small muted seq-hint mb-8">
-        固定 3 张核心功能序列图：交付角色 / 页面 / 控制器 / 数据库；生命线 + 分段变长激活条；往库实线带 ()、往角色虚线无 ()；阶梯序号。文案取自 bake 包。Mermaid 与图同源，可贴 diagrams.net 作参考。
+        三张。勾选要写进论文的功能，画出谁调用谁。
       </p>
       <div class="seq-pick mb-8">
         <div class="small muted mb-6">从交付功能中勾选恰好 3 个（已选 {{ localIds.length }} / 3）</div>

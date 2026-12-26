@@ -176,6 +176,92 @@ class ActivityDiagramTests(unittest.TestCase):
         self.assertNotIn("信息是否存在", decisions)
         self.assertIn("用户是否存在", decisions)
 
+    def test_brief_login_and_write_follow_teacher_sample(self) -> None:
+        """登录要查用户在不在；写库前判断是否成功。选择留在用户泳道。"""
+        from app.bake.schema.activity_flow import _messages_to_activity
+
+        def msg(frm, to, direction, phase, text):
+            return {"from": frm, "to": to, "dir": direction, "phase": phase, "text": text}
+
+        messages = [
+            msg("actor", "page", "request", "login", "登录"),
+            msg("page", "actor", "response", "login", "登录成功"),
+            msg("actor", "page", "request", "biz", "进入购物车"),
+            msg("page", "controller", "request", "biz", "选择场次"),
+            msg("actor", "page", "request", "biz", "加入购物车"),
+            msg("controller", "db", "request", "biz", "查询购物车"),
+            msg("controller", "db", "request", "biz", "保存购物车"),
+            msg("page", "actor", "response", "biz", "加入购物车成功"),
+        ]
+        nodes, edges = _messages_to_activity(messages, phases=["login", "biz"], kind="cart")
+        texts = [n.get("text") or "" for n in nodes if n["kind"] == "action"]
+        decisions = [n.get("decision_of") for n in nodes if n["kind"] == "decision"]
+        self.assertIn("验证登录信息", texts)
+        self.assertIn("查询用户信息", texts)
+        self.assertIn("返回用户信息", texts)
+        self.assertNotIn("登录成功", texts)
+        self.assertIn("用户是否存在", decisions)
+        self.assertIn("判断是否添加成功", decisions)
+        self.assertNotIn("信息是否存在", decisions)
+        choose = next(n for n in nodes if n.get("text") == "选择场次")
+        self.assertEqual(choose["lane"], "user")
+        by_id = {n["id"]: n for n in nodes}
+        login = next(n for n in nodes if n.get("text") == "登录")
+        add = next(n for n in nodes if n.get("text") == "加入购物车")
+        enter = next(n for n in nodes if n.get("text") == "进入购物车")
+        no = [e for e in edges if e.get("guard") == "否"]
+        no_targets = {by_id[e["to"]].get("text") or by_id[e["to"]].get("kind") for e in no}
+        self.assertIn(login["id"], {e["to"] for e in no})
+        self.assertIn(add["id"], {e["to"] for e in no})
+        self.assertNotIn(enter["id"], {e["to"] for e in no})
+        self.assertIn("登录", no_targets)
+        self.assertIn("加入购物车", no_targets)
+
+    def test_page_to_controller_gesture_covers_sequence_verbs(self) -> None:
+        """页面交给控制器的句子：人选、填、看、确认留在用户泳道；提交和保存进系统。"""
+        from app.bake.schema.activity_flow import _is_user_gesture
+
+        for text in (
+            "选择场次", "填写预约信息", "查看用户", "加入购物车", "编辑资料",
+            "新增场次", "改数量", "提问", "确认购票", "确认收货", "确认预约", "确认核销",
+        ):
+            self.assertTrue(_is_user_gesture(text), text)
+        for text in (
+            "提交订单", "保存购物车", "更新用户", "修改用户", "删除用户",
+            "查询列表", "发布帖子", "发送私信", "通过审核", "驳回申请",
+            "发货", "办理退票", "审核店铺", "导出清单", "去结算",
+        ):
+            self.assertFalse(_is_user_gesture(text), text)
+
+    def test_write_decision_uses_verb_not_menu_name(self) -> None:
+        """查看用户管理之后更新，菱形写「判断是否更新成功」，不写菜单全名。"""
+        from app.bake.schema.activity_flow import _messages_to_activity
+
+        def msg(frm, to, direction, phase, text):
+            return {"from": frm, "to": to, "dir": direction, "phase": phase, "text": text}
+
+        messages = [
+            msg("actor", "page", "request", "biz", "查看用户管理"),
+            msg("controller", "db", "request", "biz", "更新用户"),
+        ]
+        nodes, _edges = _messages_to_activity(messages, phases=["biz"], kind="user_admin")
+        decisions = [n.get("decision_of") for n in nodes if n["kind"] == "decision"]
+        self.assertIn("判断是否更新成功", decisions)
+        self.assertFalse(any("查看用户管理" in str(d) for d in decisions))
+
+        messages = [
+            msg("actor", "page", "request", "biz", "查看用户管理"),
+            msg("controller", "db", "request", "biz", "修改用户"),
+            msg("controller", "page", "response", "biz", "查看用户管理成功"),
+            msg("page", "actor", "response", "biz", "查看用户管理成功"),
+        ]
+        nodes, _edges = _messages_to_activity(messages, phases=["biz"], kind="user_admin")
+        decisions = [n.get("decision_of") for n in nodes if n["kind"] == "decision"]
+        replies = [n.get("text") for n in nodes if "成功" in str(n.get("text") or "")]
+        self.assertIn("判断是否修改成功", decisions)
+        self.assertIn("返回修改成功", replies)
+        self.assertFalse(any("查看用户管理" in str(t) for t in replies))
+
     def test_golden_smoke_no_favorites_archive_leak(self) -> None:
         """全量 golden：凡 favorites 图，action 不得含该域 archive.label。"""
         root = Path(__file__).resolve().parents[0] / "golden" / "schema"

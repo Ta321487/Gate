@@ -13,6 +13,10 @@ from app.bake.schema.class_layout import (
     _paths_conflict,
     _select_crossing_free_assocs,
 )
+from app.bake.schema.class_layout_geom import (
+    _path_cuts_box_interior,
+    _port_leaves_outward,
+)
 from app.bake.schema.class_model import (
     _FONT,
     _FONT_BODY,
@@ -299,6 +303,38 @@ def _draw_class_box(x: float, y: float, w: float, h: float, cls: dict[str, Any])
     return "".join(parts)
 
 
+def _as_point_pairs(raw: Any) -> list[tuple[float, float]]:
+    out: list[tuple[float, float]] = []
+    if not isinstance(raw, list):
+        return out
+    for p in raw:
+        if isinstance(p, (list, tuple)) and len(p) >= 2:
+            out.append((float(p[0]), float(p[1])))
+    return out
+
+
+def _locked_route_ok(
+    pts: list[tuple[float, float]],
+    box_from: tuple[float, float, float, float] | None,
+    box_to: tuple[float, float, float, float] | None,
+) -> bool:
+    """直角、从框边向外、不穿两端类框。斜线或穿框的手拖线不能原样画。"""
+    if len(pts) < 2 or box_from is None or box_to is None:
+        return False
+    for i in range(len(pts) - 1):
+        x0, y0 = pts[i]
+        x1, y1 = pts[i + 1]
+        if abs(x0 - x1) > 0.6 and abs(y0 - y1) > 0.6:
+            return False
+    if _path_cuts_box_interior(pts, box_from) or _path_cuts_box_interior(pts, box_to):
+        return False
+    if not _port_leaves_outward(pts[0], pts[1], box_from):
+        return False
+    if not _port_leaves_outward(pts[-1], pts[-2], box_to):
+        return False
+    return True
+
+
 def _positions_from_model(
     model: dict[str, Any],
 ) -> dict[str, tuple[float, float, float, float]]:
@@ -371,13 +407,14 @@ def render_class_svg(
         and str(a.get("to") or "") in pos
     ]
     n_lanes = max(1, len(drawable))
+    locked = bool(work.get("routes_locked"))
     cache_ok = (
         isinstance(cached, list)
         and len(cached) == len(drawable)
         and all(isinstance(p, list) and len(p) >= 2 for p in cached)
     )
-    if cache_ok and zero:
-        # 保险丝：缓存若仍冲突则整表重选
+    if cache_ok and zero and not locked:
+        # 保险丝：缓存若仍冲突则整表重选。手拖折线不重选。
         for i in range(len(cached)):
             for j in range(i + 1, len(cached)):
                 if _paths_conflict(cached[i], cached[j]):
@@ -386,9 +423,15 @@ def render_class_svg(
             if not cache_ok:
                 break
     if cache_ok:
-        for a, pts in zip(drawable, cached):
+        for i, (a, raw) in enumerate(zip(drawable, cached)):
             frm, to = str(a.get("from") or ""), str(a.get("to") or "")
             kind = _normalize_rel_kind(str(a.get("kind") or "association"))
+            pts = _as_point_pairs(raw)
+            # 手拖若留下斜线或穿框线，只重画这一条，不把整图其它折线掀掉
+            if locked and not _locked_route_ok(pts, pos.get(frm), pos.get(to)):
+                pts = _assoc_route(
+                    frm, to, pos, parents, obstacles, lane=i, n_lanes=n_lanes
+                )
             edge_paths.append((frm, to, pts, kind))
     elif zero:
         _select_crossing_free_assocs(work, pos)
@@ -415,8 +458,8 @@ def render_class_svg(
             )
             edge_paths.append((frm, to, pts, kind))
 
-    # 出图前最后一道：任何仍冲突的边直接丢掉（禁止画出交叉线）
-    if zero and edge_paths:
+    # 手拖钉住的折线保留交叉；自动零交叉才丢冲突边
+    if zero and edge_paths and not locked:
         kept: list[tuple[str, str, list[tuple[float, float]], str]] = []
         for frm, to, pts, kind in edge_paths:
             if any(_paths_conflict(pts, p) for _, _, p, _ in kept):

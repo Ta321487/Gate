@@ -88,8 +88,8 @@
       <p class="small muted mod-hint mb-8">
         {{
           layoutLocal === 'biz'
-            ? '按业务拆：业务对象 / 订单…（对照用）；叶子来自交付菜单'
-            : '按身份各一张。点上面的身份看这一张。'
+            ? '按业务对象分张，用来对照。'
+            : '每个身份一张。点上面的身份切换。'
         }}
       </p>
       <p v-if="layoutMismatch" class="small mod-hint mb-8 mod-warn">

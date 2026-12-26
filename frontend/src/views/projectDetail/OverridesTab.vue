@@ -10,7 +10,6 @@
     <div class="toolbar">
       <span class="small muted">
         <template v-if="loaded">已保存 · v{{ version }}</template>
-        <template v-else>加载中…</template>
         <template v-if="dirty"> · <span class="dirty-dot">未保存更改</span></template>
         <template v-if="staleCount">
           ·
@@ -52,11 +51,14 @@
           :key="item.id"
           type="button"
           class="ov-nav-item"
-          :class="{ active: section === item.id, warn: item.id === 'stale' && staleCount }"
+          :class="{ active: section === item.id, warn: item.id === 'stale' && staleCount, later: item.placeholder }"
+          :disabled="!!item.placeholder"
+          :title="item.placeholder ? item.draw : undefined"
           @click="selectSection(item.id)"
         >
           {{ item.label }}
-          <span v-if="item.id === 'stale' && staleCount" class="nav-badge">{{ staleCount }}</span>
+          <span v-if="item.placeholder" class="nav-badge">未出</span>
+          <span v-else-if="item.id === 'stale' && staleCount" class="nav-badge">{{ staleCount }}</span>
         </button>
       </aside>
 
@@ -413,6 +415,7 @@ import { computed, h, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue
 import { NInput, NButton, NCheckbox, NSelect, NEmpty, NTag } from 'naive-ui'
 import { api, message } from '../../api'
 import { PD_KEY } from './context'
+import { liaodongOverrideSlots } from './liaodongDiagramStyle.js'
 
 const pd = inject(PD_KEY)
 const p = computed(() => pd.p)
@@ -427,6 +430,7 @@ const navItems = [
   { id: 'usecase', label: '用例图' },
   { id: 'usecase_desc', label: '用例描述表' },
   { id: 'testcases', label: '测试用例' },
+  ...liaodongOverrideSlots(),
   { id: 'menus', label: '菜单显示名' },
   { id: 'stale', label: '失效补丁' },
 ]
@@ -1831,6 +1835,7 @@ function applyFocusHint() {
 }
 
 async function selectSection(id) {
+  if (navItems.some((item) => item.id === id && item.placeholder)) return
   section.value = id
   clearTableFilters()
   if (id === 'sequence' || id === 'activity') {
@@ -1953,6 +1958,17 @@ watch(
 }
 .ov-nav-item.warn {
   border-color: color-mix(in srgb, var(--amber) 55%, var(--line));
+}
+.ov-nav-item.later,
+.ov-nav-item:disabled {
+  color: var(--muted);
+  cursor: default;
+  background: var(--surface);
+}
+.ov-nav-item.later:hover,
+.ov-nav-item:disabled:hover {
+  border-color: var(--line);
+  background: var(--surface);
 }
 .nav-badge {
   min-width: 18px;

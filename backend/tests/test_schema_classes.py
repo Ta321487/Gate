@@ -1618,6 +1618,110 @@ CREATE TABLE `stock_notify` (
                 "ProductCategory (多分类关联)",
             )
 
+    def test_class_page_health_names_cross_and_overlap(self) -> None:
+        from app.bake.schema.diagram_geom_health import audit_class_svg_geom
+        from app.bake.schema.class_svg import render_class_svg
+
+        clean = render_class_svg({
+            "classes": [
+                {"id": "a", "name": "A", "attributes": [], "methods": []},
+                {"id": "b", "name": "B", "attributes": [], "methods": []},
+            ],
+            "associations": [{"from": "a", "to": "b", "kind": "association"}],
+            "layout": {
+                "a": {"x": 40, "y": 40, "w": 120, "h": 80},
+                "b": {"x": 320, "y": 40, "w": 120, "h": 80},
+            },
+        })
+        ok = audit_class_svg_geom(clean)
+        self.assertTrue(ok["ok"], msg=ok)
+        self.assertEqual(ok["note"], "没有交叉或重叠")
+
+        piled = render_class_svg({
+            "classes": [
+                {"id": "a", "name": "A", "attributes": [], "methods": []},
+                {"id": "b", "name": "B", "attributes": [], "methods": []},
+            ],
+            "associations": [],
+            "layout": {
+                "a": {"x": 40, "y": 40, "w": 120, "h": 80},
+                "b": {"x": 50, "y": 50, "w": 120, "h": 80},
+            },
+        })
+        bad = audit_class_svg_geom(piled)
+        self.assertFalse(bad["ok"])
+        self.assertGreater(bad["class_overlap"], 0)
+        self.assertIn("类框重叠", bad["note"])
+
+        pierced = (
+            '<g data-kind="class" data-cx="100" data-cy="100" data-hw="40" data-hh="30"></g>'
+            '<g data-kind="class" data-cx="300" data-cy="100" data-hw="40" data-hh="30"></g>'
+            '<path class="uml-assoc" d="M 60 100 L 340 100"/>'
+        )
+        hit = audit_class_svg_geom(pierced)
+        self.assertFalse(hit["ok"])
+        self.assertGreater(hit["shape_crossings"], 0)
+        self.assertIn("线穿框", hit["note"])
+
+    def test_saved_route_is_drawn_as_is(self) -> None:
+        """手拖折线钉住：折点留在图上，不因交叉被丢掉。"""
+        from app.bake.schema.class_layout_route import _apply_saved_routes
+        from app.bake.schema.class_svg import render_class_svg
+
+        model = {
+            "classes": [
+                {"id": "a", "name": "A", "attributes": [], "methods": []},
+                {"id": "b", "name": "B", "attributes": [], "methods": []},
+            ],
+            "associations": [{"from": "a", "to": "b", "kind": "association"}],
+            "associations_all": [{"from": "a", "to": "b", "kind": "association"}],
+            "layout": {
+                "a": {"x": 40, "y": 40, "w": 120, "h": 80},
+                "b": {"x": 320, "y": 40, "w": 120, "h": 80},
+            },
+            "zero_crossing": False,
+        }
+        self.assertTrue(
+            _apply_saved_routes(
+                model,
+                [{
+                    "from": "a",
+                    "to": "b",
+                    "points": [[160, 80], [240, 80], [240, 200], [320, 200], [320, 80]],
+                }],
+            )
+        )
+        svg = render_class_svg(model)
+        self.assertIn("L 320.0 280.0", svg)
+
+    def test_saved_route_through_box_is_redrawn(self) -> None:
+        """斜线或穿框的手拖线不能原样钉在类框上。"""
+        from app.bake.schema.class_layout_route import _apply_saved_routes
+        from app.bake.schema.class_svg import render_class_svg
+
+        model = {
+            "classes": [
+                {"id": "a", "name": "A", "attributes": [], "methods": []},
+                {"id": "b", "name": "B", "attributes": [], "methods": []},
+            ],
+            "associations": [{"from": "a", "to": "b", "kind": "association"}],
+            "associations_all": [{"from": "a", "to": "b", "kind": "association"}],
+            "layout": {
+                "a": {"x": 40, "y": 40, "w": 120, "h": 80},
+                "b": {"x": 320, "y": 40, "w": 120, "h": 80},
+            },
+            "zero_crossing": False,
+        }
+        self.assertTrue(
+            _apply_saved_routes(
+                model,
+                [{"from": "a", "to": "b", "points": [[100, 80], [200, 240], [320, 80]]}],
+            )
+        )
+        svg = render_class_svg(model)
+        self.assertNotIn("M 180.0 160.0", svg)
+        self.assertNotIn("L 280.0 320.0", svg)
+
 
 if __name__ == "__main__":
     unittest.main()

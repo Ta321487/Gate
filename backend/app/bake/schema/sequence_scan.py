@@ -371,15 +371,20 @@ def selection_from_function_figure(
     if not sections:
         return None
     picks = function_figure_sequence_picks(sections)
-    extra: list[dict[str, Any]] = []
-    selected: list[str] = []
-    titles: dict[str, str] = {}
-    used_ids: set[str] = set()
-    for i, pick in enumerate(picks):
-        lab = str(pick.get("label") or "").strip()
-        if not lab:
-            continue
-        match = next(
+    menus = schema.get("menus") if isinstance(schema.get("menus"), dict) else {}
+    from app.bake.schema.module_figure_match import (
+        _impl_host_menu_key,
+        _menu_keys_for_module_text,
+    )
+    from app.bake.schema.module_figure_tree import (
+        _menu_items_for_identity,
+        _sequence_shell_label,
+        _side_for_identity,
+        is_login_module_label,
+    )
+
+    def _bind(lab: str, identity: str, used_ids: set[str]) -> dict[str, Any] | None:
+        named = next(
             (
                 c
                 for c in candidates
@@ -389,28 +394,76 @@ def selection_from_function_figure(
             ),
             None,
         )
-        mid = str((match or {}).get("id") or "")
-        if mid:
-            used_ids.add(mid)
-            selected.append(mid)
-            titles[mid] = lab
+        if named:
+            return named
+        side = _side_for_identity(identity, schema)
+        items = _menu_items_for_identity(identity, side, schema, menus)
+        keys = list(_menu_keys_for_module_text(lab, items))
+        host, _host_lab = _impl_host_menu_key(lab, side, items=items, schema=schema)
+        if host and host not in keys:
+            keys.append(host)
+        for key in keys:
+            hit = next(
+                (
+                    c
+                    for c in candidates
+                    if isinstance(c, dict)
+                    and str(c.get("id") or "") not in used_ids
+                    and str(c.get("menu_key") or "") == key
+                    and str(c.get("side") or "") == side
+                    and str(c.get("kind") or "") != "open"
+                ),
+                None,
+            )
+            if hit:
+                return hit
+        return None
+
+    pool: list[tuple[str, str]] = []
+    seen_labs: set[str] = set()
+    for pick in picks:
+        lab = str(pick.get("label") or "").strip()
+        ident = str(pick.get("identity") or "").strip()
+        if lab and (ident, lab) not in pool:
+            pool.append((ident, lab))
+            seen_labs.add(lab)
+    for sec in sections:
+        ident = str(sec.get("label") or "").strip()
+        for mod in sec.get("modules") or []:
+            lab = str(mod.get("label") or "").strip()
+            if not lab or lab in seen_labs:
+                continue
+            pool.append((ident, lab))
+            seen_labs.add(lab)
+
+    selected: list[str] = []
+    titles: dict[str, str] = {}
+    used_ids: set[str] = set()
+    for ident, lab in pool:
+        if len(selected) >= 3:
+            break
+        if is_login_module_label(lab) or _sequence_shell_label(lab):
             continue
-        cid = f"figure:{i}"
-        row = {
-            "id": cid,
-            "side": str((match or {}).get("side") or "user"),
-            "menu_key": str((match or {}).get("menu_key") or ""),
-            "kind": str((match or {}).get("kind") or "open"),
-            "label": lab,
-            "name": lab,
-            "actor": str(pick.get("identity") or (match or {}).get("actor") or ""),
-            "score": 0,
-            "primary": False,
-        }
-        extra.append(row)
-        selected.append(cid)
-        titles[cid] = lab
-    return selected, list(candidates) + extra, titles
+        match = _bind(lab, ident, used_ids)
+        if not match:
+            continue
+        mid = str(match.get("id") or "")
+        if not mid:
+            continue
+        used_ids.add(mid)
+        selected.append(mid)
+        titles[mid] = lab
+    if len(selected) < 3:
+        for cid in default_sequence_selection(candidates):
+            if cid in used_ids:
+                continue
+            selected.append(cid)
+            used_ids.add(cid)
+            if len(selected) >= 3:
+                break
+    if len(selected) < 3:
+        return None
+    return selected, list(candidates), titles
 
 
 def parse_selection_ids(raw: str | list[str] | None) -> list[str] | None:

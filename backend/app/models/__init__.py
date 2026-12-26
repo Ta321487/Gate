@@ -512,6 +512,24 @@ class FactoryDiagramVerb(Base):
     )
 
 
+class FactoryActivityLaneWord(Base):
+    """活动图「页面 → 控制器」归泳道的词。"""
+
+    __tablename__ = "factory_activity_lane_word"
+    __table_args__ = (
+        UniqueConstraint("lane", "match_kind", "word", name="uk_activity_lane_word"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lane: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    match: Mapped[str] = mapped_column("match_kind", String(16), nullable=False)
+    word: Mapped[str] = mapped_column(String(32), nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), onupdate=func.now()
+    )
+
+
 class FactoryUsecaseFlow(Base):
     """工厂级用例描述流程（flow_kind × face → name/summary/flow 模板）。
 

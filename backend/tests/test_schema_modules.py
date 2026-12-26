@@ -1757,12 +1757,19 @@ class FunctionListAlignTests(unittest.TestCase):
         self.assertNotEqual(mods["主办方商家管理"], mods["用户管理"])
         self.assertFalse(any("用户" in op for op in mods["主办方商家管理"]))
         self.assertTrue(any("用户" in op for op in mods["用户管理"]))
-        self.assertNotEqual(mods["场馆座位管理"], ["管理场馆座位"])
-        self.assertGreaterEqual(len(mods["场馆座位管理"]), 2)
+        self.assertEqual(
+            mods["场馆座位管理"],
+            ["查看座位", "添加座位", "修改座位", "删除座位"],
+        )
         self.assertEqual(mods["演出审核管理"], ["管理演出审核"])
-        self.assertNotEqual(mods["轮播图管理"], ["查看轮播图管理"])
-        self.assertGreaterEqual(len(mods["轮播图管理"]), 2)
-        self.assertFalse(any(op == "查看轮播图管理" for op in mods["轮播图管理"]))
+        self.assertEqual(
+            mods["轮播图管理"],
+            ["查看轮播图", "添加轮播图", "修改轮播图", "删除轮播图"],
+        )
+        self.assertEqual(
+            mods["演艺类别管理"],
+            ["查看类别", "添加类别", "修改类别", "删除类别"],
+        )
         self.assertEqual(mods["评价管理"], ["查看评价列表", "管理评价"])
 
     def test_shared_menu_leaves_follow_module_name(self):
@@ -1851,6 +1858,31 @@ def test_usecase_title_drops_stacked_manage():
         _unstick_stacked_manage("平台管理员维护场馆类型管理", "场馆类型管理")
         == "平台管理员维护场馆类型"
     )
+
+
+def test_module_name_states_ship_and_reply():
+    from app.bake.schema.module_figure_tree import _with_figure_operations
+
+    shop = {
+        "shopMarketplace": True,
+        "roles": {"merchant": {"label": "商家"}},
+        "menus": {"admin": [{"key": "orders", "label": "订单管理"}]},
+    }
+    drawn = _with_figure_operations(
+        [
+            {
+                "label": "商家",
+                "modules": [
+                    {"label": "订单发货处理", "details": []},
+                    {"label": "客户评价回复", "details": []},
+                ],
+            }
+        ],
+        shop,
+    )
+    mods = {m["label"]: m["details"] for m in drawn[0]["modules"]}
+    assert mods["订单发货处理"] == ["查看待发货订单", "确认发货"]
+    assert mods["客户评价回复"] == ["回复评价"]
 
 
 def test_sequence_message_is_one_write():

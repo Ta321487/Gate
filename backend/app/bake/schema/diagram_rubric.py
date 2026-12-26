@@ -837,8 +837,11 @@ def audit_modules_rubric(model: dict[str, Any] | None) -> list[dict[str, str]]:
         return findings
     if "figures" not in model:
         return findings
-    kids = [c for c in (root.get("children") or []) if isinstance(c, dict) and c.get("id")]
+    # 与 module_figures 同一口径：有身份子节点才一身份一页；没有时出图退回一张总图。
+    kids = [c for c in (root.get("children") or []) if isinstance(c, dict)]
     figs = [f for f in (model.get("figures") or []) if isinstance(f, dict)]
+    if not kids and len(figs) == 1:
+        return findings
     if len(figs) != len(kids):
         findings.append(
             _finding(

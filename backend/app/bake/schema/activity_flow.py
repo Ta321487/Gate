@@ -79,6 +79,82 @@ def _edge(
     return {"from": frm, "to": to, "guard": guard}
 
 
+def _login_has_db(messages: list[dict[str, Any]]) -> bool:
+    for m in messages:
+        if not isinstance(m, dict):
+            continue
+        if str(m.get("phase") or "") != "login":
+            continue
+        if str(m.get("from") or "") == "controller" and str(m.get("to") or "") == "db":
+            return True
+    return False
+
+
+def _is_user_gesture(text: str) -> bool:
+    """只判「页面 → 控制器」这一句。词在表 factory_activity_lane_word。
+
+    角色点进页面的句子不经过这里，一律在用户泳道。
+    """
+    t = str(text or "").strip()
+    if not t:
+        return False
+    from app.services.activity_lane_words import grouped
+
+    words = grouped()
+    if t.startswith(words["system"]):
+        return False
+    if any(k in t for k in words["user"]):
+        return True
+    return t.startswith("确认") and any(x in t for x in words["confirm"])
+
+
+# 动作 → 判断句。每张活动图的写库菱形都走这里，不按菜单名各写一句。
+_WRITE_QUESTIONS = (
+    ("添加", "判断是否添加成功"),
+    ("新增", "判断是否添加成功"),
+    ("更新", "判断是否更新成功"),
+    ("修改", "判断是否修改成功"),
+    ("删除", "判断是否删除成功"),
+    ("保存", "判断是否保存成功"),
+    ("写入", "判断是否保存成功"),
+)
+
+
+def _write_verb_question(user: str, write: str) -> str:
+    """加入购物车后写库常写成「保存购物车」，样例仍是「判断是否添加成功」。"""
+    if "加入" in user and not any(v in write for v in ("更新", "修改", "删除")):
+        return "判断是否添加成功"
+    src = write or user
+    for verb, question in _WRITE_QUESTIONS:
+        if verb in src:
+            return question
+    return ""
+
+
+def _success_question(user_text: str, write_text: str) -> str:
+    """写库前的判断只带动作：判断是否更新成功。不把菜单名拼进去。"""
+    user = str(user_text or "").strip()
+    write = str(write_text or "").strip()
+    return _write_verb_question(user, write) or "判断是否成功"
+
+
+def _success_reply(text: str) -> str:
+    """成功回执只留动作：返回更新成功。不把菜单名接在「返回」后面。"""
+    raw = str(text or "").strip()
+    if raw.startswith("返回") and "是否" not in raw and len(raw) <= 8:
+        return raw
+    question = _write_verb_question(raw, raw)
+    if question.startswith("判断是否") and question.endswith("成功"):
+        return "返回" + question[len("判断是否") :]
+    if "成功" in raw:
+        return "返回成功"
+    return raw
+
+
+def _is_db_write(text: str) -> bool:
+    return any(x in (text or "") for x in ("保存", "添加", "新增", "更新", "修改", "删除", "写入"))
+
+
 def _messages_to_activity(
     messages: list[dict[str, Any]],
     *,
@@ -106,12 +182,15 @@ def _messages_to_activity(
     login_user_id: str | None = None
     biz_entry_id: str | None = None
     login_db_seen = False
-    biz_db_read_seen = False
     saw_write_db = False
     pending_yes_from: str | None = None
+    user_biz_ids: list[str] = []
+    user_biz_text = ""
+    write_reply = ""
+    brief_login = not _login_has_db(messages)
 
     def emit_action(lane: str, text: str, phase: str) -> str | None:
-        nonlocal prev, pending_yes_from, login_user_id, biz_entry_id
+        nonlocal prev, pending_yes_from, login_user_id, biz_entry_id, user_biz_text
         t = _clean_text(text)
         if not t:
             return None
@@ -135,8 +214,11 @@ def _messages_to_activity(
         prev = nid
         if phase == "login" and lane == "user" and login_user_id is None:
             login_user_id = nid
-        if phase == "biz" and lane == "user" and biz_entry_id is None:
-            biz_entry_id = nid
+        if phase == "biz" and lane == "user":
+            user_biz_ids.append(nid)
+            user_biz_text = t
+            if biz_entry_id is None:
+                biz_entry_id = nid
         return nid
 
     def emit_decision(question: str, *, no_to: str | None, phase: str) -> None:
@@ -175,25 +257,31 @@ def _messages_to_activity(
         elif frm == "actor" and to == "page" and direction == "request":
             lane = "user"
         elif frm == "page" and to == "controller" and direction == "request":
-            lane = "system"
+            lane = "user" if _is_user_gesture(text) else "system"
         elif frm == "controller" and to == "db" and direction == "request":
             lane = "db"
         elif frm == "controller" and to == "page" and direction == "response":
             if "成功" in text:
                 lane = "system"
-                if not text.startswith("返回"):
-                    out_text = f"返回{text}" if text else "返回成功"
+                out_text = write_reply or _success_reply(text)
             else:
                 continue
         elif frm == "page" and to == "actor" and direction == "response":
             if phase == "login" and ("成功" in text or "登录" in text):
-                lane = "user"
-                out_text = text or "登录成功"
+                # 业务图的登录只有「登录成功」。活动图补成样例：验证、查库、是否存在。
+                if brief_login and login_user_id and not login_db_seen:
+                    emit_action("system", "验证登录信息", "login")
+                    emit_action("db", "查询用户信息", "login")
+                    emit_action("system", "返回用户信息", "login")
+                    emit_decision("用户是否存在", no_to=login_user_id, phase="login")
+                    login_db_seen = True
+                continue
             elif "成功" in text or "展示" in text:
                 lane = "system"
-                out_text = text if "成功" in text or "展示" in text else "返回结果"
-                if "成功" in out_text and not out_text.startswith("返回"):
-                    out_text = "返回数据保存成功" if "保存" in text or "数据" in text else f"返回{out_text}"
+                if "成功" in text:
+                    out_text = write_reply or _success_reply(text)
+                else:
+                    out_text = text if "展示" in text else "返回结果"
             else:
                 continue
         elif frm == "db":
@@ -201,11 +289,33 @@ def _messages_to_activity(
         else:
             continue
 
+        # 写库前先判断成不成功。否回到刚做的那一步重试，不把前面的查询再走一遍。是才进数据库。
+        if (
+            phase == "biz"
+            and lane == "db"
+            and _is_db_write(out_text)
+            and not saw_write_db
+            and kind not in BROWSE_SEQUENCE_KINDS
+        ):
+            saw_write_db = True
+            if user_biz_ids:
+                back = user_biz_ids[-1]
+            else:
+                back = biz_entry_id or login_user_id or start_id
+            question = _success_question(user_biz_text, out_text)
+            if question.startswith("判断是否"):
+                write_reply = "返回" + question[len("判断是否") :]
+            emit_decision(
+                question,
+                no_to=back,
+                phase="biz",
+            )
+
         nid = emit_action(lane, out_text, phase)
         if not nid:
             continue
 
-        # 登录：查库后判断用户是否存在
+        # 登录图自己带了查库时，查完再判断用户是否存在。
         if (
             phase == "login"
             and lane == "db"
@@ -214,24 +324,6 @@ def _messages_to_activity(
         ):
             login_db_seen = True
             emit_decision("用户是否存在", no_to=login_user_id, phase=phase)
-
-        # 写路径读库后才判断「信息是否存在」；纯浏览（收藏/档案列表等）不插回环
-        if (
-            phase == "biz"
-            and lane == "db"
-            and not biz_db_read_seen
-            and not saw_write_db
-            and kind not in BROWSE_SEQUENCE_KINDS
-            and ("查询" in (out_text or "") or "获取" in (out_text or ""))
-        ):
-            biz_db_read_seen = True
-            back = biz_entry_id or login_user_id or start_id
-            emit_decision("信息是否存在", no_to=back, phase=phase)
-
-        if phase == "biz" and lane == "db" and any(
-            x in (out_text or "") for x in ("保存", "添加", "新增", "更新", "删除", "写入")
-        ):
-            saw_write_db = True
 
     end_id = next_id("n")
     nodes.append(_node(nid=end_id, kind="end", lane="user", phase=""))

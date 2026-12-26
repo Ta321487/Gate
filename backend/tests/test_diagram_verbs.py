@@ -55,7 +55,12 @@ class DiagramVerbsUnit(unittest.TestCase):
                 "order": {
                     "label": "订单",
                     "verbs": {"ship": "出票", "complete": "确认观演"},
-                    "states": {"pending": "待取票", "shipped": "已出票", "completed": "已观影"},
+                    "states": {
+                        "pending": "待付款",
+                        "confirmed": "待取票",
+                        "shipped": "已出票",
+                        "completed": "已观影",
+                    },
                 }
             },
         }
@@ -67,6 +72,23 @@ class DiagramVerbsUnit(unittest.TestCase):
         )
         user = dv.material_phases("my_orders", schema)
         self.assertEqual(user["select"], "选择已出票订单")
+        shop = {
+            "domain": "DOM-SHOP",
+            "entities": {
+                "order": {
+                    "label": "订单",
+                    "verbs": {"ship": "发货"},
+                    "states": {
+                        "pending": "待付款",
+                        "confirmed": "待发货",
+                        "shipped": "已发货",
+                    },
+                }
+            },
+        }
+        ship = dv.material_phases("orders", shop)
+        self.assertEqual(ship["select"], "选择待发货订单")
+        self.assertNotIn("待付款", ship["select"])
         self.assertEqual(user["confirm"], "确认观演")
         self.assertEqual(user["save"], "更新订单为已观影")
 

@@ -27,7 +27,10 @@ async def diagram_verbs_meta(db: AsyncSession = Depends(get_db)):
     from app.bake.catalog import DOMAINS
     from app.services.asset_seeds import load_seed_json
 
+    from app.services import activity_lane_words as lanes
+
     await dv.load_all_rows(db)
+    lane_rows = await lanes.load_all_rows(db)
     domains = [
         {"id": "*", "name": "跨域壳默认"},
         *[{"id": k, "name": (DOMAINS.get(k) or {}).get("label") or k} for k in DOMAINS],
@@ -38,6 +41,7 @@ async def diagram_verbs_meta(db: AsyncSession = Depends(get_db)):
         "verb_keys": dv.verb_keys(),
         "expect": dv.expect_map(),
         "flow": [dict(x) for x in load_seed_json("diagram_flow")],
+        "lane_words": lane_rows,
     }
 
 
@@ -68,10 +72,39 @@ async def list_diagram_verbs(
     return {"ok": True, "total": len(rows), "items": rows}
 
 
+class LaneWordUpsert(BaseModel):
+    lane: str = Field(..., description="user 或 system")
+    match: str = Field(..., description="contains / confirm / prefix")
+    word: str = Field(..., max_length=32)
+
+
+@router.put("/system/diagram-verbs/lane-words", summary="登记活动图泳道词")
+async def upsert_lane_word(body: LaneWordUpsert, db: AsyncSession = Depends(get_db)):
+    from app.services import activity_lane_words as lanes
+
+    try:
+        row = await lanes.upsert_entry(db, lane=body.lane, match=body.match, word=body.word)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "item": row}
+
+
+@router.delete("/system/diagram-verbs/lane-words/{entry_id}", summary="删除活动图泳道词")
+async def delete_lane_word(entry_id: int, db: AsyncSession = Depends(get_db)):
+    from app.services import activity_lane_words as lanes
+
+    if not await lanes.delete_entry(db, entry_id):
+        raise HTTPException(status_code=404, detail="泳道词不存在")
+    return {"ok": True}
+
+
 @router.post("/system/diagram-verbs/migrate", summary="迁入/补齐动作词种子")
 async def migrate_diagram_verbs(db: AsyncSession = Depends(get_db)):
+    from app.services import activity_lane_words as lanes
+
     stats = await dv.migrate_seed_if_empty(db)
-    return {"ok": True, **stats}
+    lane_stats = await lanes.migrate_seed_if_empty(db)
+    return {"ok": True, **stats, "lane_inserted": lane_stats["inserted"], "lane_total": lane_stats["total"]}
 
 
 @router.get("/system/diagram-verbs/gaps", summary="缺少的动作词")

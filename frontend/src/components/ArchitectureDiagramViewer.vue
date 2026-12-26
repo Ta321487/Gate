@@ -18,7 +18,7 @@
       </div>
       <DiagramRubricBanner :gate="rubricGate" />
       <p class="small muted arch-hint mb-8">
-        B/S 分层：角色 → 界面 → Vue → SpringBoot → MySQL；界面与前端之间标注 HTTPS / 发起请求。白底黑框线稿，可贴「系统设计」章节；几何翻车可下 Draw.io 手调（与包同源）。
+        从使用的人画到界面、服务和数据库。线不顺时，可下载后再调。
       </p>
       <p v-if="sourceNote" class="small muted arch-hint mb-8">{{ sourceNote }}</p>
     </div>

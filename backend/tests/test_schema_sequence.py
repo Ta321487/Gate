@@ -180,6 +180,33 @@ class SequenceDiagramTests(unittest.TestCase):
         self.assertIn("办理订单", order)
         self.assertIn("处理成功", order)
 
+    def test_archive_fill_is_saved_once(self) -> None:
+        """填写场次是保存动作：列表仍分页查询，空的确认句不能把保存清掉。"""
+        from app.bake.schema.sequence_phase import _build_business_phase
+
+        msgs = _build_business_phase(
+            seq0=0,
+            actor="主办方",
+            menu_label="场次管理",
+            action_label="管理场次",
+            entity="场次",
+            ops=[],
+            vue_btns=["编辑"],
+            kind="archive_admin",
+            schema={
+                "roles": {"admin": {"label": "主办方"}},
+                "entities": {"archive": {"label": "场次"}},
+            },
+            side="admin",
+            menu_key="archive",
+        )
+        texts = [str(m.get("text") or "") for m in msgs]
+        self.assertIn("分页查询场次", texts)
+        self.assertIn("保存场次", texts)
+        self.assertEqual(texts.count("填写场次"), 1)
+        self.assertNotIn("提交变更", texts)
+        self.assertNotIn("更新场次状态", texts)
+
     def test_browse_menu_db_uses_entity_not_page_verb(self) -> None:
         """职位浏览是页面名，库箭头写岗位，不写「返回职位浏览列表」。"""
         from app.bake.domain_schema import build_domain_schema

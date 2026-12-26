@@ -112,7 +112,8 @@ def _guard_label(
     usable_l, usable_r = left + _LABEL_GAP, right - _LABEL_GAP
 
     if abs(dy) >= abs(dx):
-        y = py + (1 if dy > 0 else -1) * _LABEL_LEAD + fs * 0.36
+        # 只贴在竖段上。再往下就会落到后面那条横折线上。
+        y = py + (1 if dy > 0 else -1) * (fs * 0.55)
         x, anchor = px + _LABEL_GAP, "start"
         if x + width > usable_r:
             x, anchor = px - _LABEL_GAP, "end"
@@ -151,29 +152,35 @@ def _decision_question_label(
     segments: Iterable[tuple[float, float, float, float]] = (),
     lane_w: float = _LANE_MIN_W,
 ) -> tuple[float, float, str]:
-    """判断条件写在菱形入射处：优选上角右侧（紧随入射竖线），被折线占位就退到右侧。"""
+    """判断条件写在菱形右侧，整句离开菱形，不压在框上。"""
     fs = _LABEL_FS
     width = _text_width(text, fs)
     half_w = _DEC_W / 2
     half_h = _DEC_H / 2
     asc, desc = fs * 0.96, fs * 0.22
-    left, right = _lane_span(cx, lane_w)
-    usable_r = right - _LABEL_GAP
+    diamond = (cx - half_w, cy - half_h, cx + half_w, cy + half_h)
 
-    # 优选：上角外侧（与参考样例一致：条件贴着入射竖线、压在菱形上方）
-    x = min(cx + 12.0, usable_r - width)
-    y = cy - half_h - 5.0
-    if not _box_hits_segments((x, y - asc, x + width, y + desc), segments):
+    def clear(box: tuple[float, float, float, float]) -> bool:
+        x0, y0, x1, y1 = box
+        dx0, dy0, dx1, dy1 = diamond
+        if x0 < dx1 and x1 > dx0 and y0 < dy1 and y1 > dy0:
+            return False
+        return not _box_hits_segments(box, segments, pad=1.5)
+
+    # 右侧：字顶对齐菱形中线，起点在右顶点外。
+    x = cx + half_w + 10.0
+    y = cy + fs * 0.35
+    box = (x, y - asc, x + width, y + desc)
+    if clear(box):
+        return x, y, "start"
+
+    # 上方：整句在菱形顶之上，并躲开正中那条入线。
+    y = cy - half_h - fs - 4.0
+    x = cx + 8.0
+    box = (x, y - asc, x + width, y + desc)
+    if clear(box):
         return _clamp_into_lane(x, y, "start", width, fs, cx, lane_w)
-
-    # 次选：菱形右侧
-    x = max(min(cx + half_w + 8.0, usable_r - width), cx + half_w + 2.0)
-    y = cy + 6.0
-    if not _box_hits_segments((x, y - asc, x + width, y + desc), segments):
-        return _clamp_into_lane(x, y, "start", width, fs, cx, lane_w)
-
-    # 保底：菱形下角右侧（跨出右顶点，避开两条横出边）
-    return _clamp_into_lane(x, cy + half_h + fs + 2.0, "start", width, fs, cx, lane_w)
+    return x, y, "start"
 
 
 def _label_text_svg(x: float, y: float, anchor: str, text: str) -> str:
@@ -194,7 +201,11 @@ def render_activity_svg(diagram: dict[str, Any]) -> str:
         nid = str(n["id"])
         kind = str(n.get("kind") or "action")
         if kind == "decision":
-            widths[nid] = _DEC_W
+            q = _clean_text(str(n.get("decision_of") or ""))
+            q_w = _text_width(q, _LABEL_FS) if q else 0.0
+            # 条件写在菱形右侧，整句要留在本泳道里，不能再被夹回菱形上。
+            side_need = 2 * (_DEC_W / 2 + 10.0 + q_w + _LABEL_GAP) - 2 * _LANE_SIDE_PAD
+            widths[nid] = max(_DEC_W, side_need)
         elif kind == "action":
             widths[nid] = _action_width(str(n.get("text") or ""))
         else:

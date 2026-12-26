@@ -73,6 +73,16 @@ def test_parse_finding_focus_and_enrich_nav_locate_field():
     assert "第 1 张" in (nav.get("fix") or "")
     assert "检索「page」" not in (nav.get("fix") or "")
 
+    mod = enrich_finding_nav(
+        {
+            "level": "error",
+            "msg": "功能结构图应按身份分页（身份 2，图 1）",
+            "where": "modules.figures",
+        }
+    )
+    assert mod.get("goto") == "modules"
+    assert "检索「figures」" not in (mod.get("fix") or "")
+
 
 def test_filter_drops_geometry_noise_and_bad_where():
     from app.llm.agents_thesis_diagrams import enrich_finding_nav

@@ -100,6 +100,7 @@ _FOCUS_SKIP_QUERIES = frozenset(
         "root",
         "roles",
         "diagrams",
+        "figures",
         "cases",
         "count",
         "markdown",
