@@ -78,12 +78,26 @@
           <span class="pill" :class="matchPillClass">{{ matchPillText }}</span>
         </div>
         <div class="panel-bd">
+          <div
+            style="border:1px solid rgba(128,128,128,.25);border-left-width:3px;border-left-style:solid;border-radius:8px;padding:10px 12px;margin-bottom:12px"
+            :style="{ borderLeftColor: matchVerdict.color }"
+          >
+            <div style="font-weight:600;font-size:13px">{{ matchVerdict.title }}</div>
+            <div class="small muted" style="margin-top:4px">{{ matchVerdict.why }}</div>
+            <div class="small" style="margin-top:6px">{{ matchVerdict.action }}</div>
+            <div v-if="deviant" class="small muted" style="margin-top:4px">
+              注：当前出包已偏离该推荐，判定只针对推荐本身。
+            </div>
+          </div>
           <div class="rec-box">
             <div class="rec-title">
-              系统推荐（置信度 {{ p.confidence.toFixed(2) }}）
+             系统推荐
               <span v-if="matchMeta.source" class="rec-src">· {{ matchSourceLabel }}</span>
             </div>
             <div class="rec-main">{{ p.recommended_arch }} × {{ p.recommended_domain }}</div>
+            <div v-if="matchFallback.active" class="rec-sub" style="color:var(--amber)">
+              匹配降级 · {{ matchFallback.reason }}
+            </div>
             <div class="rec-sub" v-if="recommendedArchesText">
               能力路径并集：{{ recommendedArchesText }}
             </div>
@@ -119,7 +133,40 @@
               拟选叙事对照：{{ narrativeDualText }}
             </div>
             <div class="rec-sub" v-if="matchAltsText">备选：{{ matchAltsText }}</div>
-            <div class="rec-sub" v-if="keywordHits.length">命中：{{ keywordHits.join(' / ') }}</div>
+            <div class="rec-sub" v-if="matchEvidence.domainHits.length">
+              <b>领域佐证</b> · {{ matchEvidence.domainHits.join(' / ') }}
+            </div>
+            <div class="rec-sub" v-if="matchEvidence.archHits.length">
+              <b>形态佐证</b> · {{ matchEvidence.archHits.join(' / ') }}
+              <span class="muted">（仅{{ matchEvidence.archLabel || '流程形态' }}，不代表业务领域）</span>
+            </div>
+            <div class="rec-sub" v-if="matchEvidence.foreignHits.length" style="color:#6ea8fe">
+              <b>他域佐证</b> · {{ matchEvidence.foreignHits.join(' / ') }}
+              <span class="muted">
+                （属{{ matchEvidence.foreignDomains[0]?.label || '其他域' }}
+                {{ matchEvidence.foreignDomains[0]?.domain }}，非本单推荐域）
+              </span>
+            </div>
+            <div class="rec-sub" v-if="matchEvidence.otherHits.length">
+              <b>未计入</b> · {{ matchEvidence.otherHits.join(' / ') }}
+            </div>
+            <div
+              class="rec-sub"
+              v-if="matchEvidence.shellOnly"
+              style="color:#c2410c"
+            >
+              <b>领域佐证缺失</b> · 当前判定仅由流程形态支撑，建议核对领域后再确认。
+            </div>
+            <div
+              class="rec-sub"
+              v-if="matchEvidence.sameDomainOnly"
+              style="color:#c2410c"
+            >
+              <b>备选未跨领域验证</b> · {{ matchEvidence.altCount }} 个候选同属一个领域，差异仅在流程形态。
+            </div>
+            <div class="rec-sub" v-if="!matchEvidence.known && keywordHits.length">
+              命中：{{ keywordHits.join(' / ') }}
+            </div>
             <div class="rec-sub" v-if="p.spec?.out_of_mvp?.length">本期不做：{{ p.spec.out_of_mvp.join('、') }}</div>
             <div v-if="addonSuggestions.length" class="addon-suggest-card">
               <div class="addon-suggest-hd">开关建议</div>
@@ -208,11 +255,48 @@
             </div>
           </div>
           <div class="confidence">
-            <span class="small muted">置信度</span>
-            <div class="bar"><i :style="{ width: displayConf * 100 + '%', background: displayConf >= 0.75 ? 'var(--green)' : 'var(--amber)' }" /></div>
-            <strong>{{ displayConf.toFixed(2) }}</strong>
-            <span v-if="deviant" class="small muted">已偏离推荐 · 原置信度 {{ (p.confidence || 0).toFixed(2) }}</span>
+            <span class="small muted">匹配依据</span>
+            <div
+              v-if="evidenceTotal"
+              class="bar"
+              style="display:flex;overflow:hidden"
+            >
+              <i :style="{ width: evidencePct.domain + '%', background: 'var(--green)' }" />
+              <i :style="{ width: evidencePct.arch + '%', background: 'var(--amber)' }" />
+              <i :style="{ width: evidencePct.foreign + '%', background: '#6ea8fe' }" />
+              <i :style="{ width: evidencePct.other + '%', background: 'rgba(150,150,150,.35)' }" />
+            </div>
+            <div v-else class="bar">
+              <i :style="{ width: displayConf * 100 + '%', background: displayConf >= 0.75 ? 'var(--green)' : 'var(--amber)' }" />
+            </div>
+            <strong v-if="evidenceTotal">
+              <span v-if="evidenceLeadTag" class="small muted" style="margin-right:3px">{{ evidenceLeadTag }}</span>{{ evidenceLead }}<span class="small muted">/{{ evidenceTotal }}</span>
+            </strong>
+            <strong v-else>{{ displayConf.toFixed(2) }}</strong>
           </div>
+          <p
+            class="small muted"
+            style="margin:6px 0 0;display:flex;gap:12px;flex-wrap:wrap;align-items:center"
+          >
+            <span>
+              <i style="display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--green);margin-right:5px" />领域 {{ matchEvidence.domainHits.length }}
+            </span>
+            <span>
+              <i style="display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--amber);margin-right:5px" />形态 {{ matchEvidence.archHits.length }}
+            </span>
+            <span v-if="matchEvidence.foreignHits.length">
+              <i style="display:inline-block;width:7px;height:7px;border-radius:2px;background:#6ea8fe;margin-right:5px" />他域 {{ matchEvidence.foreignHits.length }}
+            </span>
+            <span>
+              <i style="display:inline-block;width:7px;height:7px;border-radius:2px;background:rgba(150,150,150,.5);margin-right:5px" />未计入 {{ matchEvidence.otherHits.length }}
+            </span>
+          </p>
+          <p class="small muted" style="margin:2px 0 0">
+            模型自报 {{ (p.confidence || 0).toFixed(2) }} · 未校准，不作判定依据
+          </p>
+          <p v-if="deviant" class="small muted" style="margin:4px 0 0">
+            当前选择已偏离推荐。
+          </p>
           <n-collapse class="match-advanced mt-12" :default-expanded-names="[]">
             <n-collapse-item title="高级：技术栈与能力开关" name="stack">
               <p class="small muted" style="margin:0 0 10px">
@@ -262,6 +346,9 @@
           >
             <template v-if="matchPath.needs_path_ack">
               开题未写清用法 · 解锁选入口，或勾选「主路径已核对」。
+            </template>
+            <template v-else-if="matchEvidence.downgradeKind === 'dual_path'">
+              规则已改用通用壳。请看说明再确认；只做一条请解锁改域。
             </template>
             <template v-else-if="needsDomainAck">
               置信度偏低或通用壳 · 核清领域后勾选「已人工核域」。
@@ -405,7 +492,9 @@ const {
   gateRows, genState, genSuccessBannerHint, genSuccessBannerTitle, goArtifacts, isApiCollapsed, isTableCollapsed, jobActing,
   jobInFlight, keepDb, keywordHits, labelLooksLatin, layoutOptions, llmOptions, load, loadApis,
   loadArtifactView, loadError, loadErrorCode, loadLog, loadSchema, logFilter, logLoading, logReqSeq,
-  logSide, logSides, logText, markDelivery, matchAltsText, matchBusy, matchMeta, matchPath,
+  logSide, logSides, logText, markDelivery, matchAltsText, matchBusy, matchEvidence, matchFallback, matchMeta, matchPath,
+  matchVerdict,
+  evidencePct, evidenceTotal, evidenceLead, evidenceLeadTag,
   matchPillClass, matchPillText, matchSourceLabel, matchWarnings, modDownloadBase, modLayoutKey, modLoading, modSvgSource,
   modulesLayout, modulesMeta, modulesOk, narrativeDualText, normalizeStepStatus, onArchDomChange, onArtifactView, onDelete,
   onErEntity, onErMode, onModulesLayout, onPathChange, onTcFields, openEr, openFillPlan, openModules,
@@ -452,6 +541,8 @@ const preBakeRisks = computed(() => {
   }
   if (needsDomainAck.value) {
     lines.push('置信度偏低或通用壳 · 勾选「已人工核域」后确认。')
+  } else if (matchEvidence.value.downgradeKind === 'dual_path') {
+    lines.push('规则已改用通用壳：请看说明再确认。只做一条请解锁改域。')
   }
   return lines
 })

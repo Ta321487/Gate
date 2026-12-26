@@ -951,9 +951,39 @@ def reconcile_match(
     return primary, dom, arches, notes
 
 
+# reconcile_match 写进 hits 的两句。有这两句，通用壳是规则结果；没有就还没判死。
+_GENERIC_UNION_MARKS = (
+    "已改用通用壳以保住开题全部主路径",
+    "撑不起当前行为，已改用通用壳",
+)
+
+
+def generic_union_decided(hits: list[str] | None) -> bool:
+    """行业皮盖不住主路径、已按规则改用通用壳。其它落通用壳不算判死。"""
+    for h in hits or []:
+        if isinstance(h, str) and any(mark in h for mark in _GENERIC_UNION_MARKS):
+            return True
+    return False
+
+
 def match_warnings_from_hits(hits: list[str] | None) -> list[str]:
     """从命中列表抽出给人看的匹配提示。"""
     return [h for h in (hits or []) if isinstance(h, str) and h.startswith("提示：")]
+
+
+# reconcile_match 写成这两句，才表示通用壳是规则结论，不是没匹配上。
+_GENERIC_UNION_MARKS = (
+    "已改用通用壳以保住开题全部主路径",
+    "撑不起当前行为，已改用通用壳",
+)
+
+
+def generic_union_decided(hits: list[str] | None) -> bool:
+    """行业皮盖不住主路径、已按规则改用通用壳。其它落通用壳仍算没判死。"""
+    for h in hits or []:
+        if isinstance(h, str) and any(mark in h for mark in _GENERIC_UNION_MARKS):
+            return True
+    return False
 
 
 # 开题里「要做什么」优先于综述噪声；标题词表见 proposal_lexicon

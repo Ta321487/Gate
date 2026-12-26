@@ -59,6 +59,15 @@ def _detail(p: Project) -> ProjectDetail:
     d = ProjectDetail.model_validate(p)
     d.theme = normalize_theme(p.theme or "", p.domain)
     d.delivery_mark = project_svc.normalize_delivery_mark(getattr(p, "delivery_mark", None))
+    # 匹配证据分栏：只读派生，不进库、不改分。页面据此区分「壳能接」与「域对上」。
+    try:
+        from app.bake.match_evidence import build_match_evidence
+
+        _evidence = build_match_evidence(d.spec)
+        if _evidence:
+            d.spec = {**(d.spec or {}), "match_evidence": _evidence}
+    except Exception:  # noqa: BLE001 - 证据栏失败不影响详情
+        pass
     generating = p.status == ProjectStatus.generating.value
     # P10：详情 GET 只读投影 — zip_stale / workspace hash 走缓存，禁止每次读全树。
     # 下载 / 验圈 / delivery-review GET 仍现场核验（见各写路径）。

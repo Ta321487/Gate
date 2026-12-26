@@ -27,6 +27,7 @@ from app.bake.catalog import (
     TYPE_PAIRINGS,
     build_spec,
     pick_theme,
+    generic_union_decided,
     match_text,
     normalize_password_hash,
     normalize_theme,
@@ -48,13 +49,24 @@ from app.services.proposal import load_merged_proposal_text, summarize_proposal
 logger = logging.getLogger(__name__)
 
 
-def needs_domain_ack(*, confidence: float | None, domain: str | None) -> bool:
-    """低置信（<0.75）或 DOM-GENERIC → 确认前须勾「已人工核域」。"""
+def needs_domain_ack(
+    *,
+    confidence: float | None,
+    domain: str | None,
+    hits: list | None = None,
+) -> bool:
+    """低置信（<0.75）或没判死的通用壳 → 确认前须勾「已人工核域」。
+
+    只有 reconcile 写明「行业皮盖不住、已改用通用壳」时，人看说明再确认即可。
+    关键词曾经对上某个域、最后却落到通用壳，本身不算判死。
+    """
     try:
         conf = float(confidence if confidence is not None else 0)
     except (TypeError, ValueError):
         conf = 0.0
-    return conf < 0.75 or str(domain or "") == "DOM-GENERIC"
+    if str(domain or "") == "DOM-GENERIC":
+        return not generic_union_decided(hits)
+    return conf < 0.75
 
 
 def _next_id() -> str:
@@ -134,13 +146,16 @@ async def create_from_uploads(
         pid = _next_id() + f"-{total_size % 97}"
 
     llm_rt = None
+    llm_reason = ""
     try:
         from app.llm.runtime import load_llm_runtime
 
         llm_rt = await load_llm_runtime(db)
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         llm_rt = None
+        llm_reason = f"模型运行时就绪失败（{type(exc).__name__}）"
 
+    used_llm = False
     if llm_rt is not None and llm_rt.configured:
         try:
             from app.llm.agents import run_match_agent
@@ -148,8 +163,15 @@ async def create_from_uploads(
             matched = await run_match_agent(
                 db, llm_rt, project_id=pid, raw_text=match_body, keyword=matched
             )
-        except Exception:  # noqa: BLE001
-            pass
+            used_llm = str(matched.match_source or "") == "llm"
+            if not used_llm:
+                llm_reason = "模型未给出可用结论，已回退关键词"
+        except Exception as exc:  # noqa: BLE001
+            llm_reason = f"模型调用失败（{type(exc).__name__}），已回退关键词"
+    elif llm_rt is not None:
+        llm_reason = "未配置可用模型，本次为关键词匹配"
+    else:
+        llm_reason = "模型运行时不可用，本次为关键词匹配"
 
     hits = list(matched.hits or [])
     for tip in weak_tips:
@@ -167,6 +189,12 @@ async def create_from_uploads(
         ),
     }
     match_meta["zip_name"] = zip_download_name(match_meta["delivery_slug"], pid)
+    # 降级留痕：模型没生效时说明原因，页面不得把关键词兜底当成大模型推荐
+    if not used_llm:
+        match_meta["fallback"] = {
+            "used_llm": False,
+            "reason": str(llm_reason or "关键词匹配")[:200],
+        }
 
     stack = scan_stack(matched.title, match_body)
     persistence = normalize_persistence(stack.get("persistence"))
@@ -680,9 +708,12 @@ async def update_match(db: AsyncSession, project: Project, body) -> Project:
                     "开题未写清主路径入口，请解锁选择入口，或勾选「主路径已核对」后再确认"
                 )
         # 低置信 / 通用壳：强制「已人工核域」（照抄 path_ack；不禁用确认按钮）
+        _spec = project.spec if isinstance(project.spec, dict) else {}
+        _hits = _spec.get("hits") if isinstance(_spec.get("hits"), list) else []
         if needs_domain_ack(
             confidence=getattr(project, "confidence", None),
             domain=getattr(project, "domain", None),
+            hits=_hits,
         ) and not getattr(body, "ack_domain_review", None):
             raise ValueError(
                 "匹配置信度偏低或为通用壳，请勾选「已人工核域」后再确认"

@@ -404,6 +404,7 @@ const actIndex = ref(0)
 const actSelectedIds = ref([])
 const classSvgSource = ref('')
 const classMeta = ref(null)
+const classGeomHealth = ref(null)
 const classLayoutKey = ref(0)
 const classDisplayMode = ref('sample')
 const classDisplayModes = computed(() => classMeta.value?.display_modes || [
@@ -815,11 +816,13 @@ const recommendedArchesText = computed(() => {
   return labels.join(' + ')
 })
 const displayConf = computed(() => (deviant.value ? 0.41 : (p.value?.confidence || 0)))
-/** 低置信 / 通用壳：确认前须勾「已人工核域」（阈值 0.75，与后端 needs_domain_ack 对齐） */
+/** 低置信 / 没判死的通用壳：确认前须勾「已人工核域」。
+ *  只有命中里写了「已改用通用壳」才免勾，人看说明再确认。 */
 const needsDomainAck = computed(() => {
   const conf = Number(displayConf.value ?? 1)
   const dom = form.domain || p.value?.domain || ''
-  return conf < 0.75 || dom === 'DOM-GENERIC'
+  if (dom === 'DOM-GENERIC') return matchEvidence.value.downgradeKind !== 'dual_path'
+  return conf < 0.75
 })
 const matchPillClass = computed(() => {
   if (deviant.value) return 'pill-red'
@@ -1202,6 +1205,13 @@ const matchSourceLabel = computed(() => {
   if (s === 'keyword') return '关键词'
   return ''
 })
+/** 匹配降级留痕：模型没生效时说明原因，避免把关键词兜底当成大模型推荐 */
+const matchFallback = computed(() => {
+  const f = matchMeta.value?.fallback
+  if (!f || typeof f !== 'object') return { active: false, reason: '' }
+  const reason = String(f.reason || '').trim()
+  return { active: Boolean(reason), reason }
+})
 const matchAltsText = computed(() => {
   const alts = matchMeta.value?.alts
   if (!Array.isArray(alts) || !alts.length) return ''
@@ -1212,6 +1222,133 @@ const matchAltsText = computed(() => {
       return c ? `${label}(${c})` : label
     })
     .join('；')
+})
+/** 后端只读派生：把「壳的词」和「域的词」分开，避免把壳能接当成域对上 */
+const matchEvidence = computed(() => {
+  const ev = p.value?.spec?.match_evidence
+  const pick = (k) => (Array.isArray(ev?.[k]) ? ev[k].filter((s) => typeof s === 'string') : [])
+  if (!ev || typeof ev !== 'object') {
+    return { domainHits: [], archHits: [], foreignHits: [], otherHits: [], foreignDomains: [], foreignTop: '', keywordDomain: '', keywordArch: '', downgradeKind: '', decisionNote: '', altDomains: [], altCount: 0, sameDomainOnly: false, shellOnly: false, archLabel: '', known: false }
+  }
+  const fdom = Array.isArray(ev.foreign_domains)
+    ? ev.foreign_domains.filter((r) => r && typeof r === 'object')
+    : []
+  return {
+    domainHits: pick('domain_hits'),
+    archHits: pick('arch_hits'),
+    foreignHits: pick('foreign_hits'),
+    otherHits: pick('other_hits'),
+    foreignDomains: fdom,
+    foreignTop: typeof ev.foreign_top === 'string' ? ev.foreign_top : '',
+    keywordDomain: typeof ev.keyword_domain === 'string' ? ev.keyword_domain : '',
+    keywordArch: typeof ev.keyword_arch === 'string' ? ev.keyword_arch : '',
+    downgradeKind: typeof ev.downgrade_kind === 'string' ? ev.downgrade_kind : '',
+    decisionNote: typeof ev.decision_note === 'string' ? ev.decision_note : '',
+    altDomains: pick('alt_domains'),
+    altCount: Number(ev.alt_count || 0),
+    sameDomainOnly: Boolean(ev.alts_same_domain_only),
+    shellOnly: Boolean(ev.domain_evidence_only_shell),
+    archLabel: typeof ev.arch_label === 'string' ? ev.arch_label : '',
+    known: true,
+  }
+})
+/** 证据构成：领域 / 形态 / 他域 / 未计入 的条数占比，用于替代单一置信度条 */
+const evidenceTotal = computed(
+  () =>
+    matchEvidence.value.domainHits.length
+    + matchEvidence.value.archHits.length
+    + matchEvidence.value.foreignHits.length
+    + matchEvidence.value.otherHits.length,
+)
+const evidencePct = computed(() => {
+  const t = evidenceTotal.value || 1
+  return {
+    domain: (matchEvidence.value.domainHits.length / t) * 100,
+    arch: (matchEvidence.value.archHits.length / t) * 100,
+    foreign: (matchEvidence.value.foreignHits.length / t) * 100,
+    other: (matchEvidence.value.otherHits.length / t) * 100,
+  }
+})
+/** 依据主数字：本域证据为主；双主路径降级单子本域必为 0，改用他域（领域侧）计数 */
+const evidenceLead = computed(() => {
+  const ev = matchEvidence.value
+  if (ev.downgradeKind === 'dual_path') return ev.foreignHits.length
+  return ev.domainHits.length
+})
+const evidenceLeadTag = computed(() =>
+  matchEvidence.value.downgradeKind === 'dual_path' ? '他域' : '',
+)
+/** 单子结论：一句判词 + 依据 + 该做什么（确定式；同材料必同结论） */
+const matchVerdict = computed(() => {
+  const ev = matchEvidence.value
+  const dom = String(p.value?.domain || form.domain || '')
+  const recDom = String(p.value?.recommended_domain || dom || '推荐域')
+  // 只有规则原文写了「已改用通用壳」才免勾核域。人看这句话再确认。
+  if (ev.downgradeKind === 'dual_path') {
+    const from = ev.keywordDomain || '原领域'
+    return {
+      tone: 'ok',
+      color: 'var(--green)',
+      title: '通用壳 · 规则已保住主路径',
+      why: ev.decisionNote || '行业皮盖不住开题里的另一条主路径，已改用通用壳。',
+      action: `请看清上面这句话再确认。只做其中一条时，解锁改回 ${from}。`,
+    }
+  }
+  if (dom === 'DOM-GENERIC' || recDom === 'DOM-GENERIC') {
+    const top = Array.isArray(ev.foreignDomains) ? ev.foreignDomains[0] : null
+    if (top && Number(top.count) >= 2) {
+      return {
+        tone: 'warn',
+        color: 'var(--amber)',
+        title: `落通用壳 · 材料指向 ${top.domain}`,
+        why: `${top.count} 项行业锚点属于「${top.label}」（${top.domain}）：${(top.words || []).join(' / ')}，当前推荐域是通用壳。`,
+        action: `解锁后二选一：改域为 ${top.domain}，或保留通用壳保多主路径并集；定完再勾「已人工核域」确认。`,
+      }
+    }
+    return {
+      tone: 'warn',
+      color: 'var(--amber)',
+      title: '落通用壳 · 须指定领域',
+      why: '推荐域是通用壳，只能出通用增删改查，行业能力不成立。',
+      action: '解锁后在「领域」里指定具体域；拿不准先比下方备选。',
+    }
+  }
+  if (!ev.known) {
+    return {
+      tone: 'muted',
+      color: 'rgba(140,140,140,.8)',
+      title: '无匹配证据 · 需重跑匹配',
+      why: '本单没有命中记录，判定无依据（多为早期建项或匹配未落库）。',
+      action: '回材料页重跑匹配，再回来确认。',
+    }
+  }
+  const d = ev.domainHits.length
+  const a = ev.archHits.length
+  if (d >= 2) {
+    return {
+      tone: 'ok',
+      color: 'var(--green)',
+      title: `域对上 · ${recDom}`,
+      why: `${d} 项领域锚点命中：${ev.domainHits.join(' / ')}。`,
+      action: '核对角色与主路径后勾选确认，可按推荐出包。',
+    }
+  }
+  if (d === 1) {
+    return {
+      tone: 'warn',
+      color: 'var(--amber)',
+      title: '域存疑 · 需人工核域',
+      why: `仅 1 项领域锚点命中：${ev.domainHits[0]}；另有 ${a} 项仅流程形态。`,
+      action: '解锁核对领域，确认无误后勾「已人工核域」再生成。',
+    }
+  }
+  return {
+    tone: 'warn',
+    color: 'var(--amber)',
+    title: '仅形态对上 · 领域待定',
+    why: `没有领域锚点命中，${a} 项证据全部来自流程形态（${ev.archLabel || '流程'}）。`,
+    action: '须人工指定领域，不能按推荐直接出包。',
+  }
 })
 /** 统一登录无身份选择时不展示身份控件样式，避免文案打架 */
 const authEntryDisplay = computed(() => {
@@ -2945,6 +3082,7 @@ async function openClasses() {
       display: classDisplayMode.value,
       force: true,
     })
+    classGeomHealth.value = classMeta.value?.geom_health || null
     classSvgSource.value = svgFromPack(classMeta.value)
     classLayoutKey.value += 1
     showClasses.value = true
@@ -2963,6 +3101,7 @@ async function reloadClassSvg() {
       display: classDisplayMode.value,
       force: true,
     })
+    classGeomHealth.value = classMeta.value?.geom_health || null
     classSvgSource.value = svgFromPack(classMeta.value)
     classLayoutKey.value += 1
   } catch {
@@ -2979,18 +3118,20 @@ async function onClassDisplayMode(mode) {
   await reloadClassSvg()
 }
 
-async function saveClassLayout(layout) {
+async function saveClassLayout(payload) {
+  const layout = payload && payload.layout ? payload.layout : payload
+  const routes = payload && Array.isArray(payload.routes) ? payload.routes : null
   if (!p.value || !layout || typeof layout !== 'object' || classLoading.value) return
   classLoading.value = true
   try {
-    // 落盘后回拉 SVG（不 remount，保留缩放/平移）；后端按新坐标零交叉重选折线
-    await api.putClassesLayout(p.value.id, {
+    // 落盘框位和当时的折线。画面保持松手时的样子，只刷新这一页有没有交叉。
+    const saved = await api.putClassesLayout(p.value.id, {
       layout,
+      routes,
       reset: false,
       display_mode: classDisplayMode.value,
     })
-    classMeta.value = await api.getClasses(p.value.id, { display: classDisplayMode.value })
-    classSvgSource.value = svgFromPack(classMeta.value)
+    if (saved?.geom_health) classGeomHealth.value = saved.geom_health
   } catch {
     /* api 拦截器已提示 */
   } finally {
@@ -3004,6 +3145,7 @@ async function resetClassLayout() {
   try {
     await api.putClassesLayout(p.value.id, { layout: {}, reset: true })
     classMeta.value = await api.getClasses(p.value.id, { display: classDisplayMode.value })
+    classGeomHealth.value = classMeta.value?.geom_health || null
     classSvgSource.value = svgFromPack(classMeta.value)
     classLayoutKey.value += 1
     message.success('已恢复自动排版')
@@ -3800,6 +3942,7 @@ onUnmounted(() => {
     classLayoutKey,
     classLoading,
     classMeta,
+    classGeomHealth,
     classSvgSource,
     classDisplayMode,
     classDisplayModes,
@@ -3942,10 +4085,17 @@ onUnmounted(() => {
     markDelivery,
     matchAltsText,
     matchBusy,
+    matchEvidence,
+    matchFallback,
+    evidencePct,
+    evidenceTotal,
+    evidenceLead,
+    evidenceLeadTag,
     matchMeta,
     matchPath,
     matchPillClass,
     matchPillText,
+    matchVerdict,
     matchSourceLabel,
     matchWarnings,
     modDownloadBase,

@@ -101,6 +101,20 @@ class MatchPathAxesTests(unittest.TestCase):
 
         self.assertTrue(needs_domain_ack(confidence=0.74, domain="DOM-LIBRARY"))
         self.assertTrue(needs_domain_ack(confidence=0.99, domain="DOM-GENERIC"))
+        self.assertTrue(
+            needs_domain_ack(
+                confidence=0.4,
+                domain="DOM-GENERIC",
+                hits=["提示：关键词曾经是图书，但没有写成改用通用壳"],
+            )
+        )
+        self.assertFalse(
+            needs_domain_ack(
+                confidence=0.4,
+                domain="DOM-GENERIC",
+                hits=["提示：若保留「图书借阅」将丢掉交易；已改用通用壳以保住开题全部主路径（行为优先于行业皮）。"],
+            )
+        )
         self.assertFalse(needs_domain_ack(confidence=0.75, domain="DOM-LIBRARY"))
         self.assertFalse(needs_domain_ack(confidence=0.9, domain="DOM-SHOP"))
 
