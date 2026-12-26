@@ -17,9 +17,9 @@
     <div class="help-toolbar">
       <n-input
         v-model:value="query"
+        class="help-filter"
         clearable
         placeholder="过滤卡片或术语…（如：领域、皮、第一次出单、状态话术）"
-        style="max-width:360px"
       />
       <nav v-if="!qNorm" class="help-toc" aria-label="章节目录">
         <a

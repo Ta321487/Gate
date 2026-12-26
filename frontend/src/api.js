@@ -399,8 +399,12 @@ export const api = {
   saveGemini: (body) => http.put('/gemini', body),
   testGemini: () => http.post('/gemini/test'),
   unsplash: () => http.get('/unsplash'),
+  unsplashVault: (kind) => http.get(`/unsplash/vault/${kind}`),
+  unsplashVaultDelete: (kind, names) =>
+    http.delete(`/unsplash/vault/${kind}`, { data: { names } }),
   testUnsplash: () => http.post('/unsplash/test'),
   system: () => http.get('/system'),
+  changelog: (limit = 2000) => http.get('/system/changelog', { params: { limit } }),
   freePorts: () => http.post('/system/free-ports'),
   systemCache: () => http.get('/system/cache'),
   purgeSystemCache: () => http.post('/system/cache/purge', null, HEAVY_OPTS),
@@ -525,6 +529,8 @@ export const api = {
   diagramVerbsGaps: (params) => http.get('/system/diagram-verbs/gaps', { params, timeout: 60000 }),
   diagramVerbsUpsert: (body) => http.put('/system/diagram-verbs', body),
   diagramVerbsDelete: (id) => http.delete(`/system/diagram-verbs/${id}`),
+  laneWordUpsert: (body) => http.put('/system/diagram-verbs/lane-words', body),
+  laneWordDelete: (id) => http.delete(`/system/diagram-verbs/lane-words/${id}`),
   usecaseFlows: (params) => http.get('/system/usecase-flows', { params }),
   usecaseFlowsMeta: () => http.get('/system/usecase-flows/meta', { timeout: 60000 }),
   usecaseFlowsMigrate: () => http.post('/system/usecase-flows/migrate'),
@@ -556,6 +562,9 @@ export const api = {
       ...HEAVY_OPTS,
     }),
   thesisAbsorbPatch: (id, body) => http.patch(`/system/thesis-absorb/${id}`, body),
+  /** 试匹配：用终稿源文件在工厂真建一个非正式项目，回读 bake 结论 */
+  thesisAbsorbTrial: (id) =>
+    http.post(`/system/thesis-absorb/${id}/trial`, null, { ...HEAVY_OPTS }),
   thesisAbsorbFeed: (id) => http.post(`/system/thesis-absorb/${id}/feed`),
   thesisAbsorbDelete: (id) => http.delete(`/system/thesis-absorb/${id}`),
   addonSuggest: (params) => http.get('/system/addon-suggest', { params }),

@@ -2,6 +2,7 @@
   <div class="row asset-desk-actions" style="gap:8px;flex-wrap:wrap">
     <n-button
       size="small"
+      quaternary
       :loading="gapLoading"
       :disabled="checkDisabled"
       @click="$emit('check')"
@@ -11,6 +12,7 @@
     <slot name="extra" />
     <n-button
       size="small"
+      quaternary
       :loading="migrating"
       title="仅追加缺失项，不覆盖已有记录"
       @click="$emit('migrate')"

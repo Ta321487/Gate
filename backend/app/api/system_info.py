@@ -180,6 +180,64 @@ async def system_info(db: AsyncSession = Depends(get_db)):
     )
 
 
+def read_changelog(limit: int = 80) -> dict:
+    """本机仓库提交说明。帮助页不承担这件事。"""
+    from app.core.config import ROOT
+
+    limit = max(1, min(int(limit or 2000), 2000))
+    root = str(ROOT)
+    try:
+        log = subprocess.run(
+            [
+                "git", "-C", root, "log", f"-n{limit}",
+                "--since=400 days ago",
+                "--date=short", "--pretty=format:%ad%x09%s",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {"ok": False, "error": str(exc)[:200], "items": [], "dirty": 0, "limit": limit}
+    if log.returncode != 0:
+        err = (log.stderr or log.stdout or "").strip().splitlines()
+        return {
+            "ok": False,
+            "error": (err[-1] if err else "git log 失败")[:200],
+            "items": [],
+            "dirty": 0,
+            "limit": limit,
+        }
+    items = []
+    for line in (log.stdout or "").splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            continue
+        items.append({"date": parts[0], "subject": parts[1]})
+    dirty = 0
+    try:
+        status = subprocess.run(
+            ["git", "-C", root, "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if status.returncode == 0:
+            dirty = sum(1 for line in (status.stdout or "").splitlines() if line.strip())
+    except (OSError, subprocess.TimeoutExpired):
+        dirty = 0
+    return {"ok": True, "items": items, "dirty": dirty, "limit": limit}
+
+
+@router.get("/system/changelog", tags=["系统"], summary="本机 git 提交（更新日志）")
+async def system_changelog(limit: int = 2000):
+    return await asyncio.to_thread(read_changelog, limit)
+
+
 @router.get("/system/layout-gate", response_model=ApiOk, tags=["系统"], summary="起包前布局检查摘要")
 async def system_layout_gate():
     """基线台账对账与结构契约摘要。全表视觉检测不在本接口执行，见返回字段 smoke。"""

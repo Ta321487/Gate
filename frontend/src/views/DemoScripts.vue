@@ -21,23 +21,15 @@
 
     <PageSkeleton v-if="!booted" variant="dashboard" :rows="4" />
     <template v-else>
-      <div class="stats mb-12" style="grid-template-columns:repeat(2,1fr);max-width:360px">
-        <div class="stat">
-          <div class="label">步骤</div>
-          <div class="value">{{ total }}</div>
-        </div>
-        <div class="stat">
-          <div class="label">待补</div>
-          <div class="value" :class="{ bad: gapsScanned && gapCount > 0 }">{{ gapStatDisplay(gapsScanned, gapCount) }}</div>
-        </div>
-      </div>
-
-      <n-tabs v-model:value="mainTab" type="line" size="small" class="mb-12">
+      <n-tabs v-model:value="mainTab" type="line" size="small" class="asset-rail">
         <n-tab-pane name="entries" tab="步骤" />
         <n-tab-pane name="gaps" tab="待补" />
       </n-tabs>
 
-      <div v-show="mainTab === 'entries'" class="panel panel-quiet">
+      <div class="detail-stage-body">
+        <p class="small muted asset-desk-meta">步骤 {{ total }} · 待补 {{ gapStatDisplay(gapsScanned, gapCount) }}</p>
+
+      <div v-show="mainTab === 'entries'" class="asset-pane">
         <div class="panel-hd">
           <div class="row asset-desk-filter-row">
             <n-select
@@ -69,7 +61,7 @@
               style="width:180px"
               @keyup.enter="reloadFromTop"
             />
-            <n-button size="small" @click="reloadFromTop">查询</n-button>
+            <n-button size="small" quaternary @click="reloadFromTop">查询</n-button>
           </div>
         </div>
         <div class="panel-bd">
@@ -137,7 +129,7 @@
         </div>
       </div>
 
-      <div v-show="mainTab === 'gaps'" class="panel panel-quiet">
+      <div v-show="mainTab === 'gaps'" class="asset-pane">
         <div class="panel-hd">
           <div class="row asset-desk-filter-row" style="align-items:center">
             <n-select
@@ -187,6 +179,7 @@
             </div>
           </template>
         </div>
+      </div>
       </div>
     </template>
 
@@ -277,7 +270,7 @@
           </n-form-item>
           <p class="small muted">{{ formHint }}</p>
           <div class="row" style="gap:8px;justify-content:flex-end">
-            <n-button size="small" @click="closeDrawer">退出编辑</n-button>
+            <n-button size="small" quaternary @click="closeDrawer">退出编辑</n-button>
             <n-button size="small" type="primary" :loading="saving" @click="save">保存</n-button>
           </div>
         </div>

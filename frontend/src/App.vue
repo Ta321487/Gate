@@ -118,6 +118,12 @@
             <button
               type="button"
               class="theme-toggle"
+              title="本机 git 提交，不是帮助文档"
+              @click="openChangelog"
+            >更新日志</button>
+            <button
+              type="button"
+              class="theme-toggle"
               :title="isDark ? '切换日间模式' : '切换夜间模式'"
               @click="toggleTheme"
             >
@@ -128,6 +134,77 @@
         <div class="content">
           <router-view />
         </div>
+        <n-drawer v-model:show="changelogOpen" :width="440" placement="right">
+          <n-drawer-content title="更新日志" closable>
+            <p v-if="changelogError" class="small">{{ changelogError }}</p>
+            <ContentLoading v-else-if="changelogLoading" compact :rows="4" />
+            <template v-else>
+              <div class="changelog-cal">
+                <div class="changelog-cal-hd">
+                  <button v-if="changelogView !== 'year'" type="button" class="changelog-nav" :disabled="!canShift(-1)" @click="shiftCal(-1)">‹</button>
+                  <span v-else class="changelog-nav" />
+                  <div class="changelog-cal-title">
+                    <button v-if="changelogView === 'day'" type="button" @click="changelogView = 'month'">{{ monthName(viewMonth) }}</button>
+                    <button v-if="changelogView !== 'year'" type="button" @click="changelogView = 'year'">{{ viewYear }}</button>
+                    <span v-else>选择年份</span>
+                  </div>
+                  <button v-if="changelogView !== 'year'" type="button" class="changelog-nav" :disabled="!canShift(1)" @click="shiftCal(1)">›</button>
+                  <span v-else class="changelog-nav" />
+                </div>
+                <div v-if="changelogView === 'year'" class="changelog-pick years">
+                  <button
+                    v-for="y in yearChoices"
+                    :key="y"
+                    type="button"
+                    :class="{ on: y === viewYear }"
+                    @click="pickYear(y)"
+                  >{{ y }}</button>
+                </div>
+                <div v-else-if="changelogView === 'month'" class="changelog-pick">
+                  <button
+                    v-for="m in 12"
+                    :key="m"
+                    type="button"
+                    :disabled="!monthAllowed(viewYear, m)"
+                    :class="{ on: m === viewMonth }"
+                    @click="pickMonth(m)"
+                  >{{ monthName(m) }}</button>
+                </div>
+                <template v-else>
+                  <div class="changelog-week">
+                    <span v-for="w in weekNames" :key="w">{{ w }}</span>
+                  </div>
+                  <div class="changelog-days">
+                    <button
+                      v-for="(cell, i) in dayCells"
+                      :key="i"
+                      type="button"
+                      class="changelog-day-btn"
+                      :disabled="!cell"
+                      :class="{ on: cell && isSelectedDay(cell), today: cell && isToday(cell) }"
+                      @click="cell && pickDay(cell)"
+                    >
+                      <template v-if="cell">
+                        {{ cell }}
+                        <i v-if="hasChangelog(viewYear, viewMonth, cell)" />
+                      </template>
+                    </button>
+                  </div>
+                </template>
+              </div>
+              <div v-if="changelogView === 'day'" class="changelog-day">
+                <h3>{{ changelogDayLabel }}</h3>
+                <p v-if="viewedMonthHasNotes && !changelogDayNotes.length" class="small muted">这一天没有更新。</p>
+                <ul v-else>
+                  <li v-for="(note, i) in changelogDayNotes" :key="i">{{ note }}</li>
+                </ul>
+              </div>
+              <p v-if="changelogView === 'day' && changelogDirty" class="small muted changelog-dirty">
+                另有 {{ changelogDirty }} 个文件还没提交。
+              </p>
+            </template>
+          </n-drawer-content>
+        </n-drawer>
       </div>
     </div>
   </n-config-provider>
@@ -137,6 +214,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { zhCN, dateZhCN } from 'naive-ui'
+import { api } from './api'
+import ContentLoading from './components/ContentLoading.vue'
 import { detailCrumb } from './opsShared'
 import {
   ACCENT_PRESETS,
@@ -156,6 +235,196 @@ function accentSwatch(preset) {
 const route = useRoute()
 const router = useRouter()
 const navOpen = ref(false)
+const changelogOpen = ref(false)
+const changelogLoading = ref(false)
+const changelogError = ref('')
+const changelogItems = ref([])
+const changelogDirty = ref(0)
+const changelogDay = ref(Date.now())
+const changelogView = ref('day')
+const viewYear = ref(new Date().getFullYear())
+const viewMonth = ref(new Date().getMonth() + 1)
+const weekNames = ['一', '二', '三', '四', '五', '六', '日']
+const monthNames = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月']
+
+function monthName(m) {
+  return monthNames[m - 1]
+}
+
+const changelogClock = ref(Date.now())
+
+function calendarBounds() {
+  const now = new Date(changelogClock.value)
+  return {
+    now,
+    max: (now.getFullYear() + 1) * 12 + 11,
+    min: 2025 * 12,
+  }
+}
+
+function monthIndex(year, month) {
+  return year * 12 + (month - 1)
+}
+
+function monthAllowed(year, month) {
+  const { min, max } = calendarBounds()
+  const index = monthIndex(year, month)
+  return index >= min && index <= max
+}
+
+const yearChoices = computed(() => {
+  const { min, max } = calendarBounds()
+  const years = []
+  for (let y = Math.floor(min / 12); y <= Math.floor(max / 12); y += 1) years.push(y)
+  return years
+})
+
+function syncViewFromDay() {
+  const d = new Date(changelogDay.value)
+  viewYear.value = d.getFullYear()
+  viewMonth.value = d.getMonth() + 1
+}
+
+const dayCells = computed(() => {
+  const first = new Date(viewYear.value, viewMonth.value - 1, 1)
+  const lead = (first.getDay() + 6) % 7
+  const count = new Date(viewYear.value, viewMonth.value, 0).getDate()
+  const cells = Array(lead).fill(0)
+  for (let day = 1; day <= count; day += 1) cells.push(day)
+  while (cells.length % 7) cells.push(0)
+  return cells
+})
+
+function canShift(delta) {
+  if (changelogView.value === 'year') return false
+  if (changelogView.value === 'month') {
+    const next = viewYear.value + delta
+    return yearChoices.value.includes(next)
+  }
+  return monthAllowed(
+    viewYear.value + Math.floor((viewMonth.value - 1 + delta) / 12),
+    ((viewMonth.value - 1 + delta) % 12 + 12) % 12 + 1,
+  )
+}
+
+function latestDayInView() {
+  const prefix = `${viewYear.value}-${String(viewMonth.value).padStart(2, '0')}-`
+  const dates = Object.keys(changelogByDate.value).filter((day) => day.startsWith(prefix)).sort()
+  return dates.length ? dates[dates.length - 1] : ''
+}
+
+function focusViewMonth() {
+  const hit = latestDayInView()
+  if (!hit) {
+    changelogDay.value = new Date(viewYear.value, viewMonth.value - 1, 1).getTime()
+    return
+  }
+  const [y, m, d] = hit.split('-').map(Number)
+  changelogDay.value = new Date(y, m - 1, d).getTime()
+}
+
+function shiftCal(delta) {
+  if (!canShift(delta)) return
+  if (changelogView.value === 'month') {
+    viewYear.value += delta
+    return
+  }
+  const index = monthIndex(viewYear.value, viewMonth.value) + delta
+  viewYear.value = Math.floor(index / 12)
+  viewMonth.value = (index % 12) + 1
+  focusViewMonth()
+}
+
+function pickYear(year) {
+  viewYear.value = year
+  if (!monthAllowed(year, viewMonth.value)) {
+    const now = new Date(changelogClock.value)
+    viewMonth.value = year === now.getFullYear() ? now.getMonth() + 1 : (year > now.getFullYear() ? 1 : 12)
+  }
+  changelogView.value = 'month'
+}
+
+function pickMonth(month) {
+  if (!monthAllowed(viewYear.value, month)) return
+  viewMonth.value = month
+  changelogView.value = 'day'
+  focusViewMonth()
+}
+
+function pickDay(day) {
+  changelogDay.value = new Date(viewYear.value, viewMonth.value - 1, day).getTime()
+}
+
+function isSelectedDay(day) {
+  const d = new Date(changelogDay.value)
+  return d.getFullYear() === viewYear.value && d.getMonth() + 1 === viewMonth.value && d.getDate() === day
+}
+
+function isToday(day) {
+  const now = new Date(changelogClock.value)
+  return now.getFullYear() === viewYear.value
+    && now.getMonth() + 1 === viewMonth.value
+    && now.getDate() === day
+}
+
+function ymd(year, month, date) {
+  return `${year}-${String(month).padStart(2, '0')}-${String(date).padStart(2, '0')}`
+}
+
+function ymdFromTs(ts) {
+  const d = new Date(ts)
+  return ymd(d.getFullYear(), d.getMonth() + 1, d.getDate())
+}
+
+const changelogByDate = computed(() => {
+  const map = {}
+  for (const item of changelogItems.value) {
+    if (!map[item.date]) map[item.date] = []
+    map[item.date].push(item.subject)
+  }
+  return map
+})
+
+function hasChangelog(year, month, date) {
+  return !!changelogByDate.value[ymd(year, month, date)]
+}
+
+const changelogDayNotes = computed(() => changelogByDate.value[ymdFromTs(changelogDay.value)] || [])
+
+const viewedMonthHasNotes = computed(() => !!latestDayInView())
+
+const changelogDayLabel = computed(() => {
+  if (!viewedMonthHasNotes.value) return `${monthName(viewMonth.value)}没有更新`
+  const d = new Date(changelogDay.value)
+  const n = changelogDayNotes.value.length
+  const head = `${d.getMonth() + 1}月${d.getDate()}日`
+  return n ? `${head} · ${n} 条` : head
+})
+
+async function openChangelog() {
+  changelogClock.value = Date.now()
+  changelogOpen.value = true
+  changelogLoading.value = true
+  changelogError.value = ''
+  try {
+    const res = await api.changelog()
+    changelogItems.value = res.items || []
+    changelogDirty.value = res.dirty || 0
+    const latest = changelogItems.value[0]?.date
+    if (latest) {
+      const [y, m, day] = latest.split('-').map(Number)
+      changelogDay.value = new Date(y, m - 1, day).getTime()
+    }
+    changelogView.value = 'day'
+    syncViewFromDay()
+    if (res.ok === false) changelogError.value = res.error || '读不到提交记录'
+  } catch (err) {
+    changelogItems.value = []
+    changelogError.value = err?.message || '读不到提交记录'
+  } finally {
+    changelogLoading.value = false
+  }
+}
 
 const assetGroups = [
   {

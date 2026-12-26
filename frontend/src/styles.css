@@ -408,6 +408,117 @@ button.nav-item {
   border-color: color-mix(in srgb, var(--teal) 45%, var(--line));
   color: var(--teal-deep);
 }
+.changelog-cal { margin-bottom: 12px; }
+.changelog-cal-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.changelog-cal-title { display: flex; gap: 8px; }
+.changelog-cal-title button,
+.changelog-nav,
+.changelog-pick button,
+.changelog-day-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.changelog-cal-title button {
+  font-size: 15px;
+  font-weight: 600;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.changelog-cal-title button:hover,
+.changelog-pick button:hover:not(:disabled),
+.changelog-day-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--teal-soft, #2a9d8f) 55%, transparent);
+}
+.changelog-nav {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  font-size: 18px;
+  line-height: 1;
+}
+.changelog-nav:disabled { opacity: 0.35; cursor: default; }
+.changelog-week,
+.changelog-days,
+.changelog-pick {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+}
+.changelog-pick { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.changelog-pick.years { grid-template-columns: repeat(2, 1fr); }
+.changelog-week span {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 4px 0;
+}
+.changelog-day-btn {
+  position: relative;
+  height: 36px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+.changelog-day-btn:disabled { cursor: default; }
+.changelog-day-btn.on {
+  background: var(--teal);
+  color: #fff;
+}
+.changelog-day-btn.today:not(.on) {
+  box-shadow: inset 0 0 0 1px var(--teal);
+}
+.changelog-day-btn i {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--teal);
+}
+.changelog-day-btn.on i { background: #fff; }
+.changelog-pick button {
+  height: 40px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.changelog-pick button.on { background: var(--teal); color: #fff; }
+.changelog-pick button:disabled { opacity: 0.35; cursor: default; }
+.changelog-day h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.changelog-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.changelog-day li {
+  position: relative;
+  margin: 0 0 8px;
+  padding-left: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.changelog-day li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.55em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.changelog-dirty { margin: 12px 0 0; }
 @media (max-width: 640px) {
   .accent-swatches { gap: 5px; padding: 3px 5px; }
   .accent-swatch { width: 15px; height: 15px; }
@@ -604,6 +715,25 @@ button.nav-item {
 }
 .surface-toolbar .page-desc { margin-bottom: 0; }
 .surface-page .page-title { margin-bottom: 4px; }
+
+/* 资产台与项目详情同一骨架：标题条、页签、一块内容面 */
+.surface-page .asset-rail { margin-bottom: 8px; }
+.surface-page .detail-stage-body {
+  margin-top: 0;
+  min-height: 240px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: none;
+  padding: 14px 16px 16px;
+}
+.surface-page .asset-desk-meta { margin: 0 0 12px; }
+.surface-page .asset-pane .panel-hd {
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+}
+.surface-page .asset-pane .panel-bd { padding: 12px 0 0; }
 
 /* 资产台 Stripe 共用（console-product-surface §3.5）：禁止各页再抄一份表壳 */
 .asset-desk-table-wrap {
@@ -2325,6 +2455,15 @@ table.thesis-three-line tr:first-child td,
   100% { background-position: -100% 0; }
 }
 
+.help-toolbar .help-filter {
+  flex: 1 0 auto;
+  width: 36em;
+  max-width: 100%;
+}
+.help-toolbar .help-filter .n-input__placeholder {
+  text-overflow: clip;
+  white-space: nowrap;
+}
 .help-toolbar {
   position: sticky;
   top: 0;
