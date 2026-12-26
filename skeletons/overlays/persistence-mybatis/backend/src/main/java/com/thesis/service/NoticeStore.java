@@ -1,9 +1,9 @@
 package com.thesis.service;
 
+import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 import com.thesis.config.GeneratedKeyHolder;
 import com.thesis.config.KeyHolder;
-import com.thesis.config.MbSql;
-import com.thesis.config.MybatisSupport;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -15,7 +15,7 @@ import java.util.*;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 /**
- * 基线公告（MySQL sys_notice）— MyBatis MbSql。过期下架 / 强制弹窗 / 简易富文本格式。
+ * 基线公告（MySQL sys_notice）。过期下架 / 强制弹窗 / 简易富文本格式。
  */
 public class NoticeStore {
 

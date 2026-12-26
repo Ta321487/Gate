@@ -1,9 +1,9 @@
 package com.thesis.service;
 
-import com.thesis.config.JdbcSupport;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
-import org.springframework.jdbc.support.KeyHolder;
+import com.thesis.config.JpaSupport;
+import com.thesis.config.JpaDb;
+import com.thesis.config.GeneratedKeyHolder;
+import com.thesis.config.KeyHolder;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -33,6 +33,9 @@ public class AiAssistantStore {
     /** 无关问题固定婉拒 */
     private static final String REPLY_OFF_TOPIC =
             "我只能回答与本系统业务、流程或知识库相关的问题。请换一个与本平台功能有关的问法。";
+    /** 敏感字段拒答（不查业务表、不拼摘录） */
+    private static final String REPLY_SENSITIVE =
+            "本助手不能提供账号口令、密钥、令牌或他人隐私。请只问本站业务相关问题。";
     /** 无 FAQ/业务摘录且无 Key 或补答失败时的回落提示 */
     private static final String REPLY_NO_FAQ =
             "暂时没有匹配到相关说明。可以换个问法，或点上方热门问题试试。";
@@ -43,8 +46,8 @@ public class AiAssistantStore {
      */
     private static volatile boolean replyPolishEnabled = false;
 
-    private static JdbcTemplate db() {
-        return JdbcSupport.jdbc();
+    private static JpaDb db() {
+        return JpaSupport.db();
     }
 
     public static boolean ready() {
@@ -94,7 +97,7 @@ public class AiAssistantStore {
         return t.length() <= max ? t : t.substring(0, max);
     }
 
-    /** 模型照抄摘录或丢掉规格时，改成导购口吻；规格空白不同不算丢失。 */
+    /** 模型照抄摘录或丢掉规格时，改成面向用户的表述；规格空白不同不算丢失。 */
     static String keepCatalogSpecs(String answer, String bizExcerpt) {
         return AiBizContext.keepCatalogSpecs(answer, bizExcerpt);
     }
@@ -293,7 +296,7 @@ public class AiAssistantStore {
         return false;
     }
 
-    /** 问答口语虚词：单独命中不算 FAQ 分，避免「夏天种什么」撞上任意含「什么」的条目 */
+    /** 问答口语虚词** */
     private static final Set<String> FAQ_STOPWORDS = Set.of(
             "什么", "怎么", "如何", "怎样", "可以", "一下", "请问", "帮忙",
             "哪个", "哪些", "还有", "这个", "那个", "一个", "吗", "呢", "啊",
@@ -542,6 +545,10 @@ public class AiAssistantStore {
         return list.isEmpty() ? null : list.get(0);
     }
 
+    /**
+     * 上一轮带实义的用户问句（跳过短追问），供货架摘录承接会话。
+     * 当前 user 句已在 ask 开头入库，查库时跳过与本轮相同的最新一条。
+     */
     static String findPriorSubstantiveUserQuestion(String username, String currentQ) {
         if (!ready() || username == null || username.isBlank()) return null;
         List<Map<String, Object>> rows;
@@ -575,6 +582,7 @@ public class AiAssistantStore {
         return null;
     }
 
+    /** 把近期对话（不含本轮）按时间正序塞进润色消息，让模型记得上文品名。 */
     static void appendRecentChatTurns(List<Map<String, String>> msgs, String username, String currentQ) {
         if (msgs == null || !ready() || username == null || username.isBlank()) return;
         List<Map<String, Object>> rows;

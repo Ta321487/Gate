@@ -1,8 +1,11 @@
 package com.thesis.capability;
 
 
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
+import com.thesis.config.GeneratedKeyHolder;
+import com.thesis.config.KeyHolder;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.*;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -27,33 +30,16 @@ final class TicketPatchOps {
 
     static void patchTicketExtras(long ticketId, Map<String, Object> body) {
         if (ticketId <= 0 || body == null || body.isEmpty()) return;
-        if (body.containsKey("contactChannel") && !TicketStore.hasColumn("contact_channel")) {
-            throw new IllegalStateException("系统未配置联系渠道字段");
-        }
-        if (body.containsKey("meetIntent") && !TicketStore.hasColumn("meet_intent")) {
-            throw new IllegalStateException("系统未配置见面意向字段");
-        }
-        if (body.containsKey("nextFollowAt") && !TicketStore.hasColumn("next_follow_at")) {
-            throw new IllegalStateException("系统未配置下次跟进字段");
-        }
-        if ((body.containsKey("fineYuan") || body.containsKey("amountYuan"))
-                && !TicketStore.useDeadline
-                && !TicketStore.hasColumn("fine_yuan")) {
-            throw new IllegalStateException("系统未配置金额字段");
-        }
-        if (TicketStore.hasColumn("contact_channel") && body.containsKey("contactChannel")) {
+        if (body.containsKey("contactChannel")) {
+            if (!TicketStore.hasColumn("contact_channel")) {
+                throw new IllegalStateException("系统未配置联系渠道字段");
+            }
             String ch = TicketSql.str(body.get("contactChannel")).trim();
             if (ch.length() > 32) ch = ch.substring(0, 32);
             Map<String, Object> cur = TicketRowMaps.load(ticketId);
             String owner = cur == null ? "" : TicketSql.str(cur.get("username"));
             TicketAsserts.assertAdjustWishCap(owner, ch, ticketId);
-            TicketStore.mapper().updateContactChannel(TicketStore.TICKET, ticketId, ch);
-        }
-        // 婚恋见面意向
-        if (TicketStore.hasColumn("meet_intent") && body.containsKey("meetIntent")) {
-            String mi = TicketSql.str(body.get("meetIntent")).trim();
-            if (mi.length() > 32) mi = mi.substring(0, 32);
-            TicketStore.mapper().updateMeetIntent(TicketStore.TICKET, ticketId, mi);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET contact_channel=? WHERE id=?", ch, ticketId);
         }
         if (body.containsKey("weekNo")) {
             if (!TicketStore.hasColumn("week_no")) {
@@ -67,7 +53,7 @@ final class TicketPatchOps {
                 throw new IllegalStateException("周次须为数字");
             }
             if (weekNo < 1 || weekNo > 60) throw new IllegalStateException("周次须在 1 到 60 之间");
-            TicketStore.mapper().updateWeekNo(TicketStore.TICKET, ticketId, weekNo);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET week_no=? WHERE id=?", weekNo, ticketId);
         }
         if (body.containsKey("interviewPlace")) {
             if (!TicketStore.hasColumn("interview_place")) {
@@ -75,9 +61,13 @@ final class TicketPatchOps {
             }
             String place = TicketSql.str(body.get("interviewPlace")).trim();
             if (place.length() > 128) place = place.substring(0, 128);
-            TicketStore.mapper().updateInterviewPlace(TicketStore.TICKET, ticketId, place);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET interview_place=? WHERE id=?", place, ticketId);
         }
-        if (TicketStore.hasColumn("next_follow_at") && body.containsKey("nextFollowAt")) {
+        if (body.containsKey("nextFollowAt")) {
+            if (!TicketStore.hasColumn("next_follow_at")) {
+                throw new IllegalStateException("系统未配置下次跟进字段");
+            }
             Timestamp ts = null;
             Object raw = body.get("nextFollowAt");
             if (raw != null && !String.valueOf(raw).isBlank()) {
@@ -91,16 +81,27 @@ final class TicketPatchOps {
                     throw new IllegalStateException("下次跟进时间无效", e);
                 }
             }
-            TicketStore.mapper().updateNextFollowAt(TicketStore.TICKET, ticketId, ts);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET next_follow_at=? WHERE id=?", ts, ticketId);
+        }
+        // 婚恋见面意向（轻单字段；非支付）
+        if (body.containsKey("meetIntent")) {
+            if (!TicketStore.hasColumn("meet_intent")) {
+                throw new IllegalStateException("系统未配置见面意向字段");
+            }
+            String mi = TicketSql.str(body.get("meetIntent")).trim();
+            if (mi.length() > 32) mi = mi.substring(0, 32);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET meet_intent=? WHERE id=?", mi, ticketId);
         }
         // 报销等：提交时写入金额（复用 fine_yuan；借阅罚金/SLA 到期不计此路径）
-        if (TicketStore.hasColumn("fine_yuan") && !TicketStore.useDeadline
-                && (body.containsKey("fineYuan") || body.containsKey("amountYuan"))) {
+        if (!TicketStore.useDeadline && (body.containsKey("fineYuan") || body.containsKey("amountYuan"))) {
+            if (!TicketStore.hasColumn("fine_yuan")) {
+                throw new IllegalStateException("系统未配置金额字段");
+            }
             Object raw = body.containsKey("fineYuan") ? body.get("fineYuan") : body.get("amountYuan");
             double amt = TicketSql.toDouble(raw);
             if (amt < 0) amt = 0;
             if (amt > 99999999) amt = 99999999;
-            TicketStore.mapper().updateFineYuan(TicketStore.TICKET, ticketId, amt);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET fine_yuan=? WHERE id=?", amt, ticketId);
         }
         if (TicketStore.allowProxyPickup || body.containsKey("proxyName") || body.containsKey("proxyPhone")) {
             if (body.containsKey("proxyName") || body.containsKey("proxyPhone")) {
@@ -111,11 +112,15 @@ final class TicketPatchOps {
                 String pp = TicketSql.str(body.get("proxyPhone")).trim();
                 if (pn.length() > 64) pn = pn.substring(0, 64);
                 if (pp.length() > 20) pp = pp.substring(0, 20);
-                TicketStore.mapper().updateProxyPair(TicketStore.TICKET, ticketId, pn, pp);
+                MybatisSupport.db().update(
+                        "UPDATE " + TicketStore.TICKET + " SET proxy_name=?, proxy_phone=? WHERE id=?", pn, pp, ticketId);
             }
         }
         if (body.containsKey("noticeAck") && TicketStore.hasColumn("notice_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "notice_ack", TicketNotifyOps.truthy(body.get("noticeAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET notice_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("noticeAck")) ? 1 : 0,
+                    ticketId);
         }
         if (TicketStore.allowMeetingPlace || body.containsKey("pickupPlace") || body.containsKey("meetingPlace")) {
             if ((body.containsKey("pickupPlace") || body.containsKey("meetingPlace"))
@@ -123,7 +128,8 @@ final class TicketPatchOps {
                 Object raw = body.containsKey("pickupPlace") ? body.get("pickupPlace") : body.get("meetingPlace");
                 String place = TicketSql.str(raw).trim();
                 if (place.length() > 128) place = place.substring(0, 128);
-                TicketStore.updateTicketColumn(ticketId, "pickup_place", place);
+                MybatisSupport.db().update(
+                        "UPDATE " + TicketStore.TICKET + " SET pickup_place=? WHERE id=?", place, ticketId);
             }
         }
         if (TicketStore.allowEmergencyContact
@@ -133,13 +139,16 @@ final class TicketPatchOps {
                 if (TicketStore.allowEmergencyContact) {
                     throw new IllegalStateException("系统未配置紧急联系人字段");
                 }
-            } else if (body.containsKey("emergencyContact") || body.containsKey("emergencyPhone")) {
+            } else {
                 String ec = TicketSql.str(body.get("emergencyContact")).trim();
                 String ep = TicketSql.str(body.get("emergencyPhone")).trim();
                 if (ec.length() > 64) ec = ec.substring(0, 64);
                 if (ep.length() > 20) ep = ep.substring(0, 20);
-                TicketStore.updateTicketColumn(ticketId, "emergency_contact", ec);
-                TicketStore.updateTicketColumn(ticketId, "emergency_phone", ep);
+                if (body.containsKey("emergencyContact") || body.containsKey("emergencyPhone")) {
+                    MybatisSupport.db().update(
+                            "UPDATE " + TicketStore.TICKET + " SET emergency_contact=?, emergency_phone=? WHERE id=?",
+                            ec, ep, ticketId);
+                }
             }
         }
         if ((TicketStore.allowDeposit || body.containsKey("depositYuan")) && body.containsKey("depositYuan")) {
@@ -149,74 +158,97 @@ final class TicketPatchOps {
             double dep = TicketSql.toDouble(body.get("depositYuan"));
             if (dep < 0) dep = 0;
             if (dep > 999999) dep = 999999;
-            TicketStore.updateTicketColumn(ticketId, "deposit_yuan", dep);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET deposit_yuan=? WHERE id=?", dep, ticketId);
         }
         if (TicketStore.allowExceptionClose || body.containsKey("exceptionReason") || body.containsKey("damageClaimNote")) {
             if (body.containsKey("exceptionReason") && TicketStore.hasColumn("exception_reason")) {
                 String er = TicketSql.str(body.get("exceptionReason")).trim();
                 if (er.length() > 128) er = er.substring(0, 128);
-                TicketStore.updateTicketColumn(ticketId, "exception_reason", er);
+                MybatisSupport.db().update(
+                        "UPDATE " + TicketStore.TICKET + " SET exception_reason=? WHERE id=?", er, ticketId);
             }
             if (body.containsKey("damageClaimNote") && TicketStore.hasColumn("damage_claim_note")) {
                 String dn = TicketSql.str(body.get("damageClaimNote")).trim();
                 if (dn.length() > 255) dn = dn.substring(0, 255);
-                TicketStore.updateTicketColumn(ticketId, "damage_claim_note", dn);
+                MybatisSupport.db().update(
+                        "UPDATE " + TicketStore.TICKET + " SET damage_claim_note=? WHERE id=?", dn, ticketId);
             }
         }
         if (body.containsKey("insuranceAck") && TicketStore.hasColumn("insurance_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "insurance_ack", TicketNotifyOps.truthy(body.get("insuranceAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET insurance_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("insuranceAck")) ? 1 : 0,
+                    ticketId);
         }
         if (body.containsKey("meetingAck") && TicketStore.hasColumn("meeting_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "meeting_ack", TicketNotifyOps.truthy(body.get("meetingAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET meeting_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("meetingAck")) ? 1 : 0,
+                    ticketId);
         }
         if (body.containsKey("ownerMeetingAck") && TicketStore.hasColumn("owner_meeting_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "owner_meeting_ack", TicketNotifyOps.truthy(body.get("ownerMeetingAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET owner_meeting_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("ownerMeetingAck")) ? 1 : 0,
+                    ticketId);
         }
         if (body.containsKey("priceNoteAck") && TicketStore.hasColumn("price_note_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "price_note_ack", TicketNotifyOps.truthy(body.get("priceNoteAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET price_note_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("priceNoteAck")) ? 1 : 0,
+                    ticketId);
         }
         if (body.containsKey("sponsorAck") && TicketStore.hasColumn("sponsor_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "sponsor_ack", TicketNotifyOps.truthy(body.get("sponsorAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET sponsor_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("sponsorAck")) ? 1 : 0,
+                    ticketId);
         }
         if (body.containsKey("planAck") && TicketStore.hasColumn("plan_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "plan_ack", TicketNotifyOps.truthy(body.get("planAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET plan_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("planAck")) ? 1 : 0,
+                    ticketId);
         }
         if (body.containsKey("prereqAck") && TicketStore.hasColumn("prereq_ack")) {
-            TicketStore.updateTicketColumn(ticketId, "prereq_ack", TicketNotifyOps.truthy(body.get("prereqAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET prereq_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("prereqAck")) ? 1 : 0,
+                    ticketId);
         }
         if ((TicketStore.allowProjectNo || body.containsKey("projectNo")) && body.containsKey("projectNo") && TicketStore.hasColumn("project_no")) {
             String pn = TicketSql.str(body.get("projectNo")).trim();
             if (pn.length() > 64) pn = pn.substring(0, 64);
-            TicketStore.updateTicketColumn(ticketId, "project_no", pn);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET project_no=? WHERE id=?", pn, ticketId);
         }
         if ((TicketStore.allowProcureRef || body.containsKey("procureRefNo")) && body.containsKey("procureRefNo")
                 && TicketStore.hasColumn("procure_ref_no")) {
             String pr = TicketSql.str(body.get("procureRefNo")).trim();
             if (pr.length() > 64) pr = pr.substring(0, 64);
-            TicketStore.updateTicketColumn(ticketId, "procure_ref_no", pr);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET procure_ref_no=? WHERE id=?", pr, ticketId);
         }
         if (TicketStore.allowDualReview || body.containsKey("dualReviewerA") || body.containsKey("dualReviewerB")) {
             if (body.containsKey("dualReviewerA") && TicketStore.hasColumn("dual_reviewer_a")) {
                 String a = TicketSql.str(body.get("dualReviewerA")).trim();
                 if (a.length() > 64) a = a.substring(0, 64);
-                TicketStore.updateTicketColumn(ticketId, "dual_reviewer_a", a);
+                MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET dual_reviewer_a=? WHERE id=?", a, ticketId);
             }
             if (body.containsKey("dualReviewerB") && TicketStore.hasColumn("dual_reviewer_b")) {
                 String b = TicketSql.str(body.get("dualReviewerB")).trim();
                 if (b.length() > 64) b = b.substring(0, 64);
-                TicketStore.updateTicketColumn(ticketId, "dual_reviewer_b", b);
+                MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET dual_reviewer_b=? WHERE id=?", b, ticketId);
             }
         }
         if ((TicketStore.allowShipFee || body.containsKey("shipFeeYuan")) && body.containsKey("shipFeeYuan") && TicketStore.hasColumn("ship_fee_yuan")) {
             double fee = TicketSql.toDouble(body.get("shipFeeYuan"));
             if (fee < 0) fee = 0;
             if (fee > 999999) fee = 999999;
-            TicketStore.updateTicketColumn(ticketId, "ship_fee_yuan", fee);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET ship_fee_yuan=? WHERE id=?", fee, ticketId);
         }
         if ((TicketStore.allowUtilityNote || body.containsKey("utilityNote")) && body.containsKey("utilityNote") && TicketStore.hasColumn("utility_note")) {
             String un = TicketSql.str(body.get("utilityNote")).trim();
             if (un.length() > 255) un = un.substring(0, 255);
-            TicketStore.updateTicketColumn(ticketId, "utility_note", un);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET utility_note=? WHERE id=?", un, ticketId);
         }
         if (TicketStore.requirePeerConfirm || body.containsKey("peerUsername")) {
             if (body.containsKey("peerUsername") && TicketStore.hasColumn("peer_username")) {
@@ -225,7 +257,8 @@ final class TicketPatchOps {
                 if (TicketStore.requirePeerConfirm && pu.isBlank()) {
                     throw new IllegalStateException("请填写对方学号或用户名");
                 }
-                TicketStore.mapper().updatePeerUsername(TicketStore.TICKET, ticketId, pu);
+                MybatisSupport.db().update(
+                        "UPDATE " + TicketStore.TICKET + " SET peer_username=?, peer_ack=0 WHERE id=?", pu, ticketId);
             }
         }
         if (TicketStore.requireAbandonDual && TicketStore.allowDualReview) {
@@ -244,7 +277,7 @@ final class TicketPatchOps {
             double sc = TicketSql.toDouble(body.get("writtenScore"));
             if (sc < 0) sc = 0;
             if (sc > 999) sc = 999;
-            TicketStore.updateTicketColumn(ticketId, "written_score", sc);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET written_score=? WHERE id=?", sc, ticketId);
         }
         patchFollowExtraStr(ticketId, body, "bgCheckNote", "bg_check_note", 255, TicketStore.allowBgCheckNote);
         if ((TicketStore.allowDealAmount || body.containsKey("dealAmountYuan")) && body.containsKey("dealAmountYuan")
@@ -252,16 +285,19 @@ final class TicketPatchOps {
             double amt = TicketSql.toDouble(body.get("dealAmountYuan"));
             if (amt < 0) amt = 0;
             if (amt > 99999999) amt = 99999999;
-            TicketStore.updateTicketColumn(ticketId, "deal_amount_yuan", amt);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET deal_amount_yuan=? WHERE id=?", amt, ticketId);
         }
         patchFollowExtraStr(ticketId, body, "nextAction", "next_action", 255, TicketStore.allowNextAction);
         if (body.containsKey("nextActionDone") && TicketStore.hasColumn("next_action_done")) {
-            TicketStore.updateTicketColumn(ticketId, "next_action_done", TicketNotifyOps.truthy(body.get("nextActionDone")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET next_action_done=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("nextActionDone")) ? 1 : 0,
+                    ticketId);
         }
         if (TicketStore.allowLeaveProxy && body.containsKey("proxyName") && TicketStore.hasColumn("proxy_name")) {
             String pn = TicketSql.str(body.get("proxyName")).trim();
             if (pn.length() > 64) pn = pn.substring(0, 64);
-            TicketStore.updateTicketColumn(ticketId, "proxy_name", pn);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET proxy_name=? WHERE id=?", pn, ticketId);
         }
         patchFollowExtraStr(ticketId, body, "returnDate", "return_date", 32, TicketStore.requireReturnDate);
         patchFollowExtraStr(ticketId, body, "defenseResult", "defense_result", 32, TicketStore.allowDefenseResult);
@@ -269,13 +305,19 @@ final class TicketPatchOps {
         patchFollowExtraStr(ticketId, body, "closeAttachUrl", "close_attach_url", 255, TicketStore.requireCloseAttach);
         patchFollowExtraStr(ticketId, body, "assignDept", "assign_dept", 64, TicketStore.allowAssignDept);
         if (body.containsKey("confidential") && TicketStore.hasColumn("confidential")) {
-            TicketStore.updateTicketColumn(ticketId, "confidential", TicketNotifyOps.truthy(body.get("confidential")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET confidential=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("confidential")) ? 1 : 0,
+                    ticketId);
         }
         patchFollowExtraStr(ticketId, body, "appraisalComment", "appraisal_comment", 512, TicketStore.requireAppraisal);
         patchFollowExtraStr(ticketId, body, "appraisalGrade", "appraisal_grade", 16, TicketStore.requireAppraisal);
         patchFollowExtraStr(ticketId, body, "companyEval", "company_eval", 512, TicketStore.allowCompanyEval);
         if (body.containsKey("excellentMark") && TicketStore.hasColumn("excellent_mark")) {
-            TicketStore.updateTicketColumn(ticketId, "excellent_mark", TicketNotifyOps.truthy(body.get("excellentMark")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET excellent_mark=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("excellentMark")) ? 1 : 0,
+                    ticketId);
         }
         patchFollowExtraStr(ticketId, body, "feedbackInterest", "feedback_interest", 128, TicketStore.requireFeedbackSet);
         patchFollowExtraStr(ticketId, body, "feedbackConcern", "feedback_concern", 255, TicketStore.requireFeedbackSet);
@@ -311,12 +353,26 @@ final class TicketPatchOps {
                 && body.containsKey("certUrgent")
                 && TicketStore.hasColumn("cert_urgent")) {
             boolean urgent = TicketNotifyOps.truthy(body.get("certUrgent"));
-            TicketStore.updateTicketColumn(ticketId, "cert_urgent", urgent ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET cert_urgent=? WHERE id=?",
+                    urgent ? 1 : 0,
+                    ticketId);
             if (urgent && TicketStore.hasColumn("priority")) {
-                TicketStore.updateTicketColumn(ticketId, "priority", "紧急");
+                MybatisSupport.db().update(
+                        "UPDATE " + TicketStore.TICKET + " SET priority=? WHERE id=?",
+                        "紧急",
+                        ticketId);
             }
         }
         patchFollowExtraStr(ticketId, body, "expressNo", "express_no", 64, TicketStore.allowCertPickup);
+        if (TicketStore.allowCertPickup
+                && body.containsKey("expressNo")
+                && TicketStore.hasColumn("express_no")) {
+            String en = TicketSql.str(body.get("expressNo")).trim();
+            if (en.length() > 64) en = en.substring(0, 64);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET express_no=? WHERE id=?", en, ticketId);
+        }
         if ((TicketStore.allowSealCopies || body.containsKey("sealCopies"))
                 && body.containsKey("sealCopies")
                 && TicketStore.hasColumn("seal_copies")) {
@@ -326,15 +382,18 @@ final class TicketPatchOps {
             }
             if (copies < 0) copies = 0;
             if (copies > 999) copies = 999;
-            TicketStore.updateTicketColumn(ticketId, "seal_copies", copies);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET seal_copies=? WHERE id=?", copies, ticketId);
         }
         patchFollowExtraStr(ticketId, body, "bindNote", "bind_note", 255, TicketStore.allowSealCopies);
         patchFollowExtraStr(ticketId, body, "sealCopyNos", "seal_copy_nos", 255, TicketStore.allowSealCopies);
         if ((TicketStore.allowSealCopies || body.containsKey("sealWitnessAck"))
                 && body.containsKey("sealWitnessAck")
                 && TicketStore.hasColumn("seal_witness_ack")) {
-            TicketStore.updateTicketColumn(
-                    ticketId, "seal_witness_ack", TicketNotifyOps.truthy(body.get("sealWitnessAck")) ? 1 : 0);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET seal_witness_ack=? WHERE id=?",
+                    TicketNotifyOps.truthy(body.get("sealWitnessAck")) ? 1 : 0,
+                    ticketId);
         }
         if ((TicketStore.allowFleetMileage || body.containsKey("mileageKm"))
                 && body.containsKey("mileageKm")
@@ -345,7 +404,8 @@ final class TicketPatchOps {
             }
             if (km < 0) throw new IllegalStateException("行驶里程不能为负数");
             if (km > 999999) km = 999999;
-            TicketStore.updateTicketColumn(ticketId, "mileage_km", km);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET mileage_km=? WHERE id=?", km, ticketId);
         }
         patchFollowExtraStr(ticketId, body, "fuelNote", "fuel_note", 255, TicketStore.allowFleetMileage);
         if (TicketStore.allowFleetMileage
@@ -362,7 +422,8 @@ final class TicketPatchOps {
             }
             if (n < 0) n = 0;
             if (n > 999) n = 999;
-            TicketStore.updateTicketColumn(ticketId, "invoice_count", n);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET invoice_count=? WHERE id=?", n, ticketId);
         }
         if (TicketStore.allowExpenseInvoice && (body.containsKey("fineYuan") || body.containsKey("amountYuan"))) {
             Object raw = body.containsKey("fineYuan") ? body.get("fineYuan") : body.get("amountYuan");
@@ -376,16 +437,19 @@ final class TicketPatchOps {
             int n = (int) Math.round(TicketSql.toDouble(body.get("visitorCount")));
             if (n < 0) n = 0;
             if (n > 99) n = 99;
-            TicketStore.updateTicketColumn(ticketId, "visitor_count", n);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET visitor_count=? WHERE id=?", n, ticketId);
             if (TicketStore.allowVisitorCount && n > 0) {
                 String cn = TicketSql.str(body.get("companionNames")).trim();
-                Map<String, Object> cur = TicketRowMaps.load(ticketId);
-                String existing = cur == null ? "" : TicketSql.str(cur.get("companionNames")).trim();
-                if (existing.isBlank() && !body.containsKey("companionNames")) {
-                    throw new IllegalStateException("有随行请填写随行人姓名");
-                }
-                if (body.containsKey("companionNames") && cn.isBlank()) {
-                    throw new IllegalStateException("有随行请填写随行人姓名");
+                if (cn.isBlank()) {
+                    Map<String, Object> cur = TicketRowMaps.load(ticketId);
+                    String existing = cur == null ? "" : TicketSql.str(cur.get("companionNames")).trim();
+                    if (existing.isBlank() && !body.containsKey("companionNames")) {
+                        throw new IllegalStateException("有随行请填写随行人姓名");
+                    }
+                    if (body.containsKey("companionNames") && cn.isBlank()) {
+                        throw new IllegalStateException("有随行请填写随行人姓名");
+                    }
                 }
             }
         }
@@ -812,23 +876,24 @@ final class TicketPatchOps {
             }
             String v = raw.trim();
             if (v.length() > 2000) v = v.substring(0, 2000);
-            TicketStore.updateTicketColumn(ticketId, "vendor_quotes", v);
+            MybatisSupport.db().update(
+                    "UPDATE " + TicketStore.TICKET + " SET vendor_quotes=? WHERE id=?", v, ticketId);
         }
 
         if (body.containsKey("nightUrgent") && TicketStore.hasColumn("night_urgent")) {
-            TicketStore.db().update(
+            MybatisSupport.db().update(
                     "UPDATE " + TicketStore.TICKET + " SET night_urgent=? WHERE id=?",
                     TicketNotifyOps.truthy(body.get("nightUrgent")) ? 1 : 0,
                     ticketId);
         }
         if (body.containsKey("subscribeProgress") && TicketStore.hasColumn("subscribe_progress")) {
-            TicketStore.db().update(
+            MybatisSupport.db().update(
                     "UPDATE " + TicketStore.TICKET + " SET subscribe_progress=? WHERE id=?",
                     TicketNotifyOps.truthy(body.get("subscribeProgress")) ? 1 : 0,
                     ticketId);
         }
         if (body.containsKey("knowledgeDeposit") && TicketStore.hasColumn("knowledge_deposit")) {
-            TicketStore.db().update(
+            MybatisSupport.db().update(
                     "UPDATE " + TicketStore.TICKET + " SET knowledge_deposit=? WHERE id=?",
                     TicketNotifyOps.truthy(body.get("knowledgeDeposit")) ? 1 : 0,
                     ticketId);
@@ -837,14 +902,14 @@ final class TicketPatchOps {
             double q = TicketSql.toDouble(body.get("quoteYuan"));
             if (q < 0) q = 0;
             if (q > 999999) q = 999999;
-            TicketStore.db().update("UPDATE " + TicketStore.TICKET + " SET quote_yuan=? WHERE id=?", q, ticketId);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET quote_yuan=? WHERE id=?", q, ticketId);
         }
         if ((TicketStore.allowQuote || body.containsKey("materialFeeYuan")) && body.containsKey("materialFeeYuan")
                 && TicketStore.hasColumn("material_fee_yuan")) {
             double fee = TicketSql.toDouble(body.get("materialFeeYuan"));
             if (fee < 0) fee = 0;
             if (fee > 999999) fee = 999999;
-            TicketStore.db().update("UPDATE " + TicketStore.TICKET + " SET material_fee_yuan=? WHERE id=?", fee, ticketId);
+            MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET material_fee_yuan=? WHERE id=?", fee, ticketId);
         }
         if (body.containsKey("parentTicketId") && TicketStore.hasColumn("parent_ticket_id")) {
             long pid = TicketSql.toLong(body.get("parentTicketId"));
@@ -863,22 +928,25 @@ final class TicketPatchOps {
                         throw new IllegalStateException("只能回复同一帖下的内容");
                     }
                 }
-                TicketStore.db().update("UPDATE " + TicketStore.TICKET + " SET parent_ticket_id=? WHERE id=?", pid, ticketId);
+                MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET parent_ticket_id=? WHERE id=?", pid, ticketId);
             }
         }
         if (body.containsKey("visitDueAt") && TicketStore.hasColumn("visit_due_at") && TicketStore.repairThicken) {
             String raw = TicketSql.str(body.get("visitDueAt")).trim();
             if (raw.isBlank()) {
-                TicketStore.updateTicketColumn(ticketId, "visit_due_at", null);
+                MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET visit_due_at=NULL WHERE id=?", ticketId);
             } else {
                 try {
                     LocalDateTime due = LocalDateTime.parse(raw.replace(' ', 'T'));
-                    TicketStore.updateTicketColumn(ticketId, "visit_due_at", Timestamp.valueOf(due));
+                    MybatisSupport.db().update(
+                            "UPDATE " + TicketStore.TICKET + " SET visit_due_at=? WHERE id=?",
+                            Timestamp.valueOf(due),
+                            ticketId);
                 } catch (Exception ignored) {
+                    // 格式不对则跳过，避免假成功写坏列
                 }
             }
         }
-
     }
 
     static void patchFollowExtraStr(
@@ -886,7 +954,7 @@ final class TicketPatchOps {
         if (!(flagOn || body.containsKey(bodyKey)) || !body.containsKey(bodyKey) || !TicketStore.hasColumn(col)) return;
         String v = TicketSql.str(body.get(bodyKey)).trim();
         if (v.length() > maxLen) v = v.substring(0, maxLen);
-        TicketStore.updateTicketColumn(ticketId, col, v);
+        MybatisSupport.db().update("UPDATE " + TicketStore.TICKET + " SET " + col + "=? WHERE id=?", v, ticketId);
     }
 
 }

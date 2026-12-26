@@ -678,30 +678,6 @@ public final class LoyaltyStore {
         return Math.round(v * 100.0) / 100.0;
     }
 
-    /** 管理端给买家充积分。 */
-    public static Map<String, Object> adminCreditPoints(String username, int amount) {
-        return adminCreditPoints(username, amount, "", "");
-    }
-
-    public static Map<String, Object> adminCreditPoints(
-            String username, int amount, String operator, String remark) {
-        if (!pointsEnabled) throw new IllegalStateException("未开启积分");
-        if (username == null || username.isBlank()) throw new IllegalArgumentException("请选择用户");
-        if (amount <= 0) throw new IllegalArgumentException("请填写积分");
-        String reason = (remark == null || remark.isBlank())
-                ? ("会员充值 +" + amount)
-                : remark.trim();
-        creditPoints(username, amount, reason, "admin", null);
-        if (memberTierEnabled && "points".equals(memberTierBasis)) {
-            Map<String, Object> acc = getAccount(username);
-            double pts = ((Number) acc.get("points")).doubleValue();
-            String next = resolveTierId(pts);
-            db().update("UPDATE sys_user SET member_tier=? WHERE username=?", next, username);
-        }
-        return getAccount(username);
-    }
-
-
     /** 业务扣积分（文库下载等）；不足则抛错。 */
     public static Map<String, Object> spendPoints(
             String username, int amount, String reason, String refType, Long refId) {
@@ -722,6 +698,29 @@ public final class LoyaltyStore {
         if (!pointsEnabled || amount <= 0) return getAccount(username == null ? "" : username);
         if (username == null || username.isBlank()) return Map.of();
         creditPoints(username, amount, reason == null || reason.isBlank() ? ("奖励 +" + amount) : reason, refType, refId);
+        return getAccount(username);
+    }
+
+    /** 管理端给买家充积分。 */
+    public static Map<String, Object> adminCreditPoints(String username, int amount) {
+        return adminCreditPoints(username, amount, "", "");
+    }
+
+    public static Map<String, Object> adminCreditPoints(
+            String username, int amount, String operator, String remark) {
+        if (!pointsEnabled) throw new IllegalStateException("未开启积分");
+        if (username == null || username.isBlank()) throw new IllegalArgumentException("请选择用户");
+        if (amount <= 0) throw new IllegalArgumentException("请填写积分");
+        String reason = (remark == null || remark.isBlank())
+                ? ("会员充值 +" + amount)
+                : remark.trim();
+        creditPoints(username, amount, reason, "admin", null);
+        if (memberTierEnabled && "points".equals(memberTierBasis)) {
+            Map<String, Object> acc = getAccount(username);
+            double pts = ((Number) acc.get("points")).doubleValue();
+            String next = resolveTierId(pts);
+            db().update("UPDATE sys_user SET member_tier=? WHERE username=?", next, username);
+        }
         return getAccount(username);
     }
 

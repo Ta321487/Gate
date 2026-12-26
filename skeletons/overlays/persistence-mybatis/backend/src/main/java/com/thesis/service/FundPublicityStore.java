@@ -25,10 +25,6 @@ public class FundPublicityStore {
 
     private FundPublicityStore() {}
 
-    private static MbSql db() {
-        return MybatisSupport.db();
-    }
-
     /** 异议窗口：days<=0 视为未开；写入申请单 objection_due_at。 */
     public static void configureObjection(boolean on, int days) {
         objectionWindow = on;
@@ -41,6 +37,10 @@ public class FundPublicityStore {
 
     public static int objectionDays() {
         return objectionDays;
+    }
+
+    private static MbSql db() {
+        return MybatisSupport.db();
     }
 
     private static LocalDate parseDay(String raw) {

@@ -1,7 +1,7 @@
 package com.thesis.service;
 
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -10,13 +10,13 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * ???????????????????????????
+ * 报名黑名单：轻名单表，名单内禁止提交报名。
  */
 public class ApplyBlacklistStore {
 
     private static boolean enabled;
     private static Boolean tableReady;
-    private static String denyMessage = "?????????????????";
+    private static String denyMessage = "当前账号暂不可报名，请联系管理员。";
 
     private ApplyBlacklistStore() {}
 
@@ -52,7 +52,7 @@ public class ApplyBlacklistStore {
     }
 
     private static void require() {
-        if (!ready()) throw new IllegalStateException("???????????");
+        if (!ready()) throw new IllegalStateException("报名黑名单功能暂不可用");
     }
 
     private static Map<String, Object> mapRow(ResultSet rs) throws SQLException {
@@ -87,7 +87,7 @@ public class ApplyBlacklistStore {
     public static long add(String username, String reason) {
         require();
         String u = username == null ? "" : username.trim();
-        if (u.isBlank()) throw new IllegalArgumentException("?????");
+        if (u.isBlank()) throw new IllegalArgumentException("请填写账号");
         if (u.length() > 64) u = u.substring(0, 64);
         String r = reason == null ? "" : reason.trim();
         if (r.length() > 255) r = r.substring(0, 255);

@@ -1,20 +1,16 @@
 package com.thesis.capability;
 
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Timestamp;
 /**
  * 借用信誉分（分值列）：课题需求写「信誉分/逾期扣分/低于 N 停借」时挂。
  * 与 maxOverdueTimes 次数冻结可并存；本类只在 creditOnOverdue=true 时生效。
- * persistence=mybatis：尚未 Mapper 化的原生 SQL 走 MybatisSupport.db（与 MyBatis 共用库）。
  */
 public final class BorrowCreditStore {
     private BorrowCreditStore() {}
@@ -107,7 +103,6 @@ public final class BorrowCreditStore {
         applyDelta(u, -overdueDelta, "逾期扣分 -" + overdueDelta, "ticket_overdue", ticketId, "system");
     }
 
-
     public static void assertCanBorrow(String username) {
         if (!enabled || username == null || username.isBlank()) return;
         int score = getScore(username);
@@ -135,42 +130,26 @@ public final class BorrowCreditStore {
             return db().query(
                     "SELECT id, username, delta, score_after, reason, ref_type, ref_id, operator, created_at "
                             + "FROM credit_ledger WHERE username=? ORDER BY id DESC LIMIT ?",
-                    (rs, i) -> row(rs),
+                    (rs, i) -> {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("id", rs.getLong("id"));
+                        row.put("username", rs.getString("username"));
+                        row.put("delta", rs.getInt("delta"));
+                        row.put("scoreAfter", rs.getInt("score_after"));
+                        row.put("reason", rs.getString("reason"));
+                        row.put("refType", rs.getString("ref_type"));
+                        row.put("refId", rs.getObject("ref_id"));
+                        row.put("operator", rs.getString("operator"));
+                        row.put("createdAt", rs.getTimestamp("created_at") == null
+                                ? null
+                                : rs.getTimestamp("created_at").toLocalDateTime().toString().replace('T', ' '));
+                        return row;
+                    },
                     username.trim(),
                     lim);
         } catch (Exception e) {
             return List.of();
         }
-    }
-
-    public static List<Map<String, Object>> listAllRecent(int limit) {
-        if (!enabled) return List.of();
-        ensureSchema();
-        int lim = Math.min(200, Math.max(1, limit));
-        try {
-            return db().query(
-                    "SELECT id, username, delta, score_after, reason, ref_type, ref_id, operator, created_at "
-                            + "FROM credit_ledger ORDER BY id DESC LIMIT ?",
-                    (rs, i) -> row(rs),
-                    lim);
-        } catch (Exception e) {
-            return new ArrayList<>();
-        }
-    }
-
-    private static Map<String, Object> row(ResultSet rs) throws SQLException {
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("id", rs.getLong("id"));
-        row.put("username", rs.getString("username"));
-        row.put("delta", rs.getInt("delta"));
-        row.put("scoreAfter", rs.getInt("score_after"));
-        row.put("reason", rs.getString("reason"));
-        row.put("refType", rs.getString("ref_type"));
-        row.put("refId", rs.getObject("ref_id"));
-        row.put("operator", rs.getString("operator"));
-        Timestamp ts = rs.getTimestamp("created_at");
-        row.put("createdAt", ts == null ? null : ts.toLocalDateTime().toString().replace('T', ' '));
-        return row;
     }
 
     public static Map<String, Object> adjust(
@@ -216,5 +195,34 @@ public final class BorrowCreditStore {
         } catch (Exception ignored) {
         }
         return after;
+    }
+
+    public static List<Map<String, Object>> listAllRecent(int limit) {
+        if (!enabled) return List.of();
+        ensureSchema();
+        int lim = Math.min(200, Math.max(1, limit));
+        try {
+            return db().query(
+                    "SELECT id, username, delta, score_after, reason, ref_type, ref_id, operator, created_at "
+                            + "FROM credit_ledger ORDER BY id DESC LIMIT ?",
+                    (rs, i) -> {
+                        Map<String, Object> row = new LinkedHashMap<>();
+                        row.put("id", rs.getLong("id"));
+                        row.put("username", rs.getString("username"));
+                        row.put("delta", rs.getInt("delta"));
+                        row.put("scoreAfter", rs.getInt("score_after"));
+                        row.put("reason", rs.getString("reason"));
+                        row.put("refType", rs.getString("ref_type"));
+                        row.put("refId", rs.getObject("ref_id"));
+                        row.put("operator", rs.getString("operator"));
+                        row.put("createdAt", rs.getTimestamp("created_at") == null
+                                ? null
+                                : rs.getTimestamp("created_at").toLocalDateTime().toString().replace('T', ' '));
+                        return row;
+                    },
+                    lim);
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
     }
 }

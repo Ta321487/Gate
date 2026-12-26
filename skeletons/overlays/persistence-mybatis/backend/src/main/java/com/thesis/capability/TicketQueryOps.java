@@ -1,8 +1,11 @@
 package com.thesis.capability;
 
-import com.github.pagehelper.PageHelper;
-import com.github.pagehelper.PageInfo;
 
+import com.thesis.config.MybatisSupport;
+import com.thesis.config.GeneratedKeyHolder;
+import com.thesis.config.KeyHolder;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.*;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -34,77 +37,95 @@ final class TicketQueryOps {
             boolean superAdmin,
             Boolean ratedOnly,
             Boolean todayAssigned) {
-        TicketStore.expireBookHolds();
         if (page < 1) page = 1;
         if (size < 1) size = 10;
+        TicketStore.expireBookHolds();
         if (username != null && !username.isBlank()) {
             TicketStore.maybeNotifyWeekReports(username);
         }
         if (TicketStore.useDeadline) {
-            List<Map<String, Object>> open = TicketStore.mapper().selectOpenApprovedOverdue(TicketStore.TICKET);
-            if (open != null) {
-                for (Map<String, Object> raw : open) {
-                    Map<String, Object> b = TicketRowMaps.shape(raw);
-                    TicketStatusOps.refreshOverdue(b);
-                }
-            }
+            List<Map<String, Object>> open = MybatisSupport.db().query(
+                    "SELECT * FROM " + TicketStore.TICKET + " WHERE status IN ('approved','overdue')",
+                    (rs, i) -> TicketRowMaps.mapRow(rs));
+            for (Map<String, Object> b : open) TicketStatusOps.refreshOverdue(b);
         }
 
-        Map<String, Object> q = new LinkedHashMap<>();
-        q.put("ticketTable", TicketStore.TICKET);
+        StringBuilder where = new StringBuilder(" WHERE 1=1");
+        List<Object> args = new ArrayList<>();
         if (username != null && !username.isBlank()) {
-            q.put("username", username);
+            where.append(" AND username=?");
+            args.add(username);
         } else if (!superAdmin && adminUid != null && !adminUid.isBlank() && TicketStore.hasColumn("assignee_username")) {
-            // 子管可见范围：待办池全员 / 进行中仅自己 / 终态全员
+            // 子管可见范围
+            // - 待办池 pending/pending_mid/pending_final：全员可见（抢单）
+            // - 进行中 approved/overdue 等：仅自己绑定
+            // - 终态 returned/rejected/noshow：全员可读（含用户「取消报名」）
             boolean historyStatus = TicketDeriveOps.isHistoryStatus(status);
             boolean todoPool = status == null || status.isBlank()
                     || "pending".equals(status)
                     || "pending_mid".equals(status)
                     || "pending_final".equals(status)
                     || "todo".equals(status);
-            q.put("adminUid", adminUid);
-            q.put("superAdmin", false);
-            q.put("hasAssignee", true);
-            q.put("historyStatus", historyStatus);
-            q.put("todoPool", todoPool);
-            q.put("todoPoolBlank", todoPool && (status == null || status.isBlank()));
+            if (historyStatus) {
+                // 筛终态：不加处理人条件
+            } else if (todoPool) {
+                if (status == null || status.isBlank()) {
+                    where.append(
+                            " AND (status IN ('pending','pending_mid','pending_final','returned','rejected','noshow')"
+                                    + " OR assignee_username=?)");
+                    args.add(adminUid);
+                }
+            } else {
+                where.append(" AND assignee_username=?");
+                args.add(adminUid);
+            }
         }
         if (status != null && !status.isBlank()) {
             if ("todo".equals(status)) {
-                q.put("statusTodo", true);
+                where.append(" AND status IN ('pending','pending_mid','pending_final','hold_ready','verifying')");
             } else if ("absent".equals(status) && TicketStore.hasColumn("checked_in_at")) {
-                q.put("statusAbsent", true);
+                // 已通过且未签到：缺勤名单
+                where.append(" AND status='approved' AND (checked_in_at IS NULL)");
             } else if ("checked_in".equals(status) && TicketStore.hasColumn("checked_in_at")) {
-                q.put("statusCheckedIn", true);
+                where.append(" AND checked_in_at IS NOT NULL");
             } else if ("stale".equals(status) && TicketStore.staleFollowDays > 0 && TicketStore.hasColumn("next_follow_at")) {
                 // 未跟进 N 天：无下次跟进或已过期 N 天以上的未结单
-                q.put("statusStale", true);
-                q.put("staleBefore", LocalDateTime.now().minusDays(TicketStore.staleFollowDays).format(TicketSql.FMT));
+                where.append(" AND status IN ('pending','pending_mid','pending_final','approved','overdue','paused')")
+                        .append(" AND (next_follow_at IS NULL OR next_follow_at <= ?)");
+                args.add(Timestamp.valueOf(LocalDateTime.now().minusDays(TicketStore.staleFollowDays)));
             } else {
-                q.put("statusExact", status);
+                where.append(" AND status=?");
+                args.add(status);
             }
         }
         if (Boolean.TRUE.equals(ratedOnly) && TicketStore.hasColumn("rating")) {
-            q.put("ratedOnly", true);
+            where.append(" AND rating IS NOT NULL AND rating > 0");
         }
         if (Boolean.TRUE.equals(todayAssigned) && TicketStore.todayBoard && TicketStore.hasColumn("assignee_username")) {
             String who = adminUid != null && !adminUid.isBlank() ? adminUid : username;
             if (who != null && !who.isBlank()) {
-                q.put("todayAssignee", who);
-                q.put("todayAssigned", true);
+                where.append(" AND assignee_username=? AND status IN ('approved','overdue','paused')");
+                args.add(who);
+                if (TicketStore.hasColumn("approve_at")) {
+                    where.append(" AND approve_at IS NOT NULL AND DATE(approve_at)=CURDATE()");
+                }
             }
         }
-        q.put("hasCertUrgent", TicketStore.hasColumn("cert_urgent"));
-        PageHelper.startPage(page, size);
-        List<Map<String, Object>> rawList = TicketStore.mapper().selectTickets(q);
-        PageInfo<Map<String, Object>> pi = new PageInfo<>(rawList == null ? List.of() : rawList);
-        List<Map<String, Object>> list = new ArrayList<>();
-        for (Map<String, Object> raw : pi.getList()) {
-            list.add(TicketStatusOps.enrich(TicketRowMaps.shape(raw)));
-        }
+        Integer total = MybatisSupport.db().queryForObject("SELECT COUNT(*) FROM " + TicketStore.TICKET + where, Integer.class, args.toArray());
+        int t = total == null ? 0 : total;
+        args.add(size);
+        args.add((page - 1) * size);
+        List<Map<String, Object>> list = MybatisSupport.db().query(
+                "SELECT * FROM " + TicketStore.TICKET + where + " ORDER BY "
+                        + (TicketStore.hasColumn("cert_urgent") ? "cert_urgent DESC, " : "")
+                        + (TicketStore.hasColumn("priority")
+                        ? "CASE WHEN priority IN ('紧急','高') THEN 0 ELSE 1 END, id DESC"
+                        : "id DESC")
+                        + " LIMIT ? OFFSET ?",
+                (rs, i) -> TicketStatusOps.enrich(TicketRowMaps.mapRow(rs)), args.toArray());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("list", list);
-        out.put("total", pi.getTotal());
+        out.put("total", t);
         out.put("page", page);
         out.put("size", size);
         out.put("staleFollowDays", TicketStore.staleFollowDays);

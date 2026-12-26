@@ -1,9 +1,9 @@
 package com.thesis.service;
 
+import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 import com.thesis.config.GeneratedKeyHolder;
 import com.thesis.config.KeyHolder;
-import com.thesis.config.MbSql;
-import com.thesis.config.MybatisSupport;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -167,7 +167,7 @@ public class SurveyStore {
         m.put("formId", rs.getLong("form_id"));
         m.put("type", rs.getString("type"));
         m.put("stem", rs.getString("stem"));
-        m.put("optionsJson", ChoiceOptionMb.loadSurvey(rs.getLong("id")));
+        m.put("optionsJson", ChoiceOptionOps.loadJson(db(), "survey_option", rs.getLong("id")));
         m.put("sortNo", rs.getInt("sort_no"));
         m.put("required", rs.getInt("required") == 1);
         if (hasCol(rs, "skip_when_label")) m.put("skipWhenLabel", str(rs.getString("skip_when_label")));
@@ -380,7 +380,7 @@ public class SurveyStore {
         }, kh);
         Number key = kh.getKey();
         long id = key == null ? 0L : key.longValue();
-        ChoiceOptionMb.replaceSurvey(id, finalOptions);
+        ChoiceOptionOps.replace(db(), "survey_option", id, finalOptions);
         List<Map<String, Object>> one = db().query(
                 "SELECT * FROM survey_question WHERE id=?", (rs, i) -> mapQuestion(rs), id);
         return one.isEmpty() ? Map.of() : one.get(0);

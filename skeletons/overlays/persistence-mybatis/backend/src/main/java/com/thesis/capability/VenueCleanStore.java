@@ -1,12 +1,15 @@
 package com.thesis.capability;
 
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 
 import java.util.List;
 import java.util.Map;
 
-/** 场馆/会议室保洁：档案表 clean_status。不碰酒店 room_instance。 */
+/**
+ * 场馆/会议室保洁：档案表 clean_status 待清洁↔已清洁。
+ * 不碰酒店 room_instance。
+ */
 public final class VenueCleanStore {
     public static final String DIRTY = "待清洁";
     public static final String CLEAN = "已清洁";
@@ -108,6 +111,7 @@ public final class VenueCleanStore {
         if (n == 0) throw new IllegalStateException("仅待清洁项可完成打扫");
     }
 
+    /** 预约办结后标待清洁（会议室等毕设常见：用完需清扫）。 */
     public static void markDirtyAfterReservation(long itemId) {
         if (!enabled || !hasCleanStatus() || itemId <= 0) return;
         try {

@@ -1,5 +1,11 @@
 package com.thesis.capability;
 
+
+import com.thesis.config.MybatisSupport;
+import com.thesis.config.GeneratedKeyHolder;
+import com.thesis.config.KeyHolder;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.*;
 import java.sql.Timestamp;
 import java.time.LocalDate;
@@ -42,6 +48,7 @@ final class TicketCompleteOps {
                 && ("approved".equals(st) || "overdue".equals(st))) {
             throw new IllegalStateException("已核销办结，不可取消取件");
         }
+        // 报名/选课：申请人取消或退选时的时限与次数
         if (TicketStore.approveEndsFlow && !TicketStore.hasColumn("pickup_at")) {
             TicketGuardOps.assertCancelBeforeIfRequired(m, actorUid);
             String owner = TicketSql.str(m.get("username")).trim();
@@ -72,7 +79,7 @@ final class TicketCompleteOps {
                                 : "请上传结案报告附件后再办结");
             }
         }
-    if (TicketStore.requireFaultReason) {
+        if (TicketStore.requireFaultReason) {
             String fr = TicketSql.str(m.get("faultReason")).trim();
             if (fr.isBlank()) {
                 throw new IllegalStateException("请选择故障原因后再办结");
@@ -197,16 +204,20 @@ final class TicketCompleteOps {
                     ? doneLab + "，请按登记费用缴纳 " + m.get("fineYuan") + " 元。"
                     : String.valueOf(m.get("remindMsg") == null ? "" : m.get("remindMsg"));
         }
-        Map<String, Object> row = new LinkedHashMap<>();
-        row.put("ticketTable", TicketStore.TICKET);
-        row.put("id", ticketId);
-        row.put("withRemindMsg", TicketStore.hasColumn("remind_msg"));
-        row.put("remindMsg", remind);
-        if (TicketStore.requireReturnAttach && TicketStore.hasColumn("attach_url") && !retAttach.isBlank()) {
-            row.put("withAttachUrl", true);
-            row.put("attachUrl", retAttach);
+        StringBuilder sql = new StringBuilder("UPDATE " + TicketStore.TICKET + " SET status='returned', return_at=NOW()");
+        ArrayList<Object> args = new ArrayList<>();
+        if (TicketStore.hasColumn("remind_msg")) {
+            sql.append(", remind_msg=?");
+            args.add(remind);
         }
-        TicketStore.mapper().updateComplete(row);
+        if (TicketStore.requireReturnAttach && TicketStore.hasColumn("attach_url") && !retAttach.isBlank()) {
+            TicketGuardOps.keepAttachHistory(ticketId, TicketSql.str(m.get("attachUrl")), retAttach);
+            sql.append(", attach_url=?");
+            args.add(retAttach);
+        }
+        sql.append(" WHERE id=?");
+        args.add(ticketId);
+        MybatisSupport.db().update(sql.toString(), args.toArray());
         try {
             BalanceLedgerStore.creditForTicketReturn(m);
         } catch (Exception ignored) {

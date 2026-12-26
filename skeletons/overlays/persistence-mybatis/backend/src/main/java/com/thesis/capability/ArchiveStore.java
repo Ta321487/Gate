@@ -3,9 +3,9 @@ package com.thesis.capability;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.thesis.config.DomainResourceJson;
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
 import com.thesis.service.UserStore;
+import com.thesis.config.MbSql;
 import com.thesis.config.GeneratedKeyHolder;
 import com.thesis.config.KeyHolder;
 
@@ -602,7 +602,7 @@ public final class ArchiveStore {
                 "SELECT c.id, c.name" + dimSel + pickSel + noticeSel + ", " + cntSql + " AS item_count "
                         + "FROM " + CAT + " c ORDER BY c.id",
                 (rs, i) -> {
-            Map<String, Object> row = new LinkedHashMap<>();
+                    Map<String, Object> row = new LinkedHashMap<>();
                     row.put("id", rs.getLong("id"));
                     row.put("name", rs.getString("name"));
                     if (multiCategoryActive() && hasDimensionColumn()) {
@@ -931,6 +931,7 @@ public final class ArchiveStore {
             db().update(
                     "UPDATE " + ITEM + " SET gallery_json=? WHERE id=?",
                     toGalleryJson(patch.get("galleryImages")), id);
+            // 改相册后进入待审
             if (hasItemColumn("album_audit_status")) {
                 db().update("UPDATE " + ITEM + " SET album_audit_status='pending' WHERE id=?", id);
             }
@@ -944,6 +945,16 @@ public final class ArchiveStore {
         patchOptStr(id, patch, "introPackUrl", "intro_pack_url", 255);
         patchOptStr(id, patch, "skillTags", "skill_tags", 255);
         patchOptInt(id, patch, "quotaCap", "quota_cap");
+        // 首次写入名额时若未填上限，用当前 stock 作为上限
+        if (hasItemColumn("quota_cap") && patch.containsKey("stock") && !patch.containsKey("quotaCap")) {
+            Map<String, Object> cur = getItemRaw(id);
+            if (cur != null && (cur.get("quotaCap") == null || toInt(cur.get("quotaCap")) <= 0)) {
+                int st = toInt(patch.get("stock"));
+                if (st > 0) {
+                    db().update("UPDATE " + ITEM + " SET quota_cap=? WHERE id=?", st, id);
+                }
+            }
+        }
         // 行程加厚字段
         patchOptStr(id, patch, "startCampus", "start_campus", 64);
         patchOptStr(id, patch, "endCampus", "end_campus", 64);
@@ -1779,7 +1790,7 @@ public final class ArchiveStore {
 
     /**
      * 窗内活动价货架：仅 flash_price 开启且有 promo_* 列时有数据。
-     * 条件与 isPromoActive 一致，供门户限时特价区服务端筛选。
+     * 条件与 {@link ArchivePriceOps#isPromoActive} 一致，供门户限时特价区服务端筛选。
      */
     public static Map<String, Object> pagePromoActive(int page, int size) {
         if (page < 1) page = 1;
@@ -2246,7 +2257,7 @@ public final class ArchiveStore {
                     "SELECT c.id, c.name" + dimSel + " FROM " + CAT + " c JOIN " + ITEM_CAT
                             + " ic ON ic.category_id=c.id WHERE ic.item_id=? ORDER BY c.id",
                     (rs, i) -> {
-                    Map<String, Object> row = new LinkedHashMap<>();
+                        Map<String, Object> row = new LinkedHashMap<>();
                         row.put("id", rs.getLong("id"));
                         row.put("name", rs.getString("name"));
                         if (hasDimensionColumn()) {
@@ -2610,7 +2621,7 @@ public final class ArchiveStore {
                             + " WHERE title=? AND id<>? AND status<>'pending_review' AND status<>'rejected'"
                             + " ORDER BY id ASC LIMIT 20",
                     (rs, i) -> {
-                Map<String, Object> m = new LinkedHashMap<>();
+                        Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong("id"));
                         m.put("title", rs.getString("title"));
                         m.put("stock", rs.getInt("stock"));
@@ -3118,7 +3129,7 @@ public final class ArchiveStore {
             return db().query(
                     "SELECT id, title, cover_url FROM " + ITEM + where + " ORDER BY id DESC LIMIT ?",
                     (rs, i) -> {
-                Map<String, Object> m = new LinkedHashMap<>();
+                        Map<String, Object> m = new LinkedHashMap<>();
                         m.put("id", rs.getLong("id"));
                         m.put("title", rs.getString("title"));
                         m.put("coverUrl", rs.getString("cover_url"));
@@ -3228,7 +3239,7 @@ public final class ArchiveStore {
         return db().query(
                 "SELECT id, name FROM " + TAG + " ORDER BY id",
                 (rs, i) -> {
-            Map<String, Object> row = new LinkedHashMap<>();
+                    Map<String, Object> row = new LinkedHashMap<>();
                     row.put("id", rs.getLong("id"));
                     row.put("name", rs.getString("name"));
                     return row;
@@ -3484,6 +3495,7 @@ public final class ArchiveStore {
         } catch (IllegalStateException e) {
             throw e;
         } catch (Exception ignored) {
+            // 列缺失或日期解析失败时不拦发布
         }
     }
 
@@ -3570,6 +3582,7 @@ public final class ArchiveStore {
             } else if (delta > 0 && stock > 0 && "已满".equals(stage)) {
                 db().update("UPDATE " + ITEM + " SET stage=? WHERE id=?", "开放", itemId);
             } else if (delta < 0 && stock <= 0 && "招募中".equals(stage)) {
+                // 满员自动关招募
                 db().update("UPDATE " + ITEM + " SET stage=? WHERE id=?", "已满员", itemId);
             } else if (delta > 0 && stock > 0 && "已满员".equals(stage)) {
                 db().update("UPDATE " + ITEM + " SET stage=? WHERE id=?", "招募中", itemId);
@@ -3619,7 +3632,7 @@ public final class ArchiveStore {
         String owner = ownerUsername == null ? "" : ownerUsername.trim();
         boolean byOwner = !owner.isBlank() && hasOwnerUsername();
         if (softDeleteEnabled && hasDeletedAt()) {
-        if (byOwner) {
+            if (byOwner) {
                 Long n = db().queryForObject(
                         "SELECT COUNT(*) FROM " + ITEM + " WHERE deleted_at IS NULL AND owner_username=?",
                         Long.class,
@@ -3672,7 +3685,7 @@ public final class ArchiveStore {
                 return db().query(
                         sql,
                         (rs, i) -> {
-                Map<String, Object> row = new LinkedHashMap<>();
+                            Map<String, Object> row = new LinkedHashMap<>();
                             row.put("name", rs.getString("name"));
                             row.put("value", rs.getLong("value"));
                             return row;
@@ -3709,7 +3722,7 @@ public final class ArchiveStore {
                             + " GROUP BY COALESCE(NULLIF(TRIM(" + col + "),''),'未填')"
                             + " ORDER BY value DESC LIMIT " + lim,
                     (rs, i) -> {
-                Map<String, Object> row = new LinkedHashMap<>();
+                        Map<String, Object> row = new LinkedHashMap<>();
                         row.put("name", rs.getString("name"));
                         row.put("value", rs.getLong("value"));
                         return row;

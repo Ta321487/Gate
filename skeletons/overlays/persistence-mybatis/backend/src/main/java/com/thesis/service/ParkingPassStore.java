@@ -1,7 +1,7 @@
 package com.thesis.service;
 
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -89,6 +89,7 @@ public class ParkingPassStore {
         }
     }
 
+    /** 发放或累加次卡 */
     public static long grant(String username, String packName, int count) {
         require();
         String u = username == null ? "" : username.trim();
@@ -121,6 +122,7 @@ public class ParkingPassStore {
         return id == null ? 0L : id;
     }
 
+    /** 扣 1 次；成功返回 true */
     public static boolean spendOne(String username) {
         if (!ready()) return false;
         String u = username == null ? "" : username.trim();

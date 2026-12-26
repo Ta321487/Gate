@@ -1089,4 +1089,10 @@ public class UserStore {
         if (p.staffPost != null && !p.staffPost.isBlank()) return true;
         return "admin".equals(p.role);
     }
+
+    private static Profile requireManagedOrSelf(String username) {
+        Profile p = get(username);
+        if (p == null) throw new IllegalArgumentException("用户不存在");
+        return p;
+    }
 }

@@ -3587,4 +3587,71 @@ public final class TicketStore {
     public static boolean runMainPathSelfCheck() {
         return TicketDeriveOps.runMainPathSelfCheck();
     }
+
+    public static boolean isAllowApproveAutoPass() {
+        return allowApproveAutoPass;
+    }
+
+    public static int peerTimeoutRejectHours() {
+        return peerTimeoutRejectHours;
+    }
+
+    public static int notifyArchiveExpireDays() {
+        return notifyArchiveExpireDays;
+    }
+
+    private static int reviseCountOf(Map<String, Object> m) {
+        return m.get("reviseCount") instanceof Number n ? n.intValue() : 0;
+    }
+
+    private static void notifyAdminsNewTicket(long ticketId, String applicant, String subject) {
+        TicketNotifyOps.notifyAdminsNewTicket(ticketId, applicant, subject);
+    }
+
+    private static void notifyPeerOwnerNewTicket(long ticketId, long itemId, String applicant, String subject) {
+        TicketNotifyOps.notifyPeerOwnerNewTicket(ticketId, itemId, applicant, subject);
+    }
+
+    private static String subjectOf(Map<String, Object> ticket) {
+        return TicketNotifyOps.subjectOf(ticket);
+    }
+
+    private static void notifyApplySuccessInbox(long ticketId, String username, boolean queued) {
+        if (!notifyOnApplySuccess || queued || ticketId <= 0) return;
+        String user = username == null ? "" : username.trim();
+        if (user.isBlank()) return;
+        try {
+            Map<String, Object> t = TicketDeriveOps.get(ticketId);
+            String subject = TicketNotifyOps.subjectOf(t);
+            String title = "报名已提交";
+            String body = "「" + subject + "」已提交，请留意审核结果站内信。";
+            MessageStore.send(user, title, body, "ticket", ticketId);
+        } catch (Exception ignored) {
+            // 站内信失败不影响主流程
+        }
+    }
+
+    private static void notifyTicketResult(Map<String, Object> ticket, boolean pass, String note) {
+        notifyTicketResult(ticket, pass, note, "");
+    }
+
+    private static void notifyTicketResult(Map<String, Object> ticket, boolean pass, String note, String passCode) {
+        TicketNotifyOps.notifyTicketResult(ticket, pass, note, passCode);
+    }
+
+    private static void notifyArrivalIfNeeded(Map<String, Object> ticket) {
+        TicketNotifyOps.notifyArrivalIfNeeded(ticket);
+    }
+
+    private static void notifyPickup(Map<String, Object> ticket, String place, Integer actualQty) {
+        TicketNotifyOps.notifyPickup(ticket, place, actualQty);
+    }
+
+    private static void patchFollowExtraStr(
+            long ticketId, Map<String, Object> body, String bodyKey, String col, int maxLen, boolean flagOn) {
+        if (!(flagOn || body.containsKey(bodyKey)) || !body.containsKey(bodyKey) || !hasColumn(col)) return;
+        String v = TicketSql.str(body.get(bodyKey)).trim();
+        if (v.length() > maxLen) v = v.substring(0, maxLen);
+        TicketSql.db().update("UPDATE " + TICKET + " SET " + col + "=? WHERE id=?", v, ticketId);
+    }
 }

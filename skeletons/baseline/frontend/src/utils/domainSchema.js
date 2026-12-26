@@ -267,6 +267,12 @@ export function nextFollowLabel(fallback = '下次跟进') {
 }
 
 export function followChannelOptions() {
+  const fromDict = getSchema()?.dicts?.contact_channel
+  if (Array.isArray(fromDict) && fromDict.length) {
+    return fromDict
+      .map((o) => String((o && (o.label || o.value)) || '').trim())
+      .filter(Boolean)
+  }
   const opts = ticketCopy().contactChannelOptions
   if (Array.isArray(opts) && opts.length) return opts.map(String)
   return getFlavor() === 'event'

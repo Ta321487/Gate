@@ -1,9 +1,6 @@
 package com.thesis.capability;
 
 
-
-import com.thesis.config.GeneratedKeyHolder;
-import com.thesis.config.KeyHolder;
 import com.thesis.config.MybatisSupport;
 import java.util.*;
 import java.time.LocalDate;
@@ -13,6 +10,8 @@ import com.thesis.service.ExamStore;
 
 import java.sql.Statement;
 import java.sql.Timestamp;
+import com.thesis.config.GeneratedKeyHolder;
+import com.thesis.config.KeyHolder;
 /**
  * TicketGuardOps：TicketStore 纯业务逻辑拆分（零 DB 接触）。
  *
@@ -623,7 +622,7 @@ final class TicketGuardOps {
         if (n <= 0) throw new IllegalStateException("暂无可抽查的学生");
         String by = operator == null ? "" : operator.trim();
         if (by.length() > 64) by = by.substring(0, 64);
-        com.thesis.config.KeyHolder kh = new com.thesis.config.GeneratedKeyHolder();
+        KeyHolder kh = new GeneratedKeyHolder();
         final long spotItemId = itemId;
         final int sampleN = n;
         final String onDate = on;

@@ -3794,4 +3794,19 @@ public final class TicketStore {
     public static boolean runMainPathSelfCheck() {
         return TicketDeriveOps.runMainPathSelfCheck();
     }
+
+
+    public static boolean isAllowApproveAutoPass() {
+        return allowApproveAutoPass;
+    }
+
+
+    public static int peerTimeoutRejectHours() {
+        return peerTimeoutRejectHours;
+    }
+
+
+    public static int notifyArchiveExpireDays() {
+        return notifyArchiveExpireDays;
+    }
 }

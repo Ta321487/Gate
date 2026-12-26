@@ -1,9 +1,9 @@
 package com.thesis.service;
 
+import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 import com.thesis.config.GeneratedKeyHolder;
 import com.thesis.config.KeyHolder;
-import com.thesis.config.MbSql;
-import com.thesis.config.MybatisSupport;
 
 import java.sql.PreparedStatement;
 import java.sql.Statement;
@@ -15,7 +15,7 @@ import java.util.*;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 /**
- * 广告位多槽（sys_banner）— MyBatis MbSql。
+ * 广告位多槽（sys_banner）。
  */
 public class BannerStore {
 

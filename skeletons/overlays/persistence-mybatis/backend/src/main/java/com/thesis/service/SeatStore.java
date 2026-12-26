@@ -798,4 +798,54 @@ public class SeatStore {
         }
         return n;
     }
+
+    public static void deleteSnack(long id) {
+        require();
+        if (!snackReady()) throw new IllegalStateException("卖品功能暂不可用");
+        if (id <= 0) throw new IllegalArgumentException("卖品不存在");
+        int n = MybatisSupport.db().update("DELETE FROM cinema_snack WHERE id=?", id);
+        if (n == 0) throw new IllegalArgumentException("卖品不存在");
+    }
+
+    public static List<String> occupyFreeSeatsForCartOrder(
+            String username, long orderId, long showId, int qty) {
+        require();
+        if (orderId <= 0 || showId <= 0 || qty < 1) {
+            throw new IllegalArgumentException("场次座位参数无效");
+        }
+        if (qty > 6) throw new IllegalArgumentException("单次最多购 6 张票，请分单或改用选座");
+        String u = clip(username, 64);
+        if (u.isBlank()) throw new IllegalArgumentException("未登录");
+        releaseExpiredHolds();
+        Map<String, Object> show = getShow(showId);
+        if (show == null || "sold_out".equals(str(show.get("status")))) {
+            throw new IllegalStateException("本场次已售罄");
+        }
+        if (!"available".equals(str(show.get("status"))) || isPastStart(show)) {
+            expirePastShows();
+            throw new IllegalStateException("场次已开场或已下架，不可购票");
+        }
+        ensureSeatMap(showId, show);
+        List<String> free = MybatisSupport.db().query(
+                "SELECT seat_code FROM cinema_seat WHERE show_id=? AND status='free' ORDER BY seat_code LIMIT ?",
+                (rs, i) -> rs.getString("seat_code"),
+                showId, qty);
+        if (free == null || free.size() < qty) {
+            throw new IllegalStateException("空闲座位不足，请减少数量或改用选座购票");
+        }
+        List<String> codes = new ArrayList<>(free.subList(0, qty));
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+        for (String code : codes) {
+            int n = MybatisSupport.db().update(
+                    "UPDATE cinema_seat SET status='sold', username=?, order_id=?, sold_at=? "
+                            + "WHERE show_id=? AND seat_code=? AND status='free'",
+                    u, orderId, now, showId, code);
+            if (n == 0) {
+                releaseByOrder(orderId);
+                throw new IllegalStateException("座位 " + code + " 已被占用，请重试");
+            }
+        }
+        syncShowSaleStatus(showId);
+        return codes;
+    }
 }

@@ -1,18 +1,22 @@
 package com.thesis.capability;
 
+import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
+
 import java.sql.ResultSet;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
-/**
- * Ticket 子系统共享工具（日期/数值辅助；无 DataSource 门面）。
- */
 final class TicketSql {
 
     static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private TicketSql() {}
+
+    static MbSql db() {
+        return MybatisSupport.db();
+    }
 
     static String now() {
         return LocalDateTime.now().format(FMT);

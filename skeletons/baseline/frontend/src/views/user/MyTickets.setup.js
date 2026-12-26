@@ -422,6 +422,12 @@ const partyStageLabel = computed(() => labels.value.partyStageLabel || '当前�
 const stageOnLabel = computed(() => labels.value.stageOnLabel || '进入该阶段日期')
 const partyStageHint = computed(() => labels.value.partyStageHint || '')
 const partyStageOptions = computed(() => {
+  const fromDict = getSchema()?.dicts?.party_stage
+  if (Array.isArray(fromDict) && fromDict.length) {
+    return fromDict
+      .map((o) => String((o && (o.label || o.value)) || '').trim())
+      .filter(Boolean)
+  }
   const opts = ticket.partyStageOptions
   return Array.isArray(opts) ? opts.filter((x) => x && String(x).trim()) : []
 })

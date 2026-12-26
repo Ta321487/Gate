@@ -1112,5 +1112,10 @@ public class ExamStore {
         out.add(cur.toString().trim());
         return out;
     }
+
+
+    public static boolean requireBeforeTicket() {
+        return requireBeforeTicket;
+    }
 }
 

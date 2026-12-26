@@ -1,8 +1,8 @@
 package com.thesis.capability;
 
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
 import com.thesis.service.UserStore;
+import com.thesis.config.MbSql;
 import com.thesis.config.GeneratedKeyHolder;
 import com.thesis.config.KeyHolder;
 

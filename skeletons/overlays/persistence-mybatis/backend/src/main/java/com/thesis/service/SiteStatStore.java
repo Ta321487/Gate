@@ -1,7 +1,7 @@
 package com.thesis.service;
 
-import com.thesis.config.MbSql;
 import com.thesis.config.MybatisSupport;
+import com.thesis.config.MbSql;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -9,7 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 简易站点访问量（sys_site_stat）— MyBatis MbSql。
+ * 站点浏览量统计（按日累加）。
  */
 public class SiteStatStore {
 
